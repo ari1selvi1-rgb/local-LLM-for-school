@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' blob:; worker-src 'self' blob:; connect-src 'self' blob: data: https://huggingface.co https://*.huggingface.co https://*.hf.co https://raw.githubusercontent.com; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <title>Local LLM for school</title>
+  <meta name="description" content="Your lessons and a small AI that runs on your phone. Offline and private.">
+  <meta name="theme-color" content="#f6f7fb" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#111318" media="(prefers-color-scheme: dark)">
+  <meta name="color-scheme" content="light dark">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="School LLM">
+  <meta name="format-detection" content="telephone=no">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.png" type="image/png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="vendor/katex/katex.min.css">
+  <link rel="stylesheet" href="css/app.css">
+  <script src="vendor/katex/katex.min.js" defer></script>
+  <script type="module" src="js/app.js"></script>
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <img src="icons/icon-192.png" alt="" class="logo" width="32" height="32">
+      <h1>Local LLM for school</h1>
+    </div>
+    <button id="status" class="pill" type="button">Starting…</button>
+  </header>
+
+  <div class="warning" role="note">
+    ⚠️ <strong>Don't trust the answers 100%.</strong> A small AI on your phone can be wrong. Check important things in your lessons or with your teacher.
+  </div>
+
+  <div id="installTip" class="install-tip hidden">
+    <span>📲 Install: tap <b>Share</b> <span class="share-icon" aria-hidden="true">⬆︎</span> then <b>Add to Home Screen</b>. Then open it from your home screen.</span>
+    <button type="button" class="x" id="installTipClose" aria-label="Hide">✕</button>
+  </div>
+
+  <main>
+    <!-- ASK -->
+    <section id="tab-ask" class="panel" aria-label="Ask">
+      <div id="chat" class="chat">
+        <div class="empty" id="emptyChat">
+          <h2>Ask anything about your lessons</h2>
+          <p>“Explique la photosynthèse simplement”, “Solve 2x + 3 = 11 step by step”, “Was ist der Dativ?”</p>
+          <ol class="steps" id="onboarding">
+            <li id="ob-install">Add this app to your Home Screen.</li>
+            <li id="ob-ai">Download the AI once, on Wi-Fi (tab <b>AI</b>).</li>
+            <li id="ob-lessons">Add your lessons (tab <b>Lessons</b>).</li>
+          </ol>
+        </div>
+      </div>
+      <form id="ask" class="composer">
+        <div class="modes" role="radiogroup" aria-label="How should it answer?">
+          <label><input type="radio" name="mode" value="explain" checked><span>Explain</span></label>
+          <label><input type="radio" name="mode" value="steps"><span>Step by step</span></label>
+          <label><input type="radio" name="mode" value="simple"><span>Simply</span></label>
+          <label><input type="radio" name="mode" value="check"><span>Check my work</span></label>
+        </div>
+        <div class="row">
+          <textarea id="question" rows="1" placeholder="Ask a question…" enterkeyhint="send" autocomplete="off"></textarea>
+          <button id="send" type="submit" class="send" aria-label="Send">➤</button>
+        </div>
+      </form>
+    </section>
+
+    <!-- LESSONS -->
+    <section id="tab-lessons" class="panel hidden" aria-label="Lessons">
+      <h2>My lessons</h2>
+      <p class="hint">Stored only on this device. Nothing is uploaded.</p>
+      <div class="import-grid">
+        <label class="big-btn">
+          <input id="fileInput" type="file" multiple accept=".pdf,.docx,.txt,.md,.markdown,.tex,.csv,application/pdf,text/plain,application/vnd.openxmlformats-officedocument.wordprocessingml.document">
+          <span class="ico">📄</span><span>Files<small>PDF, Word, text</small></span>
+        </label>
+        <label class="big-btn">
+          <input id="photoInput" type="file" accept="image/*" multiple>
+          <span class="ico">📷</span><span>Photo of notes<small>reads the text</small></span>
+        </label>
+        <button type="button" class="big-btn" id="pasteOpen"><span class="ico">✍️</span><span>Paste text<small>from anywhere</small></span></button>
+      </div>
+      <input id="subject" class="field" placeholder="Subject (optional), e.g. Maths" autocomplete="off">
+      <div id="pasteBox" class="paste hidden">
+        <input id="pasteTitle" class="field" placeholder="Title">
+        <textarea id="pasteText" class="field" rows="6" placeholder="Paste your notes here"></textarea>
+        <div class="row-btns"><button type="button" id="pasteCancel" class="ghost">Cancel</button><button type="button" id="pasteAdd">Add notes</button></div>
+      </div>
+      <div id="ocrLang" class="hint">Photo language:
+        <select id="ocrLangSel"><option value="fra+eng">French + English</option><option value="deu+eng">German + English</option><option value="eng">English</option><option value="fra+deu+eng">All three (slower)</option></select>
+      </div>
+      <div id="importMsg" class="msg" role="status" aria-live="polite"></div>
+      <p class="hint">Turn lessons on to ask only about them (none on = all lessons).</p>
+      <ul id="lessons" class="lessons"></ul>
+    </section>
+
+    <!-- QUIZ -->
+    <section id="tab-quiz" class="panel hidden" aria-label="Quiz">
+      <h2>Quiz &amp; flashcards</h2>
+      <div class="quizbar">
+        <select id="quizLesson" class="field" aria-label="Lesson"></select>
+        <select id="quizCount" class="field small" aria-label="How many"><option>3</option><option selected>5</option><option>8</option></select>
+      </div>
+      <div class="row-btns">
+        <button type="button" id="quizAi">✨ AI quiz</button>
+        <button type="button" id="quizOffline" class="ghost">Flashcards (no AI)</button>
+      </div>
+      <div id="quizMsg" class="msg" role="status" aria-live="polite"></div>
+      <div id="quizOut"></div>
+    </section>
+
+    <!-- AI / SETTINGS -->
+    <section id="tab-ai" class="panel hidden" aria-label="AI settings">
+      <h2>On-device AI</h2>
+      <div id="gpuBox" class="card"></div>
+      <div id="modelList" class="models"></div>
+      <div id="loadBox" class="card hidden">
+        <div id="loadText" class="load-text">…</div>
+        <progress id="loadBar" max="1" value="0"></progress>
+        <p class="hint">Keep the app open on Wi-Fi. If it stops, tap the button again: it continues where it stopped.</p>
+      </div>
+      <div class="card">
+        <h3>Storage</h3>
+        <p id="storageInfo" class="hint">…</p>
+        <div class="row-btns">
+          <button type="button" id="deleteModel" class="ghost">Delete downloaded AI</button>
+          <button type="button" id="wipeAll" class="danger">Delete all my data</button>
+        </div>
+      </div>
+      <div class="card">
+        <h3>Privacy</h3>
+        <p class="hint">Your lessons, questions and answers never leave this device. No account, no tracking, no ads. The only download is the AI model itself (from Hugging Face, the first time).</p>
+        <p class="hint">Version <span id="version"></span></p>
+      </div>
+    </section>
+  </main>
+
+  <nav class="tabbar" aria-label="Sections">
+    <button type="button" class="tab active" data-tab="ask"><span>💬</span>Ask</button>
+    <button type="button" class="tab" data-tab="lessons"><span>📚</span>Lessons</button>
+    <button type="button" class="tab" data-tab="quiz"><span>📝</span>Quiz</button>
+    <button type="button" class="tab" data-tab="ai"><span>🧠</span>AI</button>
+  </nav>
+
+  <div id="sheet" class="sheet hidden" role="dialog" aria-modal="true">
+    <div class="sheet-body"><div id="sheetContent"></div><button type="button" id="sheetClose">Close</button></div>
+  </div>
+</body>
+</html>
