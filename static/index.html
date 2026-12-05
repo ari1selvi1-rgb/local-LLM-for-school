@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Local LLM for school</title>
+  <link rel="stylesheet" href="/static/vendor/katex/katex.min.css">
+  <link rel="stylesheet" href="/static/style.css">
+  <link rel="icon" href="data:,">
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <span class="logo">📚</span>
+      <div>
+        <h1>Local LLM for school</h1>
+        <p class="sub">Your lessons + a free AI that runs on this computer. Offline and private.</p>
+      </div>
+    </div>
+    <button id="status" class="pill" title="Click to check again">Checking AI…</button>
+  </header>
+
+  <div class="warning" role="note">
+    ⚠️ <strong>Do not trust the answers 100%.</strong> <span id="disclaimer">This is a small AI running on your computer. It can be wrong. Check important answers in your lessons or with your teacher.</span>
+  </div>
+
+  <div id="setup" class="setup hidden"></div>
+
+  <main class="layout">
+    <aside class="side">
+      <h2>My lessons</h2>
+      <label id="drop" class="drop">
+        <input id="file" type="file" multiple accept=".pdf,.docx,.txt,.md,.markdown,.tex,.png,.jpg,.jpeg">
+        <strong>Import lessons</strong>
+        <span>Drop files here or click. PDF, Word, text, Markdown.</span>
+      </label>
+      <input id="subject" class="subject" placeholder="Subject (optional), e.g. Maths">
+      <details class="paste">
+        <summary>…or paste notes</summary>
+        <input id="pasteTitle" placeholder="Title">
+        <textarea id="pasteText" rows="5" placeholder="Paste your notes here"></textarea>
+        <button id="pasteBtn">Add notes</button>
+      </details>
+      <div id="importMsg" class="msg"></div>
+      <p class="hint">Tick lessons to ask only about them (nothing ticked = all lessons).</p>
+      <ul id="lessons" class="lessons"></ul>
+    </aside>
+
+    <section class="main">
+      <nav class="tabs">
+        <button class="tab active" data-tab="chat">💬 Ask</button>
+        <button class="tab" data-tab="quiz">📝 Quiz &amp; flashcards</button>
+        <button class="tab" data-tab="settings">⚙️ Settings</button>
+      </nav>
+
+      <div id="tab-chat" class="panel">
+        <div id="chat" class="chat">
+          <div class="empty">
+            <h3>Ask anything about your lessons</h3>
+            <p>Examples: “Explain photosynthesis simply”, “Résous 2x + 3 = 11 étape par étape”, “Was ist der Dativ?”</p>
+          </div>
+        </div>
+        <form id="ask" class="ask">
+          <select id="mode" title="How should it answer?">
+            <option value="explain">Explain</option>
+            <option value="steps">Step by step (maths)</option>
+            <option value="simple">Explain simply</option>
+            <option value="check">Check my work</option>
+          </select>
+          <textarea id="question" rows="2" placeholder="Type your question… (Enter to send, Shift+Enter for a new line)"></textarea>
+          <button id="send" type="submit">Send</button>
+        </form>
+      </div>
+
+      <div id="tab-quiz" class="panel hidden">
+        <div class="quizbar">
+          <select id="quizLesson"></select>
+          <select id="quizCount">
+            <option>3</option><option selected>5</option><option>8</option><option>10</option>
+          </select>
+          <button id="quizBtn">Make a quiz</button>
+        </div>
+        <div id="quizMsg" class="msg"></div>
+        <div id="quizOut"></div>
+      </div>
+
+      <div id="tab-settings" class="panel hidden">
+        <div class="settings">
+          <label>Chat model <input id="chatModel" placeholder="llama3.2:3b"></label>
+          <p class="hint">Small models that run on most laptops: <code>llama3.2:3b</code>, <code>qwen2.5:3b</code>. Stronger at maths (needs ~8 GB RAM): <code>qwen2.5:7b</code>.</p>
+          <label>Search model (embeddings) <input id="embedModel" placeholder="nomic-embed-text"></label>
+          <label class="row"><input id="useEmb" type="checkbox"> Use the search model (better matching; works without it too)</label>
+          <label>Passages per answer <input id="topK" type="number" min="1" max="12"></label>
+          <label>Ollama address <input id="ollamaUrl" placeholder="http://127.0.0.1:11434"></label>
+          <div class="row">
+            <button id="saveSettings">Save</button>
+            <button id="reindex" class="ghost">Re-index lessons</button>
+          </div>
+          <div id="settingsMsg" class="msg"></div>
+          <h3>Installed models</h3>
+          <ul id="models" class="models"></ul>
+          <h3>Privacy</h3>
+          <p class="hint">Everything stays on this computer: your lessons are saved in the <code>data/</code> folder, the AI runs in Ollama on 127.0.0.1, there are no accounts, no cloud and no tracking.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="/static/vendor/katex/katex.min.js"></script>
+  <script src="/static/vendor/katex/contrib/auto-render.min.js"></script>
+  <script src="/static/app.js"></script>
+</body>
+</html>

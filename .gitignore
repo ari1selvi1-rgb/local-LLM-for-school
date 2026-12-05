@@ -1,0 +1,16 @@
+# Your private lessons and index (never upload these)
+data/
+*.tmp
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# OS / editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
