@@ -14,3 +14,6 @@ __pycache__/
 Thumbs.db
 .vscode/
 .idea/
+
+# Phone app (mobile/): dependencies are re-downloaded with npm ci; vendor/ copies are committed
+mobile/node_modules/
