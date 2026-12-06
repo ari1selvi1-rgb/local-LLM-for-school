@@ -24,6 +24,18 @@ await page.waitForSelector(".bubble.ai.math", { timeout: 15000 });
 const t = (await page.innerText(".bubble.ai.math")).replace(/[−–]/g, "-").replace(/\s+/g, "");
 check(/25-30\+9=4/.test(t) && /Calculvérifiéparl'app/.test(t), "(5-3)^2 answered on the live site: 25 − 30 + 9 = 4, checked by the app (no AI)");
 await page.screenshot({ path: process.env.SHOT || "/tmp/live-maths.png" });
+for (const [q, re, id] of [
+  ["How do you form a relative sentence in German?", /Das ist der Mann, der in Genf wohnt/, "Relativsatz card"],
+  ["Explique moi les temps du récit en français?", /Passé simple[\s\S]*Imparfait/, "temps du récit card"],
+  ["Mais quelle temps on utilise pour un récit?", /(imparfait|Imparfait)/, "temps du récit card (3rd phrasing)"],
+]) {
+  const n = await page.locator(".bubble.ai").count();
+  await page.fill("#question", q);
+  await page.click("#send");
+  await page.waitForFunction((k) => document.querySelectorAll(".bubble.ai").length > k, n, { timeout: 15000 });
+  const b = page.locator(".bubble.ai").nth(n);
+  check(await b.evaluate((el) => el.classList.contains("card")) && re.test(await b.innerText()), `“${q}” → ${id} on the live site`);
+}
 for (const name of ["lessons", "quiz", "ai", "ask"]) {
   await page.click(`.tab[data-tab='${name}']`);
   check(await page.isVisible(`#tab-${name}`), `tab ${name} opens`);
@@ -31,7 +43,7 @@ for (const name of ["lessons", "quiz", "ai", "ask"]) {
 check(await page.locator("input[name=mode]").count() >= 4, "mode chips present");
 await ctx.setOffline(true);
 await page.reload(); await ready();
-check(/v0\.2\.0/.test(await page.textContent(".app-version")), "offline reload works (served by the service worker)");
+check(/v0\.3\.0/.test(await page.textContent(".app-version")), "offline reload works (served by the service worker)");
 await ctx.setOffline(false);
 const p2 = await ctx.newPage();
 await p2.goto(url + "?safe=1");
