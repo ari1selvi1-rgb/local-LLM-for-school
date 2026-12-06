@@ -31,9 +31,23 @@ export function markdown(src, katex = globalThis.katex) {
     .replace(/\[(\d+)\]/g, '<button type="button" class="cite" data-cite="$1">$1</button>');
   const out = [];
   let list = null;
+  let table = null; // rows of a Markdown table being read
+  const flushTable = () => {
+    if (!table) return;
+    const cells = (r) => r.replace(/^\||\|$/g, "").split("|").map((c) => inline(c.trim()));
+    const [head, ...body] = table;
+    out.push(`<table><thead><tr>${cells(head).map((c) => `<th>${c}</th>`).join("")}</tr></thead><tbody>${body.map((r) => `<tr>${cells(r).map((c) => `<td>${c}</td>`).join("")}</tr>`).join("")}</tbody></table>`);
+    table = null;
+  };
   for (const raw of text.split("\n")) {
     const line = raw.trimEnd();
     let m;
+    if (/^\s*\|.*\|\s*$/.test(line)) {
+      if (list) { out.push(`</${list}>`); list = null; }
+      if (!/^\s*\|[\s:|-]+\|\s*$/.test(line)) (table ||= []).push(line.trim());
+      continue;
+    }
+    flushTable();
     if ((m = line.match(/^\s*(?:[-*•]|(\d+)[.)])\s+(.*)$/))) {
       const type = m[1] ? "ol" : "ul";
       if (list !== type) { if (list) out.push(`</${list}>`); out.push(m[1] ? `<ol start="${+m[1]}">` : "<ul>"); list = type; }
@@ -45,6 +59,7 @@ export function markdown(src, katex = globalThis.katex) {
     else if (line.trim()) out.push(`<p>${inline(line)}</p>`);
   }
   if (list) out.push(`</${list}>`);
+  flushTable();
   let html = out.join("");
   html = html.replace(/\u0001(\d+)\u0001/g, (_, i) => `<pre><code>${esc(code[+i])}</code></pre>`);
   html = html.replace(/\u0000(\d+)\u0000/g, (_, i) => renderTex(math[+i], katex));

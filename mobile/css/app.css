@@ -193,3 +193,19 @@ progress { width: 100%; height: 10px; accent-color: var(--accent); }
 .safe-main { max-width: 560px; margin: 0 auto; padding: max(24px, env(safe-area-inset-top)) 18px 40px; line-height: 1.45; }
 .safe-main a.primary { display: inline-block; padding: 12px 18px; border-radius: 12px; text-decoration: none; }
 .safe-log { padding-left: 0; list-style: none; }
+
+/* v0.3: lesson cards */
+.bubble.card { border-left: 4px solid #2f6fdf; }
+.bubble.card table, .pack-body table { border-collapse: collapse; font-size: .85em; margin: .4em 0; display: block; overflow-x: auto; }
+.bubble.card th, .bubble.card td, .pack-body th, .pack-body td { border: 1px solid rgba(127,127,127,.35); padding: .2em .4em; text-align: left; }
+.meta.answer-meta.warn { color: #b26a00; }
+.pack-h { margin-top: 1.4em; }
+.pack-subject { border: 1px solid rgba(127,127,127,.3); border-radius: 12px; margin: .5em 0; padding: .4em .8em; }
+.pack-subject > summary { font-weight: 600; cursor: pointer; }
+.pack-subject > summary small { opacity: .6; font-weight: 400; }
+.pack-card { margin: .3em 0 .3em .6em; }
+.pack-card > summary { cursor: pointer; }
+.pack-body { padding: .3em 0 .6em; font-size: .95em; }
+.near { display: flex; flex-wrap: wrap; gap: .4em; margin: .3em 0 .6em; }
+.near-card, .ask-anyway { font-size: .9em; padding: .45em .7em; border-radius: 10px; }
+.near-h { margin-bottom: 0; font-weight: 600; }

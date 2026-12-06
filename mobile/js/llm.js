@@ -11,6 +11,7 @@
 // a crash note in localStorage around loads/answers so the app can open in safe mode after iOS kills it,
 // watchdog timeouts, and GPU device-lost messages from the worker.
 import { errorKey as _errorKey, errorDetail as _errorDetail } from "./errors.js";
+import { BUILD } from "./build.js";
 
 export const MODELS = {
   small: {
@@ -31,6 +32,7 @@ const hooks = {
   loadDelayMs: Number(params.get("mock-load-ms")) || undefined, // ?mock-load-ms=300 makes the fake load slow, for tests
   slowMs: Number(params.get("mock-token-ms")) || undefined,
   parrot: params.has("mock-parrot"), // test: the fake AI copies its previous answer, like the real 0.5B did
+  cardWrong: params.has("mock-card-wrong"), // test: the fake AI gives the wrong relative-clause rule seen on ARI's phone
   mathWrong: params.has("mock-math-wrong"), // test: the fake AI contradicts the verified maths
   firstTokenMs: 120000, // no first token for this long = the engine is dead
   tokenMs: 60000,       // no next token for this long = the engine is dead
@@ -233,6 +235,12 @@ function mockText(req, id) {
     if (hooks.mathWrong) return "On applique la formule : donc $(5-3)^2 = 25 - 30 + 9 = 0$.";
     return "L'identité remarquable évite de calculer la parenthèse d'abord : on élève chaque terme au carré et on ajoute le double produit, avec le bon signe.";
   }
+  if (/LESSON CARD|FICHE DE COURS|LERNKARTE/.test(sys)) {
+    // What the real 0.5B said on ARI's phone (wrong rule + made-up example): must be hidden by the app.
+    if (hooks.cardWrong) return "In German, you form a relative sentence by placing the verb after its direct object. For example: \"Ich schenke dir die Tasche.\" (I give you your wallet.)";
+    const ex = (sys.split("\n").find((l) => /^- .+ — /.test(l)) || "").slice(2).split(" — ")[0].trim();
+    return `Think of it like this: you add information about a noun, and the card's rule tells you exactly how. Example from the card: "${ex}"`;
+  }
   return `**Mock answer** (test mode, model ${id}).\n\nYou asked: ${q}\n\nAbout “${q}”: $$x = \\frac{8}{2} = 4$$ See [1].`;
 }
 
@@ -326,7 +334,7 @@ async function realLoad(id, onProgress) {
   try { await navigator.storage?.persist?.(); } catch { /* best effort */ }
   listenForGpuLoss();
   const workerName = `school-${Date.now()}-${++workerCount}`;
-  const worker = new Worker(new URL("./llm-worker.js", import.meta.url), { type: "module", name: workerName });
+  const worker = new Worker(new URL(`./llm-worker.js?v=${BUILD}`, import.meta.url), { type: "module", name: workerName });
   try {
     const engine = await w.CreateWebWorkerMLCEngine(worker, id, { initProgressCallback: (r) => onProgress?.(r) }, { ...CHAT_OPTS });
     watchWorker(worker);

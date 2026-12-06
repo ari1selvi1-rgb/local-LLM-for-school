@@ -109,7 +109,8 @@ const shot = (page, name) => page.screenshot({ path: join(shots, name) });
   await page.fill("#question", "Was ist der Dativ?");
   await page.click("#send");
   await page.waitForSelector(".bubble.ai");
-  check(/Dativ/.test(await page.innerHTML(".bubble.ai")), "search works offline");
+  check(/Dativ|datif/i.test(await page.innerHTML(".bubble.ai")) && await page.locator(".bubble.ai.card").count() === 1, "offline, no AI: “Was ist der Dativ?” → built-in lesson card (and your own Dativ notes underneath)");
+  check(/From your lessons/.test(await page.innerText(".bubble.ai.card")), "…with the student's own matching lesson linked under the card");
   await tab(page, "lessons");
   await page.setInputFiles("#photoInput", fx("notes-photo.png"));
   await page.waitForFunction(() => /Added|❌/.test(document.querySelector("#importMsg").textContent), null, { timeout: 120000 });
@@ -125,6 +126,7 @@ const shot = (page, name) => page.screenshot({ path: join(shots, name) });
   page.on("dialog", (d) => d.accept());
   await page.goto(`${url}?mock-ai&no-sw`);
   await ready(page);
+  await page.evaluate(() => { window.__app.state.freeAi = true; }); // free-form AI path (the small model is card-only by default)
   await tab(page, "ai");
   check((await page.locator(".model").count()) === 2, "two model choices shown (small / better)");
   const sizes = await page.locator(".model .size").allTextContents();
@@ -177,16 +179,17 @@ const shot = (page, name) => page.screenshot({ path: join(shots, name) });
   await page.addInitScript((id) => { try { localStorage.setItem("mock-ai-downloaded", id); } catch { /* ignore */ } }, small16);
   await page.goto(`${url}?mock-ai&no-sw&mock-load-ms=250&mock-token-ms=8`);
   await page.waitForSelector("html[data-ready='1']");
+  await page.evaluate(() => { window.__app.state.freeAi = true; });
   await page.waitForTimeout(1200);
   check(/AI downloaded/.test(await page.textContent("#status")), `cached model + new session → pill says “AI downloaded”, not Ready (“${(await page.textContent("#status")).trim()}”)`);
   check(await page.evaluate(() => window.__schoolTest.hooks.loadCount) === 0, "the AI is NOT loaded at startup (no crash loop if iOS kills it)");
-  check(/^v0\.2\.0 · [0-9a-f]{6}/.test((await page.textContent("#verBadge")).trim()), `app version + build shown in the header: ${(await page.textContent("#verBadge")).trim()}`);
+  check(/^v0\.3\.0 · [0-9a-f]{6}/.test((await page.textContent("#verBadge")).trim()), `app version + build shown in the header: ${(await page.textContent("#verBadge")).trim()}`);
   // a question sent while the AI is still loading must wait for it, then be answered
   await tab(page, "lessons");
   await page.setInputFiles("#fileInput", [join(examples, "maths-linear-equations.md")]);
   await page.waitForFunction(() => document.querySelectorAll("#lessons li .t").length === 1);
   await tab(page, "ask");
-  await page.fill("#question", "Explain the golden rule of equations");
+  await page.fill("#question", "Explain the Reformation in Geneva");
   await page.click("#send");
   await page.waitForFunction(() => /Loading AI/.test(document.querySelector("#status").textContent), null, { timeout: 4000, polling: 20 });
   check(true, "sending a question starts the AI (pill: Loading AI…)");
@@ -206,7 +209,7 @@ const shot = (page, name) => page.screenshot({ path: join(shots, name) });
 
   // worker dies right before a request (engine claims to be loaded): reload + retry once, answer arrives
   await page.evaluate(() => window.__schoolTest.configureLlm({ failNext: 1 }));
-  await page.fill("#question", "Explique la règle d'or des équations");
+  await page.fill("#question", "Explique la Réforme protestante à Genève");
   await page.click("#send");
   await page.waitForFunction(() => document.querySelectorAll(".bubble.ai .answer-meta").length === 2, null, { timeout: 20000 });
   check(/Mock answer/.test(await page.locator(".bubble.ai").nth(1).innerText()), "ModelNotLoadedError on the request → silently reloaded and retried, real answer shown");
@@ -239,10 +242,10 @@ const shot = (page, name) => page.screenshot({ path: join(shots, name) });
 
   // second message while the first is still being answered: it waits, then is answered, in order
   await page.evaluate(() => window.__schoolTest.configureLlm({ failNext: 0, slowMs: 60 }));
-  await page.fill("#question", "First question about equations");
+  await page.fill("#question", "First question about the Reformation");
   await page.click("#send");
   await page.waitForSelector("#stop:not(.hidden)");
-  await page.fill("#question", "Second question about equations");
+  await page.fill("#question", "Second question about the Reformation");
   await page.click("#send");
   check(await page.locator(".bubble.note").count() === 1, "second message while the first is pending → shown as waiting");
   await shot(page, "14-two-questions-queued.png");
@@ -309,26 +312,105 @@ const shot = (page, name) => page.screenshot({ path: join(shots, name) });
   await shot(page, "22-model-choice.png");
 
   // The repeat bug: a model that copies its previous answer word for word (what the real 0.5B did)
-  await page.evaluate(() => window.__schoolTest.configureLlm({ parrot: true }));
+  await page.evaluate(() => { window.__schoolTest.configureLlm({ parrot: true }); window.__app.state.freeAi = true; });
   const n0 = await page.locator(".bubble.ai .answer-meta").count();
-  const r1 = await ask("Explique la règle d'or des équations", n0 + 1);
+  const r1 = await ask("Explique la Réforme protestante à Genève", n0 + 1);
   const smallReq = await page.evaluate(() => window.__lastRequest);
   check(!smallReq.messages.some((m) => m.role === "assistant"), "small model: earlier answers are not sent (nothing to copy), earlier questions are");
-  check(smallReq.messages.at(-1).content === "Explique la règle d'or des équations", "the latest question is the last message sent");
+  check(smallReq.messages.at(-1).content === "Explique la Réforme protestante à Genève", "the latest question is the last message sent");
   check(smallReq.frequency_penalty > 0 && smallReq.temperature >= 0.5, `sampling with repetition penalties (temperature ${smallReq.temperature}, frequency ${smallReq.frequency_penalty})`);
   await page.evaluate(() => { window.__app.state.modelKey = "better"; window.__app.state.downloaded["Qwen2.5-1.5B-Instruct-q4f16_1-MLC"] = true; });
-  const r2 = await ask("Et pourquoi on fait la même chose des deux côtés ?", n0 + 2);
+  const r2 = await ask("Et pourquoi Calvin est venu à Genève ?", n0 + 2);
   const t2 = await r2.innerText();
   const first = await r1.innerText();
   check(t2.split("On-device AI")[0].trim() !== first.split("On-device AI")[0].trim(), "bigger model copied its previous answer → detected, asked again, a different answer is shown");
   check(/🔁/.test(t2), "the retried answer is marked 🔁");
   const reqs = await page.evaluate(() => window.__schoolTest.hooks.requests.slice(-2).map((r) => ({ t: r.temperature, a: r.messages.some((m) => m.role === "assistant") })));
   check(reqs[0].a && !reqs[1].a && reqs[1].t > reqs[0].t, `retry without earlier answers and with more variety: ${JSON.stringify(reqs)}`);
-  await page.evaluate(() => { window.__schoolTest.configureLlm({ parrot: false }); window.__app.state.modelKey = "small"; });
+  await page.evaluate(() => { window.__schoolTest.configureLlm({ parrot: false }); window.__app.state.modelKey = "small"; window.__app.state.freeAi = false; });
   await shot(page, "21-no-repeat.png");
 
 
-  // iOS killed the app while the big model was loading: next open = safe mode, small model, nothing loaded
+  // v0.3: the built-in lesson cards. ARI's exact questions from the iPhone recording (Dec 6).
+  await page.evaluate(() => window.__schoolTest.configureLlm({ parrot: false }));
+  const req0 = await page.evaluate(() => window.__schoolTest.hooks.requests.length);
+  const nc = await page.locator(".bubble.ai .answer-meta").count();
+  const c1 = await ask("How do you form a relative sentence in German?", nc + 1);
+  const c1t = (await c1.innerText()).replace(/\s+/g, " ");
+  check(await c1.evaluate((el) => el.classList.contains("card")) && /Relative clauses/.test(c1t) && /comma/.test(c1t) && /relative pronoun/.test(c1t) && /verb goes to the end/.test(c1t) && /Das ist der Mann, der in Genf wohnt\./.test(c1t),
+    "“How do you form a relative sentence in German?” → lesson card: comma, relative pronoun, verb at the end, “Das ist der Mann, der in Genf wohnt.”");
+  check(/lesson pack/.test(c1t) && await page.evaluate(() => window.__schoolTest.hooks.requests.length) === req0, "…shown instantly from the app's lesson pack, no AI involved");
+  await shot(page, "25-relativsatz-card.png");
+  const c2 = await ask("I don't understand can you explain more detailed, don't you need a coma?", nc + 2);
+  const c2t = (await c2.innerText()).replace(/\s+/g, " ");
+  check(/Yes, you need a comma/.test(c2t) && /Der Film, den wir gestern gesehen haben, war super\./.test(c2t), "follow-up “don't you need a coma?” → stays on relative clauses: “Yes, you need a comma” + step by step");
+  const c3 = await ask("But don't you need a Haus Sätze and then the relativ sätze?", nc + 3);
+  const c3t = (await c3.innerText()).replace(/\s+/g, " ");
+  check(/Hauptsatz \+ Relativsatz/.test(c3t) && /Ich habe einen Freund, der in Genf wohnt\./.test(c3t), "follow-up “Haus Sätze and then the relativ sätze?” → “Yes: Hauptsatz + Relativsatz”, joining two sentences");
+  check(new Set([c1t, c2t, c3t]).size === 3, "three different answers (nothing repeated)");
+  await shot(page, "26-relativsatz-follow-ups.png");
+  // The AI may explain the card in its own words, but only if it sticks to the card
+  await c1.locator("button.explain").click();
+  await page.waitForFunction(() => document.querySelector(".bubble.ai.card .ai-explain .meta"), null, { timeout: 20000 });
+  const ex1 = await c1.locator(".ai-explain").innerText();
+  check(/Das ist der Mann, der in Genf wohnt/.test(ex1) && !/hid it/.test(ex1), `“Explain it differently (AI)” → AI explanation that quotes the card example`);
+  const cardReq = await page.evaluate(() => window.__lastRequest);
+  check(/LESSON CARD/.test(cardReq.messages[0].content) && /never contradict it/.test(cardReq.messages[0].content), "the AI gets the card and is told to stick to it");
+  await page.evaluate(() => window.__schoolTest.configureLlm({ cardWrong: true }));
+  await c3.locator("button.explain").click();
+  await page.waitForFunction(() => document.querySelectorAll(".bubble.ai.card .ai-explain .meta").length >= 2, null, { timeout: 20000 });
+  const ex3 = await c3.locator(".ai-explain").innerText();
+  check(/drifted away from the card/.test(ex3) && !/direct object/.test(ex3), "the AI repeating the wrong rule from ARI's phone (“verb after its direct object”) → hidden, card stays");
+  await page.evaluate(() => window.__schoolTest.configureLlm({ cardWrong: false }));
+  await shot(page, "27-card-ai-explanation.png");
+  // ARI's French questions from the 0.2.0 recording (Dec 6): all three must hit the "temps du récit" card, no AI
+  const reqT = await page.evaluate(() => window.__schoolTest.hooks.requests.length);
+  let k = nc + 3;
+  for (const q of ["Explique moi les temps du récit en français?", "Je veux dire, quelle temps de conjugaison sont utilisé dans les récits", "Mais quelle temps on utilise pour un récit?"]) {
+    const b = await ask(q, ++k);
+    const bt = (await b.innerText()).replace(/\s+/g, " ");
+    check(await b.evaluate((el) => el.classList.contains("card")) && /temps du récit/i.test(bt) && /(Passé simple|passé simple)/.test(bt) && /mparfait/.test(bt), `“${q}” → card “Les temps du récit” (passé simple + imparfait…)`);
+  }
+  check(await page.evaluate(() => window.__schoolTest.hooks.requests.length) === reqT, "…all three answered from the card, the AI never improvises");
+  await page.waitForTimeout(800);
+  await shot(page, "28-temps-du-recit.png");
+  // Not in the pack, small model: honest "not in my cards" + close cards, no AI unless asked
+  const reqN = await page.evaluate(() => window.__schoolTest.hooks.requests.length);
+  const nf = await ask("Quel est le meilleur film de 2025 ?", ++k);
+  const nft = await nf.innerText();
+  check(/Je ne trouve pas ça dans mes fiches/.test(nft) && await nf.locator(".ask-anyway").count() === 1 && await page.evaluate(() => window.__schoolTest.hooks.requests.length) === reqN, "question outside the pack (small model) → “Je ne trouve pas ça dans mes fiches”, no AI request");
+  const nf2 = await ask("Explique les fractions égyptiennes", ++k);
+  check(await nf2.locator(".near-card").count() > 0, `…with buttons for the closest cards (${(await nf2.locator(".near-card").allTextContents()).join(", ")})`);
+  await page.waitForTimeout(800);
+  await shot(page, "29-not-in-cards.png");
+  await nf2.locator(".near-card").first().click();
+  await page.waitForFunction((n) => document.querySelectorAll(".bubble.ai .answer-meta").length >= n, ++k, { timeout: 5000 });
+  check(await page.locator(".bubble.ai").nth(k - 1).evaluate((el) => el.classList.contains("card")), "tapping a suggested card opens it");
+  // Only when asked: the AI answers, told to admit doubt, and the answer is marked
+  const before = await page.locator(".bubble.ai .answer-meta").count();
+  await page.fill("#question", "What is the capital of Australia?");
+  await page.click("#send");
+  await page.waitForFunction((n) => document.querySelectorAll(".bubble.ai .answer-meta").length > n, before, { timeout: 20000 });
+  const nfEn = page.locator(".bubble.ai").nth(before);
+  check(/I can't find this in my lesson cards/.test(await nfEn.innerText()), "English question outside the pack → “I can't find this in my lesson cards”");
+  await nfEn.locator(".ask-anyway").click();
+  await page.waitForFunction((n) => document.querySelectorAll(".bubble.ai .answer-meta").length > n + 1, before, { timeout: 20000 });
+  const c4 = page.locator(".bubble.ai").nth(before + 1);
+  const noCardReq = await page.evaluate(() => window.__lastRequest);
+  check(/NOT covered by the app's lesson cards/.test(noCardReq.messages[0].content) && /not in the app's lesson cards/.test(await c4.innerText()), "“Ask the AI anyway” → AI answer, told to say “I'm not sure”, marked “not in the app's lesson cards”");
+  // The cards can be browsed in the Lessons tab
+  await tab(page, "lessons");
+  const subjects = await page.locator(".pack-subject").count();
+  const cards = await page.locator(".pack-card").count();
+  check(subjects === 4 && cards >= 100, `Lessons tab lists the built-in cards: ${subjects} subjects, ${cards} cards`);
+  await page.locator(".pack-subject").first().locator("summary").first().click();
+  await page.locator(".pack-card[data-card='de-relativsatz'] summary").click();
+  await page.waitForSelector(".pack-card[data-card='de-relativsatz'] .pack-body", { timeout: 5000 }).catch(() => {});
+  check(/Das ist der Mann, der in Genf wohnt/.test(await page.locator(".pack-card[data-card='de-relativsatz']").innerText()), `opening a card shows it`);
+  await shot(page, "30-lesson-cards-tab.png");
+  await tab(page, "ask");
+
+
   // (a real iOS kill fires no pagehide, so the note is written after the app's own pagehide handler)
   await page.evaluate(() => addEventListener("pagehide", () => localStorage.setItem("school-ai-busy", JSON.stringify({ id: "Qwen2.5-1.5B-Instruct-q4f16_1-MLC", phase: "load", t: Date.now() }))));
   await page.reload();
@@ -353,52 +435,71 @@ const shot = (page, name) => page.screenshot({ path: join(shots, name) });
   await browser.close();
 }
 
-// ---------- 2c. An installed OLD client (5f36231, v0.1.0) updates itself to this release ----------
+// ---------- 2c. Installed OLD clients (v0.1.x, v0.2.0) update themselves to this release ----------
+// OLD_BUILD_DIRS=dir1:dir2 (or OLD_BUILD_DIR) = extracted mobile/ folders of older releases.
 {
-  const oldDir = process.env.OLD_BUILD_DIR;
-  if (!oldDir) console.log("• old-client update test skipped (set OLD_BUILD_DIR to an extracted old build; see README)");
-  else {
-    const { createServer } = await import("node:http");
-    const { readFile, stat } = await import("node:fs/promises");
-    const { extname } = await import("node:path");
-    const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".webmanifest": "application/manifest+json", ".png": "image/png", ".wasm": "application/wasm", ".woff2": "font/woff2", ".gz": "application/gzip" };
-    let dir = oldDir;
-    const srv = createServer(async (req, res) => {
-      try {
-        let f = join(dir, decodeURIComponent(new URL(req.url, "http://x").pathname));
-        if ((await stat(f).catch(() => null))?.isDirectory()) f = join(f, "index.html");
-        res.writeHead(200, { "Content-Type": TYPES[extname(f)] || "application/octet-stream", "Cache-Control": "max-age=600" }).end(await readFile(f));
-      } catch { res.writeHead(404).end("nf"); }
-    });
-    await new Promise((r) => srv.listen(0, "127.0.0.1", r));
-    const base2 = `http://localhost:${srv.address().port}/`;
-    const browser = await chromium.launch({ executablePath: CHROME });
-    const { ctx, page } = await newContext(browser);
-    await page.goto(base2);
-    await page.waitForSelector("html[data-ready='1']");
-    await page.evaluate(() => navigator.serviceWorker.ready);
-    await page.reload(); await page.waitForSelector("html[data-ready='1']");
-    check(await page.evaluate(() => !!navigator.serviceWorker.controller), "OLD build installed and controlling the page");
-    await tab(page, "ai");
-    const oldVer = await page.evaluate(() => (document.querySelector("#verBadge") || document.querySelector("#version"))?.textContent || "");
-    check(/0\.1\./.test(oldVer), `old client shows version ${oldVer.trim()}`);
-    await tab(page, "lessons");
-    await page.setInputFiles("#fileInput", [join(examples, "maths-linear-equations.md")]);
-    await page.waitForFunction(() => document.querySelectorAll("#lessons li .t").length === 1);
-    await shot(page, "15-old-client-v0.1.0.png");
-    dir = root; // "publish" the new release
-    // ARI simply opens the installed app again: the old page loads from its cache, then must replace itself
-    await page.reload();
-    await page.waitForFunction(() => /^v0\.2\.0/.test(document.querySelector("#verBadge")?.textContent.trim() || ""), null, { timeout: 30000 });
-    check(true, `after just opening the old app once with internet, it shows ${(await page.textContent("#verBadge")).trim()} (SW installed, took over and reloaded the page)`);
-    await page.waitForTimeout(2500);
-    check(/^v0\.2\.0/.test((await page.textContent("#verBadge")).trim()), "…and it stays there (no reload loop)");
-    await page.waitForSelector("html[data-ready='1']");
-    check((await page.locator("#lessons li .t").count()) === 1, "lessons survived the update (IndexedDB)");
-    const caches2 = await page.evaluate(async () => (await caches.keys()).filter((k) => k.startsWith("school-llm-app-")));
-    check(caches2.length === 1, `old offline cache deleted, only the new one remains: ${caches2.join(", ")}`);
-    await shot(page, "16-updated-to-v0.2.0.png");
-    await ctx.close(); await browser.close(); srv.close();
+  const dirs = (process.env.OLD_BUILD_DIRS || process.env.OLD_BUILD_DIR || "").split(":").filter(Boolean);
+  if (!dirs.length) console.log("• old-client update test skipped (set OLD_BUILD_DIRS to extracted old builds; see README)");
+  const { createServer } = await import("node:http");
+  const { readFile, stat } = await import("node:fs/promises");
+  const { extname } = await import("node:path");
+  const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".webmanifest": "application/manifest+json", ".png": "image/png", ".wasm": "application/wasm", ".woff2": "font/woff2", ".gz": "application/gzip" };
+  const appVersion = (await readFile(join(root, "js/app.js"), "utf8")).match(/APP_VERSION = "([\d.]+)"/)[1];
+  const want = new RegExp(`^v${appVersion.replace(/\./g, "\\.")} · `);
+  const badge = (page) => page.evaluate(() => (document.querySelector("#verBadge") || document.querySelector(".app-version") || document.querySelector("#version"))?.textContent.trim() || "").catch(() => "");
+  async function waitVersion(page, re, ms) {
+    const t0 = Date.now();
+    while (Date.now() - t0 < ms) { if (re.test(await badge(page))) return true; await page.waitForTimeout(300); }
+    return false;
+  }
+  for (const oldDir of dirs) {
+    // Two ways ARI meets an update: (1) he opens the app again; (2) the old page stays open in memory for hours
+    // (iOS keeps it), he just switches back to it — and v0.1.1 may have a "reloaded once" note in sessionStorage.
+    for (const scenario of ["reopen", "kept-open"]) {
+      let dir = oldDir;
+      const srv = createServer(async (req, res) => {
+        try {
+          let f = join(dir, decodeURIComponent(new URL(req.url, "http://x").pathname));
+          if ((await stat(f).catch(() => null))?.isDirectory()) f = join(f, "index.html");
+          res.writeHead(200, { "Content-Type": TYPES[extname(f)] || "application/octet-stream", "Cache-Control": "max-age=600" }).end(await readFile(f));
+        } catch { res.writeHead(404).end("nf"); }
+      });
+      await new Promise((r) => srv.listen(0, "127.0.0.1", r));
+      const base2 = `http://localhost:${srv.address().port}/`;
+      const browser = await chromium.launch({ executablePath: CHROME });
+      const { ctx, page } = await newContext(browser);
+      await page.goto(base2);
+      await page.waitForSelector("html[data-ready='1']");
+      await page.evaluate(() => navigator.serviceWorker.ready);
+      await page.reload(); await page.waitForSelector("html[data-ready='1']");
+      const oldVer = await badge(page);
+      check(await page.evaluate(() => !!navigator.serviceWorker.controller) && /^v?0\.(1|2)\./.test(oldVer), `[${oldVer} · ${scenario}] old build installed and controlling the page`);
+      await tab(page, "lessons");
+      await page.setInputFiles("#fileInput", [join(examples, "maths-linear-equations.md")]);
+      await page.waitForFunction(() => document.querySelectorAll("#lessons li .t").length === 1);
+      await tab(page, "ask");
+      if (oldVer.includes("0.1.1")) await shot(page, "15-old-client-v0.1.1.png");
+      dir = root; // "publish" the new release
+      if (scenario === "reopen") {
+        await page.reload();
+      } else {
+        // ARI's phone: the "sw-reloaded" note from an earlier update makes v0.1.1 skip its own reload
+        await page.evaluate((v) => { try { sessionStorage.setItem("sw-reloaded", v); } catch { /* */ } }, oldVer.replace(/^v/, "").split(" ")[0]);
+        await page.evaluate(() => { Object.defineProperty(document, "hidden", { configurable: true, get: () => true }); document.dispatchEvent(new Event("visibilitychange")); });
+        await page.evaluate(() => { Object.defineProperty(document, "hidden", { configurable: true, get: () => false }); document.dispatchEvent(new Event("visibilitychange")); });
+      }
+      const ok = await waitVersion(page, want, 30000);
+      check(ok, `[${oldVer} · ${scenario}] ${scenario === "reopen" ? "opening the old app once with internet" : "switching back to the old page left open (no reopen)"} → it shows ${await badge(page)} by itself`);
+      await page.waitForTimeout(2500);
+      check(want.test(await badge(page)), `[${oldVer} · ${scenario}] …and it stays there (no reload loop)`);
+      await page.waitForSelector("html[data-ready='1']");
+      await tab(page, "lessons");
+      check((await page.locator("#lessons li .t").count()) === 1, `[${oldVer} · ${scenario}] lessons survived the update (IndexedDB)`);
+      const caches2 = await page.evaluate(async () => (await caches.keys()).filter((k) => k.startsWith("school-llm-app-")));
+      check(caches2.length === 1, `[${oldVer} · ${scenario}] old offline cache deleted, only the new one remains: ${caches2.join(", ")}`);
+      if (oldVer.includes("0.1.1") && scenario === "kept-open") { await tab(page, "ask"); await shot(page, "16-updated-from-v0.1.1.png"); }
+      await ctx.close(); await browser.close(); srv.close();
+    }
   }
 }
 

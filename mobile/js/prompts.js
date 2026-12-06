@@ -52,7 +52,22 @@ function verifiedBlock(math, lang) {
   return `\n\nVERIFIED CALCULATION from the app's calculator (it is correct, never change it):\n${math}\nThe app already shows all the steps. Your only job: explain the idea of the method in 2 or 3 short sentences (why these steps). Do not redo the calculation and do not give any other result.`;
 }
 
-export function systemPrompt(mode, passages, lang, { math = null } = {}) {
+function cardBlock(card, question, lang) {
+  if (!card) return "";
+  if (lang === "fr") return `\n\nFICHE DE COURS (juste, écrite par un prof ; ne la contredis jamais) :\n${card}\n\nL'élève a déjà lu cette fiche. Sa question : « ${String(question).slice(0, 200)} ». Explique la fiche avec tes mots en 3 à 5 phrases courtes. Utilise SEULEMENT les règles et les exemples de la fiche (recopie les exemples exactement). N'invente ni règle ni nouvel exemple.`;
+  if (lang === "de") return `\n\nLERNKARTE (richtig, von einer Lehrperson geschrieben; widersprich ihr nie):\n${card}\n\nDie Person hat die Karte schon gelesen. Ihre Frage: „${String(question).slice(0, 200)}“. Erkläre die Karte mit eigenen Worten in 3 bis 5 kurzen Sätzen. Benutze NUR die Regeln und Beispiele der Karte (Beispiele genau abschreiben). Erfinde keine Regeln und keine neuen Beispiele.`;
+  return `\n\nLESSON CARD (correct, written by a teacher; never contradict it):\n${card}\n\nThe student has already read this card. Their question: "${String(question).slice(0, 200)}". Explain the card in your own words in 3 to 5 short sentences. Use ONLY the rules and the example sentences from the card (copy examples exactly). Do not invent rules or new examples.`;
+}
+
+function noCardBlock(noCard, lang) {
+  if (!noCard) return "";
+  if (lang === "fr") return "\n\nAttention : cette question n'est PAS dans les fiches de cours de l'app. Tu es un petit modèle et tu te trompes souvent. Si tu n'es pas sûr à 100 %, commence par « Je ne suis pas sûr » et conseille de vérifier dans le cours ou auprès du prof. Ne donne pas d'exemples inventés dans une autre langue.";
+  if (lang === "de") return "\n\nAchtung: Diese Frage steht NICHT in den Lernkarten der App. Du bist ein kleines Modell und irrst dich oft. Wenn du nicht 100 % sicher bist, beginne mit „Ich bin nicht sicher“ und rate, in den Unterlagen oder bei der Lehrperson nachzuschauen.";
+  return "\n\nCareful: this question is NOT covered by the app's lesson cards. You are a small model and often make mistakes. If you are not 100% sure, start with \"I'm not sure\" and tell the student to check their course or ask their teacher. Do not make up example sentences in other languages.";
+}
+
+export function systemPrompt(mode, passages, lang, { math = null, card = null, question = "", noCard = false } = {}) {
+  const fixed = math || card;
   if (lang === "fr") {
     return `Tu es un assistant d'étude pour un élève de 11e année (Genève, environ 15 ans). Tu fonctionnes hors ligne sur son téléphone.
 
@@ -65,7 +80,7 @@ Règles :
 - Utilise les extraits de cours ci-dessous s'ils répondent à la question et cite-les [1], [2]. Sinon, dis que ce n'est pas dans ses cours.
 - Écris les maths en LaTeX : $x^2$.
 
-${math ? "" : "Comment répondre : "}${math ? "" : MODES_FR[mode] || MODES_FR.explain}${verifiedBlock(math, lang)}
+${fixed ? "" : "Comment répondre : "}${fixed ? "" : MODES_FR[mode] || MODES_FR.explain}${verifiedBlock(math, lang)}${cardBlock(card, question, lang)}${noCardBlock(noCard, lang)}
 
 Extraits de cours :
 ${formatContext(passages, lang)}`;
@@ -82,7 +97,7 @@ Regeln:
 - Benutze die Ausschnitte aus den Lektionen unten, wenn sie passen, und zitiere sie [1], [2]. Sonst sag, dass es nicht in den Lektionen steht.
 - Schreib Mathe in LaTeX: $x^2$.
 
-${math ? "" : "So antworten: "}${math ? "" : MODES_DE[mode] || MODES_DE.explain}${verifiedBlock(math, lang)}
+${fixed ? "" : "So antworten: "}${fixed ? "" : MODES_DE[mode] || MODES_DE.explain}${verifiedBlock(math, lang)}${cardBlock(card, question, lang)}${noCardBlock(noCard, lang)}
 
 Ausschnitte aus den Lektionen:
 ${formatContext(passages, lang)}`;
@@ -98,7 +113,7 @@ Rules:
 - Use the lesson passages below if they answer the question and cite them like [1] or [2]. Otherwise say it is not from their lessons.
 - Write maths with LaTeX: inline $x^2$.
 
-${math ? "" : "How to answer: "}${math ? "" : MODES[mode] || MODES.explain}${verifiedBlock(math, lang)}
+${fixed ? "" : "How to answer: "}${fixed ? "" : MODES[mode] || MODES.explain}${verifiedBlock(math, lang)}${cardBlock(card, question, lang)}${noCardBlock(noCard, lang)}
 
 Lesson passages:
 ${formatContext(passages, lang)}`;
@@ -120,9 +135,9 @@ export function shortenAnswer(text, max = HISTORY_ANSWER_CHARS) {
  * Messages for one question. History items: {role, content}. The newest question is ALWAYS the last message,
  * and is never cut or merged with anything else.
  */
-export function buildMessages(question, passages, mode = "explain", history = [], { math = null, lang: forced = null, dropAnswers = false } = {}) {
+export function buildMessages(question, passages, mode = "explain", history = [], { math = null, card = null, noCard = false, lang: forced = null, dropAnswers = false } = {}) {
   const lang = forced || detectLanguage(question);
-  let system = systemPrompt(mode, passages, lang, { math });
+  let system = systemPrompt(mode, passages, lang, { math, card, question, noCard });
   const prevQuestions = history.filter((t) => t.role === "user" && t.content).slice(-HISTORY_TURNS).map((t) => `« ${String(t.content).slice(0, 200)} »`);
   if (dropAnswers && prevQuestions.length) {
     system += `
@@ -150,6 +165,7 @@ export const GEN = {
 };
 export const GEN_RETRY = { ...GEN, temperature: 0.8, frequency_penalty: 0.6, presence_penalty: 0.6 };
 export const GEN_MATH = { ...GEN, temperature: 0.4, max_tokens: 220 };
+export const GEN_CARD = { ...GEN, temperature: 0.3, max_tokens: 320 };
 
 /** Is a new answer (nearly) the same as an earlier one? Word-pair overlap, so tiny edits still count as a repeat. */
 export function isRepeat(a, b) {

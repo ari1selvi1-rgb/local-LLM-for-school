@@ -71,6 +71,26 @@ them in the browser cache. You can delete them in the **AI** tab.
 - Photo reading (OCR) works best on clear, printed or neat handwriting; messy handwriting gives poor text.
 - The phone models are small: they are fine for explanations and simple maths, weaker at long calculations.
 
+## Version 0.3.0 — real lesson knowledge
+
+- **Built-in lesson pack: 115 checked cards** for GE 11 at École Moser (French and English text):
+  German 35 (Hauptsatz/Nebensatz, Relativsätze, Akkusativ/Dativ, Perfekt/Präteritum, Modalverben, V2, weil/dass/obwohl,
+  adjective endings, vocab…), French 29 (nature/fonction, conjugaison, accords du participe passé, figures de style,
+  types de texte, **temps du récit**…), Maths 26 (identités remarquables, équations, fonctions affines, Pythagore, Thalès,
+  puissances, pourcentages, statistiques…), Chemistry 25 (atome, tableau périodique, liaisons, mole, équations, acides/bases…).
+  They can be browsed in the **Lessons** tab.
+- **Offline search** over the cards (BM25-style keyword search with French/English/German synonyms and typo-tolerant
+  words like “coma”, “Haus Sätze”). A good match is shown **instantly, with no AI**, labelled “lesson pack (checked)”.
+  Follow-ups (“explain more”, “don't you need a comma?”, “mais quel temps…”) stay on the same card and show its next part.
+- **💬 Explain it differently (AI):** the AI may rephrase a card, but it only gets that card and its text is hidden if it
+  contradicts the card or invents an example.
+- **No card → no improvising by the small model.** The 0.5B model made up nonsense without a card, so it now answers
+  “🔎 Je ne trouve pas ça dans mes fiches”, shows matching passages from your own lessons and buttons for the closest
+  cards. A button **🤖 Demander quand même à l'IA (risque d'erreurs)** asks the AI anyway (marked “not in the app's lesson
+  cards”). The bigger 1.5B model may still answer free questions, told to say when it is not sure.
+- **Reliable updates from 0.1.x/0.2.0:** every script/style URL carries the build id (import map), the new update worker
+  refreshes old pages that are still open, and a failed download during an update is retried once.
+
 ## Version 0.2.0 — smarter and safer
 
 - **Maths checked by the app, not the AI.** A built-in exact calculator (fractions, polynomials) handles

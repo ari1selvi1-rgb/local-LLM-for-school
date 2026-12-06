@@ -2,7 +2,7 @@
 // release 0.2.0: maths checked by the app, no AI at startup, safe mode, rescue page (?safe=1), guarded updates.
 // The file lists below are written by `npm run precache` (scripts/precache.mjs). Do not edit them by hand.
 /* PRECACHE-START */
-const VERSION = "64a5057d91b2";
+const VERSION = "ee6a515f6695";
 const LAZY_VERSION = "ec46770cf9de";
 const PRECACHE = [
   "./",
@@ -18,11 +18,16 @@ const PRECACHE = [
   "js/chunking.js",
   "js/errors.js",
   "js/importers.js",
+  "js/knowledge.js",
   "js/lang.js",
   "js/llm-worker.js",
   "js/llm.js",
   "js/markdown.js",
   "js/mathengine.js",
+  "js/pack/chem.js",
+  "js/pack/de.js",
+  "js/pack/fr.js",
+  "js/pack/maths.js",
   "js/prompts.js",
   "js/quiz.js",
   "js/retrieval.js",
@@ -76,21 +81,38 @@ const LAZY_CACHE = `school-llm-lazy-${LAZY_VERSION}`;
 self.addEventListener("install", (event) => {
   event.waitUntil((async () => {
     const cache = await caches.open(APP_CACHE);
-    await cache.addAll(PRECACHE.map((p) => new Request(p, { cache: "reload" })));
+    const fill = () => cache.addAll(PRECACHE.map((p) => new Request(p, { cache: "reload" })));
+    // One retry: right after a deploy the CDN can briefly answer 404 for a new file.
+    try { await fill(); } catch { await new Promise((r) => setTimeout(r, 3000)); await fill(); }
     await self.skipWaiting();
   })());
 });
 
 self.addEventListener("activate", (event) => {
   event.waitUntil((async () => {
-    for (const key of await caches.keys()) {
+    const keys = await caches.keys();
+    const upgrading = keys.some((k) => k.startsWith(PREFIX) && k !== APP_CACHE); // an older version was installed
+    for (const key of keys) {
       if ((key.startsWith(PREFIX) && key !== APP_CACHE) || (key.startsWith("school-llm-lazy-") && key !== LAZY_CACHE)) await caches.delete(key);
     }
     await self.clients.claim();
-    // We do NOT reload open windows from here. The page decides (at most once per build, never in a loop):
-    // two reloaders at once is how reload ping-pong starts. Old copies pick the update up on their next open.
+    if (upgrading) await refreshOldPages();
   })());
 });
+
+// Pages from v0.3.0 on answer "who?" and reload themselves when they are idle (never in the middle of an answer).
+// Older pages (v0.1.x, v0.2.0) don't answer: an iPhone can keep such a page open for days, and v0.1.1 may skip its own
+// reload (a "reloaded once" note left in sessionStorage from an earlier update). So this worker reloads those pages,
+// once, right after it takes over. It runs only on activation, so it can never loop.
+const answered = new Set();
+async function refreshOldPages() {
+  const wins = await self.clients.matchAll({ type: "window" });
+  if (!wins.length) return;
+  for (const c of wins) { try { c.postMessage({ type: "who" }); } catch { /* gone */ } }
+  await new Promise((r) => setTimeout(r, 1500));
+  // Do NOT await the navigation: it is handled by this very worker, which answers only once activate is over.
+  for (const c of wins) if (!answered.has(c.id)) { try { c.navigate(c.url).catch(() => {}); } catch { /* not allowed */ } }
+}
 
 const scopeUrl = new URL(self.registration.scope);
 const lazySet = new Set(LAZY.map((p) => new URL(p, scopeUrl).href));
@@ -138,6 +160,7 @@ self.addEventListener("fetch", (event) => {
 });
 
 self.addEventListener("message", (event) => {
+  if (event.data?.type === "here" && event.source) answered.add(event.source.id);
   if (event.data?.type === "version") event.ports?.[0]?.postMessage({ version: VERSION });
   if (event.data === "skip-waiting") self.skipWaiting();
   // The app asks us to download the photo-reading (OCR) files while on Wi-Fi so they work offline later.

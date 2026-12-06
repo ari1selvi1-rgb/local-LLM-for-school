@@ -3,10 +3,13 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'self'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-zkn9K4I7GcKVa2ly/pspsX8Nt+VNocMYc/uem3t7MZ8='; connect-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'self'; form-action 'none'">
   <meta name="color-scheme" content="light dark">
   <title>School LLM · Rescue</title>
-  <link rel="stylesheet" href="css/app.css">
+  <!-- IMPORTMAP-START -->
+  <script type="importmap">{"imports":{"./js/app.js":"./js/app.js?v=ee6a515f6695","./js/boot.js":"./js/boot.js?v=ee6a515f6695","./js/build.js":"./js/build.js?v=ee6a515f6695","./js/chunking.js":"./js/chunking.js?v=ee6a515f6695","./js/errors.js":"./js/errors.js?v=ee6a515f6695","./js/importers.js":"./js/importers.js?v=ee6a515f6695","./js/knowledge.js":"./js/knowledge.js?v=ee6a515f6695","./js/lang.js":"./js/lang.js?v=ee6a515f6695","./js/llm-worker.js":"./js/llm-worker.js?v=ee6a515f6695","./js/llm.js":"./js/llm.js?v=ee6a515f6695","./js/markdown.js":"./js/markdown.js?v=ee6a515f6695","./js/mathengine.js":"./js/mathengine.js?v=ee6a515f6695","./js/pack/chem.js":"./js/pack/chem.js?v=ee6a515f6695","./js/pack/de.js":"./js/pack/de.js?v=ee6a515f6695","./js/pack/fr.js":"./js/pack/fr.js?v=ee6a515f6695","./js/pack/maths.js":"./js/pack/maths.js?v=ee6a515f6695","./js/prompts.js":"./js/prompts.js?v=ee6a515f6695","./js/quiz.js":"./js/quiz.js?v=ee6a515f6695","./js/retrieval.js":"./js/retrieval.js?v=ee6a515f6695","./js/safe.js":"./js/safe.js?v=ee6a515f6695","./js/store.js":"./js/store.js?v=ee6a515f6695"}}</script>
+  <!-- IMPORTMAP-END -->
+  <link rel="stylesheet" href="css/app.css?v=ee6a515f6695">
 </head>
 <body class="safe-page">
   <main class="safe-main">
@@ -18,6 +21,6 @@
     <p><a id="open" class="primary" href="./">Open the app</a></p>
     <p class="ver" id="ver"></p>
   </main>
-  <script type="module" src="js/safe.js"></script>
+  <script type="module" src="js/safe.js?v=ee6a515f6695"></script>
 </body>
 </html>

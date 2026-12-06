@@ -1,7 +1,8 @@
 // Local LLM for school, phone version. Everything runs on the device.
 import { chunkPages } from "./chunking.js";
 import { search, matchedTerms, fold } from "./retrieval.js";
-import { buildMessages, quizMessages, GEN, GEN_RETRY, GEN_MATH, isRepeat, isLooping } from "./prompts.js";
+import { buildMessages, quizMessages, GEN, GEN_RETRY, GEN_MATH, GEN_CARD, isRepeat, isLooping } from "./prompts.js";
+import { findCard, nearestCards, nextSection, renderCard, cardMeta, cardFacts, cardHistoryText, groundedCheck, cardsBySubject, cardTitle, SUBJECTS, CARDS } from "./knowledge.js";
 import { solveMath, renderSolution, factsFor, contradicts } from "./mathengine.js";
 import { BUILD } from "./build.js";
 import { cleanQuiz, offlineCards, parseJsonLoose } from "./quiz.js";
@@ -12,7 +13,7 @@ import * as llm from "./llm.js";
 import { tr, langFrom, errorKey, errorDetail } from "./errors.js";
 import { detectLanguage } from "./lang.js";
 
-export const APP_VERSION = "0.2.0";
+export const APP_VERSION = "0.3.0";
 const $ = (id) => document.getElementById(id);
 const base = new URL("..", import.meta.url); // the app folder, works under any path (GitHub Pages)
 const asset = (p) => new URL(p, base).href;
@@ -21,7 +22,7 @@ const state = {
   gpu: null, f16: true, modelKey: "small", engine: null, engineId: null, loading: false,
   downloaded: {}, lessons: [], selected: new Set(), history: [], busy: false,
   lang: langFrom(typeof navigator !== "undefined" ? navigator.language : "en"), // language of error messages
-  autoReloads: 0, lastMath: null, swBuild: null, reloadWhenIdle: false, convLang: null,
+  autoReloads: 0, lastMath: null, swBuild: null, reloadWhenIdle: false, convLang: null, lastCard: null,
 };
 
 // ---------- small helpers ----------
@@ -266,10 +267,33 @@ $("deleteModel").onclick = async () => {
 $("wipeAll").onclick = async () => {
   if (!confirm("Delete ALL lessons and settings from this device? This cannot be undone.")) return;
   await store.wipeEverything();
-  state.selected.clear(); state.history = []; state.lastMath = null;
+  state.selected.clear(); state.history = []; state.lastMath = null; state.lastCard = null;
   await refreshLessons();
   alert("Your lessons and settings were deleted. (The downloaded AI is kept; use “Delete downloaded AI” to remove it too.)");
 };
+
+// ---------- built-in lesson cards (Lessons tab) ----------
+function renderPack() {
+  const box = $("pack");
+  if (!box || box.childElementCount) return;
+  const lang = cardLang(state.lang);
+  for (const [s, cards] of Object.entries(cardsBySubject())) {
+    const d = document.createElement("details");
+    d.className = "pack-subject";
+    d.innerHTML = `<summary>${esc(SUBJECTS[s]?.[lang] || s)} <small>${cards.length}</small></summary>`;
+    for (const c of cards) {
+      const cd = document.createElement("details");
+      cd.className = "pack-card";
+      cd.dataset.card = c.id;
+      cd.innerHTML = `<summary>${esc(cardTitle(c, lang))}</summary>`;
+      cd.addEventListener("toggle", () => {
+        if (cd.open && !cd.querySelector(".pack-body")) cd.insertAdjacentHTML("beforeend", `<div class="pack-body">${markdown(renderCard(c, lang).replace(/^📘[^\n]*\n\n/, ""))}</div>`);
+      });
+      d.append(cd);
+    }
+    box.append(d);
+  }
+}
 
 // ---------- lessons ----------
 async function refreshLessons() {
@@ -567,30 +591,151 @@ async function explainMath(question, math, lang, box, button) {
   }
 }
 
-async function answer(question) {
+const CARD_EXPLAIN = {
+  fr: { btn: "💬 Explique-moi autrement (IA)", title: "Explication de l'IA (d'après la fiche)", hidden: "L'IA s'est éloignée de la fiche (règle fausse ou exemple inventé), je l'ai cachée. La fiche ci-dessus est juste.", meta: "La fiche est vérifiée ; l'explication vient de l'IA." },
+  en: { btn: "💬 Explain it differently (AI)", title: "AI explanation (based on the card)", hidden: "The AI drifted away from the card (a wrong rule or a made-up example), so I hid it. The card above is right.", meta: "The card is checked; the explanation comes from the AI." },
+};
+const cardLang = (lang) => (lang === "fr" || lang === "de" ? "fr" : "en");
+
+/** Answer from a built-in lesson card: instant, no AI. Follow-ups show the card's next section instead of repeating it. */
+function answerCard(question, hit, lang, passages = []) {
+  const { card } = hit;
+  let section = -1;
+  if (state.lastCard?.id === card.id) {
+    const n = nextSection(card, state.lastCard.shown, question);
+    section = n >= 0 ? n : "done";
+  } else {
+    state.lastCard = { id: card.id, shown: new Set() };
+  }
+  if (typeof section === "number" && section >= 0) state.lastCard.shown.add(section);
+  state.lastMath = null;
+  const bubble = addBubble("ai card", markdown(renderCard(card, lang, section)) + (section === -1 ? sourcesHtml(passages.slice(0, 2)).replace(/<button[^>]*class="cite"[^>]*>(\d+)<\/button>/g, "[$1]") : ""));
+  bubble.dataset.card = card.id;
+  state.history.push({ role: "user", content: question }, { role: "assistant", content: cardHistoryText(card, lang) });
+  const t = CARD_EXPLAIN[cardLang(lang)];
+  if (state.gpu?.ok && cached()) {
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "explain"; b.textContent = t.btn;
+    const shown = new Set(state.lastCard.shown);
+    b.onclick = () => {
+      b.disabled = true;
+      const box = document.createElement("div");
+      box.className = "ai-explain";
+      bubble.append(box);
+      const item = { question, userBubble: null, note: null, run: () => explainCard(question, card, lang, shown, box, b) };
+      if (running || queue.length) box.innerHTML = `<p class="loading-note">⏳ ${esc(tr("ui.queued", lang))}</p>`;
+      queue.push(item); updateComposer(); pump();
+    };
+    bubble.append(b);
+  }
+  bubble.insertAdjacentHTML("beforeend", `<div class="meta answer-meta">${esc(cardMeta(lang))}</div>`);
+}
+
+/** The AI explains a card in its own words, grounded only on the card. Hidden if it contradicts it or invents examples. */
+async function explainCard(question, card, lang, shown, box, button) {
+  const t = CARD_EXPLAIN[cardLang(lang)];
+  box.innerHTML = `<p class="loading-note">⏳ ${esc(tr("ui.loadingAi", lang))}</p>`;
+  const messages = buildMessages(question, [], mode(), [], { card: cardFacts(card, lang, shown), lang });
+  let text = "";
+  let frame = 0;
+  try {
+    const id = await llm.resolveModelId(state.modelKey, state.f16);
+    text = await llm.streamChat(messages, (full) => {
+      text = full;
+      if (!frame) frame = requestAnimationFrame(() => { frame = 0; box.innerHTML = `<h4>${esc(t.title)}</h4>${markdown(text)}`; });
+    }, {
+      id, gen: GEN_CARD,
+      onProgress: (r) => { if (!text) box.innerHTML = `<p class="loading-note">⏳ ${esc(tr("ui.loadingAi", lang))} ${Math.round((r.progress || 0) * 100)}%</p>`; },
+      onRetry: () => { if (!text) box.innerHTML = `<p class="loading-note">⏳ ${esc(tr("ui.reloading", lang))}</p>`; },
+    });
+    cancelAnimationFrame(frame);
+    const check = groundedCheck(text, card);
+    if (!text.trim() || !check.ok || isLooping(text)) { box.innerHTML = `<p class="meta warn">⚠️ ${esc(t.hidden)}</p>`; box.dataset.hidden = check.reason || "empty or looping"; }
+    else box.innerHTML = `<h4>${esc(t.title)}</h4>${markdown(text)}<div class="meta">${esc(t.meta)}</div>`;
+    button.remove();
+  } catch (e) {
+    cancelAnimationFrame(frame);
+    box.innerHTML = errorBubbleHtml(e, lang, "x").replace(/<button[\s\S]*<\/button>/, "");
+    button.disabled = false;
+  } finally {
+    state.engine = llm.isLoaded() ? llm.getSession().engine : null; state.engineId = llm.currentEngineId();
+    state.loading = llm.isLoading(); updateStatus(); renderAi();
+  }
+}
+
+const NF = {
+  fr: { head: "🔎 Je ne trouve pas ça dans mes fiches de cours.", why: "Je préfère ne rien inventer : sans fiche, le petit modèle d'IA se trompe trop souvent.", near: "Fiches qui s'en approchent :", ask: "🤖 Demander quand même à l'IA (risque d'erreurs)", tip: "Essaie avec d'autres mots, ou ajoute ton cours dans l'onglet Leçons.", meta: "Pas dans les fiches · aucune réponse inventée", lessons: "Voici ce que disent" },
+  en: { head: "🔎 I can't find this in my lesson cards.", why: "I'd rather not make something up: without a card, the small AI model gets things wrong too often.", near: "Cards that come close:", ask: "🤖 Ask the AI anyway (may be wrong)", tip: "Try other words, or add your course in the Lessons tab.", meta: "Not in the lesson cards · nothing made up", lessons: "Here is" },
+};
+
+function nearCardsHtml(question, lang) {
+  const near = nearestCards(question);
+  if (!near.length) return "";
+  const t = NF[cardLang(lang)];
+  return `<p class="near-h">${esc(t.near)}</p><div class="near">${near.map((c) => `<button type="button" class="near-card" data-card="${esc(c.id)}">📘 ${esc(cardTitle(c, lang))}</button>`).join("")}</div>`;
+}
+function wireNearCards(bubble, lang) {
+  bubble.querySelectorAll(".near-card").forEach((b) => (b.onclick = () => {
+    const card = CARDS.find((c) => c.id === b.dataset.card);
+    if (!card) return;
+    addBubble("user", esc(cardTitle(card, lang)));
+    state.lastCard = null;
+    answerCard(cardTitle(card, lang), { card, followUp: false }, lang);
+  }));
+}
+
+/** No card matches and only the small model is there: say so honestly, suggest close cards, offer the AI as an explicit opt-in. */
+function answerNotFound(question, lang, passages) {
+  const t = NF[cardLang(lang)];
+  const bubble = addBubble("ai notfound", `<p><b>${esc(t.head)}</b></p><p>${esc(t.why)}</p>`
+    + (passages.length ? searchOnlyHtml(passages, question, t.lessons) : "")
+    + nearCardsHtml(question, lang)
+    + `<button type="button" class="ask-anyway">${esc(t.ask)}</button><p class="hint">${esc(t.tip)}</p>`
+    + `<div class="meta answer-meta">${esc(t.meta)}</div>`);
+  wireNearCards(bubble, lang);
+  const b = bubble.querySelector(".ask-anyway");
+  b.onclick = () => {
+    b.disabled = true;
+    const item = { question, userBubble: null, note: null, run: () => answer(question, { forceAi: true }) };
+    queue.push(item); updateComposer(); pump();
+  };
+  state.history.push({ role: "user", content: question });
+}
+
+async function answer(question, { forceAi = false } = {}) {
   const lang = chatLang(question);
   state.lang = lang;
 
   // 1. Maths the app can check: computed exactly, with steps, no AI involved (instant, never wrong).
   let math = null;
   try { math = solveMath(question, { lang, prev: state.lastMath }); } catch (e) { console.warn("maths engine", e); }
-  if (math) { answerMath(question, math, lang); return; }
+  if (math) { state.lastCard = null; answerMath(question, math, lang); return; }
 
+  // 2. The built-in lesson pack: a checked lesson card, shown at once (follow-ups stay on the same topic).
+  let hit = null;
+  if (!forceAi) { try { hit = findCard(question, { prev: state.lastCard?.id }); } catch (e) { console.warn("lesson pack", e); } }
   const passages = await relevantPassages(question);
+  if (hit) { answerCard(question, hit, lang, passages); return; }
+  state.lastCard = null;
 
   // No AI possible or not downloaded yet: search-only answer.
   if (!state.gpu?.ok || !cached()) {
     let html = searchOnlyHtml(passages, question, state.gpu?.ok ? "The AI is not downloaded yet, so here is" : "AI is not available on this device, so here is");
+    html += nearCardsHtml(question, lang);
     if (state.gpu?.ok) html += `<p class="meta">Tip: download the AI in the <b>AI</b> tab to get real explanations.</p>`;
-    addBubble("ai", html);
+    wireNearCards(addBubble("ai", html), lang);
     return;
   }
+  // The 0.5B model invents nonsense when it has no card to stick to (seen on ARI's phone): it only rephrases cards,
+  // unless the student explicitly asks it anyway. The bigger model may answer, told to admit doubt.
+  if (!forceAi && state.modelKey !== "better" && !state.freeAi) { answerNotFound(question, lang, passages); return; }
 
   const bubble = addBubble("ai typing", llm.isLoaded() ? "" : `<p class="loading-note">⏳ ${esc(tr("ui.loadingAi", lang))}</p>`);
   state.loading = llm.isLoading() || !llm.isLoaded(); updateStatus();
   // The small model copies its previous answer when it sees it: it only gets the earlier questions.
   const small = state.modelKey !== "better";
-  const messages = buildMessages(question, passages, mode(), state.history, { lang, dropAnswers: small });
+  const noCard = !passages.length; // nothing in the lesson pack or the student's lessons: the AI must admit doubt
+  const messages = buildMessages(question, passages, mode(), state.history, { lang, dropAnswers: small, noCard });
   let text = "";
   let frame = 0;
   const t0 = performance.now();
@@ -620,7 +765,7 @@ async function answer(question) {
       repeated = true;
       text = "";
       bubble.innerHTML = `<p class="loading-note">⏳ ${esc(tr("ui.rethink", lang))}</p>`;
-      const retry = buildMessages(question, passages, mode(), state.history, { lang, dropAnswers: true });
+      const retry = buildMessages(question, passages, mode(), state.history, { lang, dropAnswers: true, noCard });
       text = await llm.streamChat(retry, onToken, { ...opts, gen: GEN_RETRY });
       if (text && isStale(text)) text = tr("ui.stuck", lang);
     }
@@ -643,7 +788,7 @@ async function answer(question) {
     return;
   }
   bubble.innerHTML = markdown(text || "(no answer)") + sourcesHtml(passages)
-    + `<div class="meta answer-meta">On-device AI · ${secs}s${repeated ? " · 🔁" : ""} · check important answers</div>`;
+    + `<div class="meta answer-meta${noCard ? " warn" : ""}">On-device AI · ${secs}s${repeated ? " · 🔁" : ""} · ${noCard ? (lang === "fr" || lang === "de" ? "pas dans les fiches de l'app : vérifie dans ton cours" : "not in the app's lesson cards: check your course") : "check important answers"}</div>`;
   bubble.querySelectorAll(".cite").forEach((b) => (b.onclick = () => {
     const d = bubble.querySelector("details"); if (d) { d.open = true; bubble.querySelector(`#src-${b.dataset.cite}`)?.scrollIntoView({ block: "center", behavior: "smooth" }); }
   }));
@@ -816,6 +961,10 @@ async function registerSW() {
   if (!("serviceWorker" in navigator) || new URLSearchParams(location.search).has("no-sw")) return;
   const hadController = !!navigator.serviceWorker.controller;
   let reloading = false;
+  // The new service worker asks open pages "who?": pages that answer reload themselves (when idle); others it reloads.
+  navigator.serviceWorker.addEventListener("message", (e) => {
+    if (e.data?.type === "who") { try { e.source?.postMessage({ type: "here", build: BUILD }); } catch { /* ignore */ } }
+  });
   navigator.serviceWorker.addEventListener("controllerchange", () => {
     if (!hadController || reloading) return; // the very first install does not need a reload
     reloading = true;
@@ -852,6 +1001,7 @@ async function init() {
   state.modelKey = (await store.getSetting("modelKey")) || "small";
   if (!llm.MODELS[state.modelKey]) state.modelKey = "small";
   await refreshLessons();
+  try { renderPack(); } catch (e) { console.warn("lesson pack", e); }
   state.gpu = await llm.checkWebGPU();
   state.f16 = state.gpu.f16 !== false;
   if (state.gpu.ok) {

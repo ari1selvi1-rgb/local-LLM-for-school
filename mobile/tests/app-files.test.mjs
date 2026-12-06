@@ -37,14 +37,19 @@ test("service worker updates itself without reload loops; the app never starts t
   const sw = read("sw.js");
   assert.match(sw, /skipWaiting\(\)/);
   assert.match(sw, /clients\.claim\(\)/);
-  assert.ok(!/c\.navigate\(/.test(sw), "the worker must not reload pages itself (two reloaders = ping-pong)");
+  // The worker reloads only pages that don't answer "who?" (v0.1.x / v0.2.0), only when it activates (never a loop).
+  const nav = sw.indexOf("c.navigate(");
+  assert.ok(nav > 0 && sw.slice(sw.lastIndexOf("async function refreshOldPages", nav), nav).includes("answered.has"), "only unanswered (old) pages are reloaded");
+  assert.match(sw, /if \(upgrading\) await refreshOldPages\(\)/);
+  assert.equal((sw.match(/refreshOldPages\(/g) || []).length, 2, "called from activate only");
+  assert.match(read("js/app.js"), /type === "who"[\s\S]{0,80}type: "here"/);
   assert.match(sw, /safe\.html/);
   assert.match(sw, /type === "version"/);
   const app = read("js/app.js");
   assert.match(app, /updateViaCache: "none"/);
   assert.match(app, /controllerchange/);
   assert.match(app, /mayAutoReload\(\)/, "automatic reloads are rationed");
-  assert.match(app, /export const APP_VERSION = "0\.2\.0"/);
+  assert.match(app, /export const APP_VERSION = "0\.3\.0"/);
   for (const ev of ["visibilitychange", "pageshow", "freeze", "pagehide"]) assert.ok(app.includes(`"${ev}"`), ev);
   const init = app.slice(app.indexOf("async function init()"));
   assert.ok(!/startModel\(/.test(init), "init() must not start the AI (crash loop on iPhone)");
@@ -74,4 +79,17 @@ test("the publish workflow copies every file the service worker saves at install
     const top = f.split("/")[0];
     assert.ok(copied.includes(top), `${f} is saved by sw.js but not copied by the publish workflow`);
   }
+});
+
+test("pages load every script/module with ?v=<build> (an in-place reload can never run yesterday's JS with today's page)", () => {
+  const build = read("js/build.js").match(/BUILD = "([0-9a-f]+)"/)[1];
+  for (const page of ["index.html", "safe.html"]) {
+    const html = read(page);
+    const map = JSON.parse(html.match(/<script type="importmap">(.*?)<\/script>/)[1]).imports;
+    assert.equal(map["./js/app.js"], `./js/app.js?v=${build}`);
+    assert.equal(map["./js/pack/de.js"], `./js/pack/de.js?v=${build}`);
+    for (const m of html.matchAll(/(?:src|href)="((?:js|css)\/[^"]+)"/g)) assert.ok(m[1].endsWith(`?v=${build}`), `${page}: ${m[1]}`);
+    assert.ok(html.indexOf('type="importmap"') < html.indexOf('type="module"'), "import map before the first module");
+  }
+  assert.match(read("js/llm.js"), /llm-worker\.js\?v=\$\{BUILD\}/);
 });
