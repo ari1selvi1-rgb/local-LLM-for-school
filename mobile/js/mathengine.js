@@ -641,8 +641,18 @@ function factorCore(p, lang) {
       if (absCmp(r1, r2) > 0) [r1, r2] = [r2, r1]; // (x + 2)(x + 3), (x - 2)(x - 3)
       const lin = (r) => (r.isZero() ? x : joinSigned([x, r.neg().toLatex()]));
       const lead = a.isOne() ? "" : a.neg().isOne() ? "-" : a.toLatex();
-      const steps = a.isOne() ? [w(lang, "factorRoots", { S: b.toLatex(), P: c.toLatex(), R1: r1.neg().toLatex(), R2: r2.neg().toLatex() })] : [];
-      return { tex: `${lead}(${lin(r1)})(${lin(r2)})`, steps, roots: [r1, r2] };
+      if (a.isOne()) return { tex: `(${lin(r1)})(${lin(r2)})`, steps: [w(lang, "factorRoots", { S: b.toLatex(), P: c.toLatex(), R1: r1.neg().toLatex(), R2: r2.neg().toLatex() })], roots: [r1, r2] };
+      const steps = [wx(lang, "deltaFactor"), disp(`\\Delta = ${wrapR(b)}^2 - 4 \\cdot ${wrapR(a)} \\cdot ${wrapR(c)} = ${D.toLatex()} \\quad x_1 = ${r1.toLatex()} \\quad x_2 = ${r2.toLatex()}`)];
+      let tex = `${lead}(${lin(r1)})(${lin(r2)})`;
+      // integer coefficients: write 2(x - 1/2)(x - 3) as (2x - 1)(x - 3)
+      const k = a.isInt() && b.isInt() && c.isInt() ? a.div(new R(r1.d * r2.d)) : null;
+      if (k && k.isInt() && (r1.d !== 1n || r2.d !== 1n)) {
+        const fac = (r) => (r.isZero() ? x : joinSigned([`${r.d === 1n ? "" : r.d}${x}`, new R(-r.n).toLatex()]));
+        const kk = k.isOne() ? "" : k.neg().isOne() ? "-" : k.toLatex();
+        steps.push(disp(`${tex} = ${kk}(${fac(r1)})(${fac(r2)})`));
+        tex = `${kk}(${fac(r1)})(${fac(r2)})`;
+      }
+      return { tex, steps, roots: [r1, r2] };
     }
   }
   return null;
@@ -813,6 +823,330 @@ function checkEquality(tree, lang) { // "25 - 30 + 9 = 4": no letters, is it tru
   return { kind: "check", inputTex: `${texOf(tree.left)} = ${texOf(tree.right)}`, resultTex: lv.toLatex(), value: Poly.num(lv), correct: ok, steps, chain: `${texOf(tree.left)} = ${lv.toLatex()}` };
 }
 
+// ---------------------------------------------------------------- v0.4: inequalities, systems, |x|, trigonometry
+const TX = {
+  fr: {
+    ineqMove: "On met tout du même côté :", ineqDiv: "On divise par ${K}${F} :", flip: " (nombre négatif : on **inverse** le sens de l'inégalité)",
+    ineqAll: "Tous les nombres réels sont solutions.", ineqNone: "Aucun nombre n'est solution.",
+    signTable: "Tableau des signes ($a = {A}$, le trinôme a le signe de $a$ à l'extérieur des racines) :",
+    roots: "Racines (zéros) du trinôme :", doubleRoot: "Racine double : ${R}$.",
+    noRootsSign: "$\\Delta < 0$ : pas de racine, le trinôme a toujours le signe de $a$ (${S}$).",
+    sysStart: "On numérote les équations et on élimine une inconnue (méthode de combinaison, comme le pivot de Gauss) :",
+    sysOp: "On remplace ${L}$ par ${OP}$ :", sysBack: "On remonte (substitution) :", sysNone: "Les équations se contredisent ({E}) : le système n'a **aucune solution**.",
+    sysInf: "Une équation devient $0 = 0$ : le système a **une infinité de solutions**.", sysCheck: "Vérification dans chaque équation :",
+    absCases: "Une valeur absolue vaut ${C}$ si ce qu'il y a dedans vaut ${C}$ **ou** ${NC}$ :", absNeg: "Une valeur absolue n'est jamais négative : **aucune solution**.",
+    trigConv: "Conversion : ${D}$ correspond à ${RAD}$.", trigReduce: "Angle associé : ${A} = {B}$, donc ${F}({A}) = {S}{F}({REF})$.",
+    trigTable: "Valeur remarquable : ${F}({REF}) = {V}$.", trigUndef: "$\\tan$ n'est pas définie ici, car $\\cos({A}) = 0$.",
+    toRad: "Pour passer des degrés aux radians, on multiplie par $\\dfrac{\\pi}{180}$ :", toDeg: "Pour passer des radians aux degrés, on multiplie par $\\dfrac{180}{\\pi}$ :",
+    deltaFactor: "On calcule le discriminant et les racines, puis $ax^2+bx+c = a(x-x_1)(x-x_2)$ :",
+    solutionSet: "Ensemble des solutions", result: "Résultat",
+  },
+  en: {
+    ineqMove: "Move everything to one side:", ineqDiv: "Divide by ${K}${F}:", flip: " (a negative number: **reverse** the inequality sign)",
+    ineqAll: "Every real number is a solution.", ineqNone: "No number is a solution.",
+    signTable: "Sign table ($a = {A}$; outside the roots the quadratic has the sign of $a$):",
+    roots: "Roots (zeros) of the quadratic:", doubleRoot: "Double root: ${R}$.",
+    noRootsSign: "$\\Delta < 0$: no root, the quadratic always has the sign of $a$ (${S}$).",
+    sysStart: "Number the equations and eliminate one unknown at a time (elimination, as in Gaussian elimination):",
+    sysOp: "Replace ${L}$ with ${OP}$:", sysBack: "Back-substitute:", sysNone: "The equations contradict each other ({E}): the system has **no solution**.",
+    sysInf: "One equation becomes $0 = 0$: the system has **infinitely many solutions**.", sysCheck: "Check in every equation:",
+    absCases: "An absolute value equals ${C}$ when what is inside equals ${C}$ **or** ${NC}$:", absNeg: "An absolute value is never negative: **no solution**.",
+    trigConv: "Conversion: ${D}$ is ${RAD}$.", trigReduce: "Related angle: ${A} = {B}$, so ${F}({A}) = {S}{F}({REF})$.",
+    trigTable: "Exact value: ${F}({REF}) = {V}$.", trigUndef: "$\\tan$ is not defined here, because $\\cos({A}) = 0$.",
+    toRad: "Degrees to radians: multiply by $\\dfrac{\\pi}{180}$:", toDeg: "Radians to degrees: multiply by $\\dfrac{180}{\\pi}$:",
+    deltaFactor: "Work out the discriminant and the roots, then $ax^2+bx+c = a(x-x_1)(x-x_2)$:",
+    solutionSet: "Solution set", result: "Result",
+  },
+};
+TX.de = { ...TX.en,
+  ineqMove: "Alles auf eine Seite:", ineqDiv: "Durch ${K}${F} teilen:", flip: " (negative Zahl: Ungleichheitszeichen **umdrehen**)",
+  ineqAll: "Jede reelle Zahl ist eine Lösung.", ineqNone: "Keine Zahl ist eine Lösung.",
+  sysNone: "Die Gleichungen widersprechen sich ({E}): **keine Lösung**.", sysInf: "Eine Gleichung wird $0 = 0$: **unendlich viele Lösungen**.",
+  absNeg: "Ein Betrag ist nie negativ: **keine Lösung**.", solutionSet: "Lösungsmenge", result: "Ergebnis" };
+function wx(lang, key, vars = {}) {
+  const s = (TX[lang] || TX.fr)[key] ?? TX.en[key];
+  return s.replace(/\{([A-Z]\w*)\}/g, (_, k) => vars[k] ?? "");
+}
+const FR_INT = (lang) => lang !== "en"; // French/Swiss notation ]a ; b[ , English (a, b)
+function interval(lang, lo, hi, loIn, hiIn) {
+  const a = lo === null ? "-\\infty" : lo, b = hi === null ? "+\\infty" : hi;
+  if (FR_INT(lang)) return `${loIn && lo !== null ? "[" : "]"}${a} \\, ; ${b}${hiIn && hi !== null ? "]" : "["}`;
+  return `${loIn && lo !== null ? "[" : "("}${a}, ${b}${hiIn && hi !== null ? "]" : ")"}`;
+}
+const REL = { "<": "<", ">": ">", "<=": "\\leq", ">=": "\\geq" };
+const FLIP = { "<": ">", ">": "<", "<=": ">=", ">=": "<=" };
+const holds = (sign, op) => (op === "<" ? sign < 0 : op === ">" ? sign > 0 : op === "<=" ? sign <= 0 : sign >= 0);
+
+/** Pull "left OP right" out of a sentence: letters count only when they stand alone (x, y), not inside words. */
+function grabAround(s, i, j) {
+  const okc = (k) => {
+    const c = s[k];
+    if (c === undefined) return false;
+    if (/[0-9.()+\-*/^\s]/.test(c)) return true;
+    if (/[a-zA-Z]/.test(c)) return !/[\p{L}]/u.test(s[k - 1] || " ") && !/[\p{L}]/u.test(s[k + 1] || " ");
+    return false;
+  };
+  let a = i; while (a > 0 && okc(a - 1)) a--;
+  let b = j; while (b < s.length && okc(b)) b++;
+  return [s.slice(a, i).trim(), s.slice(j, b).trim()];
+}
+function cleanSide(t) { return t.replace(/^[+*/^.\s]+|[+\-*/^.\s]+$/g, "").trim(); }
+
+function solveInequality(question, lang) {
+  const s = normalizeMath(question).replace(/≤|=<|⩽/g, "<=").replace(/≥|=>|⩾/g, ">=");
+  const m = s.match(/<=|>=|<|>/);
+  if (!m) return null;
+  const op = m[0];
+  let [l, r] = grabAround(s, m.index, m.index + op.length);
+  l = cleanSide(l); r = cleanSide(r);
+  if (!l || !r) return null;
+  let L, Rr, tl, tr;
+  try { tl = parse(l).left; tr = parse(r).left; L = toPoly(tl); Rr = toPoly(tr); } catch { return null; }
+  const P = L.sub(Rr);
+  const vars = P.vars();
+  if (vars.length !== 1) return null;
+  const x = vars[0];
+  const deg = P.degree(x);
+  const inputTex = `${texOf(tl)} ${REL[op]} ${texOf(tr)}`;
+  const steps = [];
+  const base = { kind: "ineq", inputTex, value: null, labelKey: "solutionSet" };
+  if (deg === 1) {
+    const k = P.coef(x, 1), c = P.coef(x, 0).neg();
+    steps.push(wx(lang, "ineqMove"), disp(`${termLatex([[x, 1]], k)} ${REL[op]} ${c.toLatex()}`));
+    const v = c.div(k);
+    const op2 = k.sign() < 0 ? FLIP[op] : op;
+    if (!k.isOne()) steps.push(wx(lang, "ineqDiv", { K: k.toLatex(), F: k.sign() < 0 ? wx(lang, "flip") : "" }), disp(`${x} ${REL[op2]} ${valTex(v)}`));
+    const vt = v.toLatex();
+    const set = op2 === "<" || op2 === "<=" ? interval(lang, null, vt, false, op2 === "<=") : interval(lang, vt, null, op2 === ">=", false);
+    steps.push(disp(`S = ${set}`));
+    return { ...base, steps, resultTex: `${x} ${REL[op2]} ${vt}`, finalTex: `S = ${set}`, chain: `${inputTex} \\Leftrightarrow ${x} ${REL[op2]} ${vt}` };
+  }
+  if (deg === 2) {
+    const a = P.coef(x, 2), b = P.coef(x, 1), c = P.coef(x, 0);
+    steps.push(wx(lang, "ineqMove"), disp(`${P.toLatex()} ${REL[op]} 0`));
+    const D = b.mul(b).sub(new R(4n).mul(a).mul(c));
+    steps.push(w(lang, "delta", { D: `${wrapR(b)}^2 - 4 \\cdot ${wrapR(a)} \\cdot ${wrapR(c)} = ${D.toLatex()}` }));
+    const sa = a.sign();
+    let set;
+    if (D.sign() < 0) {
+      steps.push(wx(lang, "noRootsSign", { S: sa > 0 ? "+" : "-" }));
+      set = holds(sa, op) ? "\\mathbb{R}" : "\\emptyset";
+      steps.push(holds(sa, op) ? wx(lang, "ineqAll") : wx(lang, "ineqNone"));
+    } else {
+      let r1, r2, t1, t2, n1, n2;
+      const sd = D.sqrt();
+      if (sd) {
+        r1 = b.neg().sub(sd).div(a.mul(new R(2n))); r2 = b.neg().add(sd).div(a.mul(new R(2n)));
+        if (r1.sub(r2).sign() > 0) [r1, r2] = [r2, r1];
+        t1 = r1.toLatex(); t2 = r2.toLatex(); n1 = r1.toNumber(); n2 = r2.toNumber();
+      } else {
+        const sq = Math.sqrt(D.toNumber());
+        const ex = radicalRoots(a, b, D, x).replace(/^.*= /, ""); // "p \pm q\sqrt{n}"
+        const [p, q] = ex.includes("\\pm") ? ex.split(" \\pm ") : ["", ex.replace("\\pm ", "")];
+        const lo = (-b.toNumber() - sq) / (2 * a.toNumber()), hi = (-b.toNumber() + sq) / (2 * a.toNumber());
+        n1 = Math.min(lo, hi); n2 = Math.max(lo, hi);
+        t1 = p ? `${p} - ${q}` : `-${q}`; t2 = p ? `${p} + ${q}` : q;
+      }
+      if (n1 === n2) {
+        steps.push(wx(lang, "doubleRoot", { R: `${x} = ${t1}` }));
+        // a(x - r)^2: sign of a everywhere except 0 at r
+        if (op === "<" || op === ">") set = holds(sa, op) ? `\\mathbb{R} \\setminus \\{${t1}\\}` : "\\emptyset";
+        else set = holds(sa, op) ? "\\mathbb{R}" : `\\{${t1}\\}`;
+      } else {
+        steps.push(wx(lang, "roots"), disp(`${x}_1 = ${t1} \\quad ${x}_2 = ${t2}` + (sd ? "" : ` \\quad (${x}_1 \\approx ${round(n1)},\\ ${x}_2 \\approx ${round(n2)})`)));
+        const sg = (v) => (v > 0 ? "+" : "−");
+        steps.push(wx(lang, "signTable", { A: a.toLatex() }),
+          `| $${x}$ | $-\\infty$ | | $${t1}$ | | $${t2}$ | | $+\\infty$ |\n|---|---|---|---|---|---|---|---|\n| $${P.toLatex()}$ | | ${sg(sa)} | 0 | ${sg(-sa)} | 0 | ${sg(sa)} | |`);
+        const strict = op === "<" || op === ">";
+        if (holds(sa, op)) set = `${interval(lang, null, t1, false, !strict)} \\cup ${interval(lang, t2, null, !strict, false)}`;
+        else set = interval(lang, t1, t2, !strict, !strict);
+      }
+    }
+    steps.push(disp(`S = ${set}`));
+    return { ...base, steps, resultTex: set, finalTex: `S = ${set}`, chain: `${inputTex} \\Leftrightarrow S = ${set}` };
+  }
+  return null;
+}
+
+/** Linear systems with 2 or 3 unknowns, by elimination. eqs = [{tree}] */
+function solveSystem(eqs, lang) {
+  const rows = [];
+  let vars = new Set();
+  for (const e of eqs) {
+    const P = toPoly(e.tree.left).sub(toPoly(e.tree.right));
+    if (P.degree() > 1) return null;
+    P.vars().forEach((v) => vars.add(v));
+    rows.push({ P, tree: e.tree });
+  }
+  vars = [...vars].sort((p, q) => ("xyzabc".indexOf(p) + 10) % 16 - ("xyzabc".indexOf(q) + 10) % 16 || p.localeCompare(q));
+  const n = vars.length;
+  if (n < 2 || n > 3 || rows.length !== n) return null;
+  // row: coefficients [..] = rhs
+  let M = rows.map(({ P }) => [...vars.map((v) => P.coef(v, 1)), P.coef(vars[0], 0).neg()]);
+  const eqTex = (row) => {
+    const parts = vars.map((v, i) => (row[i].isZero() ? null : termLatex([[v, 1]], row[i]))).filter(Boolean);
+    return `${parts.length ? joinSigned(parts) : "0"} = ${row[n].toLatex()}`;
+  };
+  const sysTex = (MM) => `\\begin{cases} ${MM.map((r, i) => `${eqTex(r)} & (${i + 1})`).join(" \\\\ ")} \\end{cases}`;
+  const steps = [wx(lang, "sysStart"), disp(sysTex(M))];
+  const inputTex = rows.map((r) => `${texOf(r.tree.left)} = ${texOf(r.tree.right)}`).join(" ; ");
+  const fail = (key, E = "") => ({ kind: "system", inputTex, value: null, steps: [...steps, wx(lang, key, { E })], resultTex: key === "sysNone" ? "\\emptyset" : "", finalTex: "", noFinal: true, chain: `${inputTex}: ${key === "sysNone" ? "no solution" : "infinitely many solutions"}` });
+  for (let col = 0; col < n; col++) {
+    let piv = -1;
+    for (let r = col; r < n; r++) if (!M[r][col].isZero()) { piv = r; break; }
+    if (piv < 0) continue;
+    if (piv !== col) [M[piv], M[col]] = [M[col], M[piv]];
+    for (let r = col + 1; r < n; r++) {
+      if (M[r][col].isZero()) continue;
+      const a = M[col][col], b = M[r][col];
+      // (r) <- a·(r) − b·(col): integer multipliers, school style
+      M[r] = M[r].map((v, k) => a.mul(v).sub(b.mul(M[col][k])));
+      let g = M[r].reduce((acc, v) => (v.isInt() ? bgcd(acc, v.n) : 1n), 0n) || 1n;
+      if (M[r].find((v) => !v.isZero())?.sign() < 0) g = -g; // keep the first coefficient positive
+      if (g !== 1n) M[r] = M[r].map((v) => v.div(new R(g)));
+      const fa = a.isOne() ? "" : `${wrapR(a)} \\cdot `, fb = b.sign() < 0 ? `+ ${b.neg().isOne() ? "" : `${b.neg().toLatex()} \\cdot `}` : `- ${b.isOne() ? "" : `${b.toLatex()} \\cdot `}`;
+      steps.push(wx(lang, "sysOp", { L: `(${r + 1})`, OP: `${fa}(${r + 1}) ${fb}(${col + 1})${g !== 1n ? `\\ (\\div ${g < 0n ? `(${g})` : g})` : ""}` }), disp(sysTex(M)));
+    }
+  }
+  for (let r = 0; r < n; r++) {
+    if (M[r].slice(0, n).every((v) => v.isZero())) return M[r][n].isZero() ? fail("sysInf") : fail("sysNone", `0 = ${M[r][n].toLatex()}`);
+  }
+  const sol = new Array(n);
+  const back = [];
+  for (let r = n - 1; r >= 0; r--) {
+    let rhs = M[r][n];
+    for (let k = r + 1; k < n; k++) rhs = rhs.sub(M[r][k].mul(sol[k]));
+    sol[r] = rhs.div(M[r][r]);
+    back.push(`${vars[r]} = ${sol[r].toLatex()}`);
+  }
+  steps.push(wx(lang, "sysBack"), disp(back.join(" \\quad ")));
+  const check = rows.map(({ tree }) => {
+    let lt = tree.left, rt = tree.right;
+    vars.forEach((v, i) => { lt = substitute(lt, v, sol[i]); rt = substitute(rt, v, sol[i]); });
+    return `${texOf(lt)} = ${toPoly(lt).constValue().toLatex()} \\ \\checkmark`;
+  });
+  steps.push(wx(lang, "sysCheck"), disp(`\\begin{gathered} ${check.join(" \\\\ ")} \\end{gathered}`));
+  const res = `(${sol.map((s) => s.toLatex()).join(FR_INT(lang) ? " \\, ; " : ", ")})`;
+  const named = vars.map((v, i) => `${v} = ${sol[i].toLatex()}`).join(" \\quad ");
+  return { kind: "system", inputTex, value: null, steps, resultTex: named, finalTex: `(${vars.join(FR_INT(lang) ? " \\, ; " : ", ")}) = ${res}`, labelKey: "solutionSet", solutions: sol, vars, chain: `${inputTex} \\Rightarrow ${named}` };
+}
+
+function solveAbs(question, lang) {
+  const s = normalizeMath(question);
+  const m = s.match(/\|([^|]+)\|\s*=\s*([-+]?[\d.]+(?:\s*\/\s*\d+)?)/);
+  if (!m) return null;
+  let inner, c;
+  try { inner = parse(m[1].trim()).left; c = toPoly(parse(m[2]).left).constValue(); } catch { return null; }
+  const P = toPoly(inner);
+  const vars = P.vars();
+  if (vars.length !== 1 || P.degree(vars[0]) !== 1) return null;
+  const x = vars[0];
+  const inputTex = `\\left|${texOf(inner)}\\right| = ${c.toLatex()}`;
+  if (c.sign() < 0) return { kind: "abs", inputTex, value: null, steps: [wx(lang, "absNeg")], resultTex: "\\emptyset", finalTex: "S = \\emptyset", labelKey: "solutionSet", solutions: [], chain: `${inputTex} \\Rightarrow S = \\emptyset` };
+  const k = P.coef(x, 1), b = P.coef(x, 0);
+  const steps = [wx(lang, "absCases", { C: c.toLatex(), NC: c.neg().toLatex() })];
+  const sols = [];
+  const cases = c.isZero() ? [c] : [c, c.neg()];
+  for (const cc of cases) {
+    const v = cc.sub(b).div(k);
+    sols.push(v);
+    steps.push(disp(`${texOf(inner)} = ${cc.toLatex()} \\Rightarrow ${termLatex([[x, 1]], k)} = ${cc.sub(b).toLatex()} \\Rightarrow ${x} = ${v.toLatex()}`));
+  }
+  sols.sort((p, q) => p.sub(q).sign());
+  const set = `\\{${sols.map((v) => v.toLatex()).join(FR_INT(lang) ? " \\, ; " : ", ")}\\}`;
+  return { kind: "abs", inputTex, value: null, steps, resultTex: set, finalTex: `S = ${set}`, labelKey: "solutionSet", solutions: sols, chain: `${inputTex} \\Rightarrow S = ${set}` };
+}
+
+// ---- trigonometry: exact values at multiples of 30° and 45°
+const SQ = { "0": "0", "1/2": "\\frac{1}{2}", "r2/2": "\\frac{\\sqrt{2}}{2}", "r3/2": "\\frac{\\sqrt{3}}{2}", "1": "1" };
+const FIRST = { 0: ["0", "1"], 30: ["1/2", "r3/2"], 45: ["r2/2", "r2/2"], 60: ["r3/2", "1/2"], 90: ["1", "0"] };
+const TAN = { 0: "0", 30: "\\frac{\\sqrt{3}}{3}", 45: "1", 60: "\\sqrt{3}" };
+function radTex(deg) { // degrees (integer) -> k\pi/n
+  if (deg === 0) return "0";
+  const r = new R(BigInt(deg), 180n);
+  const num = r.n, den = r.d;
+  const top = num === 1n ? "\\pi" : num === -1n ? "-\\pi" : `${num}\\pi`;
+  return den === 1n ? top : `${num < 0n ? "-" : ""}\\frac{${babs(num) === 1n ? "" : babs(num)}\\pi}{${den}}`;
+}
+function parseAngle(raw) { // -> {deg, tex} or null
+  let t = raw.replace(/\s+/g, "").replace(/π/g, "pi");
+  let m = t.match(/^(-?\d+)(?:°|deg|degres?|degrees?)?$/);
+  if (m) return { deg: Number(m[1]), tex: `${m[1]}^\\circ`, unit: "deg" };
+  m = t.match(/^(-?)(\d*)\*?pi(?:\/(\d+))?$/) || t.match(/^(-?)\(?(\d*)\*?pi\)?\/(\d+)$/);
+  if (m) {
+    const k = Number(m[2] || 1) * (m[1] ? -1 : 1), n = Number(m[3] || 1);
+    const deg = (180 * k) / n;
+    if (!Number.isInteger(deg)) return null;
+    return { deg, tex: radTex(deg), unit: "rad" };
+  }
+  return null;
+}
+function trigValue(question, lang) {
+  const s = normalizeMath(question).replace(/π/g, "pi");
+  const m = s.match(/\b(sin|cos|tan|tg)\s*\(?\s*(-?\s*\d*\s*\*?\s*pi\s*(?:\/\s*\d+)?|-?\s*\d+\s*(?:°|deg\w*)?)\s*\)?/i);
+  if (!m) return null;
+  const f = m[1].toLowerCase() === "tg" ? "tan" : m[1].toLowerCase();
+  const ang = parseAngle(m[2]);
+  if (!ang || ang.deg % 15 !== 0) return null;
+  const d = ((ang.deg % 360) + 360) % 360;
+  let ref, sgnS = 1, sgnC = 1, rel;
+  if (d <= 90) { ref = d; rel = null; } else if (d <= 180) { ref = 180 - d; sgnC = -1; rel = `180^\\circ - ${ref}^\\circ`; } else if (d < 270) { ref = d - 180; sgnS = -1; sgnC = -1; rel = `180^\\circ + ${ref}^\\circ`; } else { ref = 360 - d; sgnS = -1; rel = `360^\\circ - ${ref}^\\circ`; }
+  if (FIRST[ref] === undefined) return null;
+  const steps = [];
+  const fx = `\\${f}`;
+  if (ang.unit === "rad") steps.push(wx(lang, "trigConv", { D: ang.tex, RAD: `${ang.deg}^\\circ` }));
+  else steps.push(wx(lang, "trigConv", { D: `${ang.deg}^\\circ`, RAD: radTex(ang.deg) }));
+  const A = `${ang.deg}^\\circ`;
+  if (d !== ang.deg) steps.push(disp(`${A} = ${d}^\\circ + ${(ang.deg - d) / 360} \\cdot 360^\\circ \\Rightarrow ${fx}(${A}) = ${fx}(${d}^\\circ)`));
+  let sign = f === "sin" ? sgnS : f === "cos" ? sgnC : sgnS * sgnC;
+  if (rel) steps.push(wx(lang, "trigReduce", { A: `${d}^\\circ`, B: rel, F: fx, S: sign < 0 ? "-" : "", REF: `${ref}^\\circ` }));
+  let v;
+  if (f === "tan") {
+    if (ref === 90) { steps.push(wx(lang, "trigUndef", { A })); return { kind: "trig", inputTex: `${fx}(${ang.tex})`, value: null, steps, resultTex: "", noFinal: true, chain: `${fx}(${ang.tex}) undefined` }; }
+    v = TAN[ref];
+  } else v = SQ[FIRST[ref][f === "sin" ? 0 : 1]];
+  steps.push(wx(lang, "trigTable", { F: fx, REF: `${ref}^\\circ`, V: v }));
+  const val = v === "0" ? "0" : `${sign < 0 ? "-" : ""}${v}`;
+  return { kind: "trig", inputTex: `${fx}(${ang.tex})`, value: null, steps, resultTex: val, chain: `${fx}(${ang.tex}) = ${val}` };
+}
+function convertAngle(question, lang) {
+  const s = normalizeMath(question).replace(/π/g, "pi");
+  const f = fold(s);
+  if (!/radian|degre|degree|grad|°|\bpi\b|\brad\b/.test(f) || !/conver|en radian|in radian|en degre|in degree|rad\b|in grad|en rad/.test(f)) return null;
+  let m = s.match(/(-?\d+(?:\.\d+)?)\s*(?:°|deg\w*|degr\w*)/i);
+  if (m && /radian|\brad\b/.test(f)) {
+    const deg = R.parse(m[1].replace("-", ""));
+    const r = deg.div(new R(180n));
+    const sg = m[1].startsWith("-") ? "-" : "";
+    const tex = r.isOne() ? "\\pi" : r.isInt() ? `${r.toLatex()}\\pi` : `\\frac{${r.n === 1n ? "" : r.n}\\pi}{${r.d}}`;
+    return { kind: "convert", inputTex: `${sg}${m[1].replace("-", "")}^\\circ`, value: null, steps: [wx(lang, "toRad"), disp(`${sg}${m[1].replace("-", "")}^\\circ \\cdot \\frac{\\pi}{180} = ${sg}${tex} \\approx ${sg}${round(r.toNumber() * Math.PI)}`)], resultTex: `${sg}${tex}\\ \\text{rad}`, chain: `${m[1]}° = ${sg}${tex} rad` };
+  }
+  m = s.match(/(-?)\s*(\d*)\s*\*?\s*pi\s*(?:\/\s*(\d+))?/i);
+  if (m && /degre|degree|°/.test(f)) {
+    const k = new R(BigInt(m[2] || 1), BigInt(m[3] || 1));
+    const deg = k.mul(new R(180n));
+    const sg = m[1] ? "-" : "";
+    const tex = `${sg}${k.isOne() ? "\\pi" : k.isInt() ? `${k.toLatex()}\\pi` : `\\frac{${k.n === 1n ? "" : k.n}\\pi}{${k.d}}`}`;
+    return { kind: "convert", inputTex: tex, value: null, steps: [wx(lang, "toDeg"), disp(`${tex} \\cdot \\frac{180^\\circ}{\\pi} = ${sg}${deg.toLatex()}^\\circ`)], resultTex: `${sg}${deg.toLatex()}^\\circ`, chain: `${tex} = ${sg}${deg.toLatex()}°` };
+  }
+  return null;
+}
+
+/** New v0.4 solvers, tried before the classic ones. */
+function solveExtra(question, found, lang) {
+  const tries = [() => solveAbs(question, lang), () => convertAngle(question, lang), () => trigValue(question, lang)];
+  if (/[<>≤≥⩽⩾]/.test(question)) tries.unshift(() => solveInequality(question, lang));
+  const eqs = found.filter((f) => f.tree.right && (hasVar(f.tree.left) || hasVar(f.tree.right)));
+  if (eqs.length >= 2) {
+    const uniq = []; for (const e of eqs) if (!uniq.some((u) => u.src === e.src)) uniq.push(e);
+    const nq = normalizeMath(question);
+    uniq.sort((p, q) => nq.indexOf(p.src) - nq.indexOf(q.src)); // keep the student's order
+    tries.unshift(() => solveSystem(uniq.slice(0, 3), lang) || solveSystem(uniq.slice(0, 2), lang));
+  }
+  for (const t of tries) { try { const r = t(); if (r) return r; } catch { /* next */ } }
+  return null;
+}
+
 /**
  * Main entry. Returns null when there is no maths we can verify.
  * prev = the result of the previous maths question ({inputTex, value}) so "my teacher says it's 25-30+9" can be compared.
@@ -820,7 +1154,9 @@ function checkEquality(tree, lang) { // "25 - 30 + 9 = 4": no letters, is it tru
 export function solveMath(question, { lang = "fr", prev = null } = {}) {
   DEC_COMMA = lang !== "en";
   let found;
-  try { found = findExpressions(question); } catch { return null; }
+  try { found = findExpressions(question); } catch { found = []; }
+  const extra = solveExtra(question, found, lang);
+  if (extra) { extra.src = question; return extra; }
   if (!found.length) return null;
   const intent = intentOf(question);
   for (const { src, tree } of found) {
@@ -864,7 +1200,11 @@ export function solveMath(question, { lang = "fr", prev = null } = {}) {
 export function renderSolution(res, lang = "fr") {
   if (!res) return "";
   const lines = [`**${w(lang, "verified")}**`, ...res.steps];
-  if (res.resultTex && res.kind !== "check" && res.kind !== "error" && !res.noFactor) {
+  if (res.finalTex || res.noFinal) {
+    if (res.finalTex) lines.push(`**${wx(lang, res.labelKey || "result")} :** $${res.finalTex}$`.replace(" :", lang === "fr" ? " :" : ":"));
+  } else if (["trig", "convert"].includes(res.kind)) {
+    lines.push(`**${w(lang, "result")} :** $${res.inputTex} = ${res.resultTex}$`.replace(" :", lang === "fr" ? " :" : ":"));
+  } else if (res.resultTex && res.kind !== "check" && res.kind !== "error" && !res.noFactor) {
     const label = res.kind === "solve" ? (res.solutions?.length > 1 ? w(lang, "solutions") : w(lang, "oneSolution")) : w(lang, "result");
     const final = res.kind === "solve" ? res.resultTex : `${res.inputTex} = ${res.resultTex}`;
     lines.push(`**${label} :** $${final}$`.replace(" :", lang === "fr" ? " :" : ":"));

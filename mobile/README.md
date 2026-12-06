@@ -71,6 +71,19 @@ them in the browser cache. You can delete them in the **AI** tab.
 - Photo reading (OCR) works best on clear, printed or neat handwriting; messy handwriting gives poor text.
 - The phone models are small: they are fine for explanations and simple maths, weaker at long calculations.
 
+## Version 0.4.0 — M1 maturité level, all subjects
+
+- **403 built-in lesson cards** (was 115) at Geneva M1 maturité level, French + English text:
+  Maths 92 (niveau avancé: functions, polynomials, inequalities, systems, trigonometry, vectors, sequences, probability, logic, sets…),
+  Allemand 51, Français 46, Chimie 40, Physique 26, Anglais 25, Biologie 24, Histoire 21, Géographie 17,
+  Latin 14, Italien 13, Informatique 13, Économie & droit 12, Philosophie 9.
+  Sources: École Moser “Programme des cours de maturité 11e à M3” (2021) and the Collège de Genève plan d'études (MA1/MA2).
+- **Maths engine (checked by the app, no AI):** inequalities with a sign table, 2×2 and 3×3 systems (incl. no / infinitely many solutions),
+  absolute-value equations, exact trig values (sin 150° = ½), degree ↔ radian conversion, factoring ax²+bx+c with a ≠ 1 via Δ — all with French steps.
+- **Lessons tab:** subject chips (with counts) and an instant search box.
+- **Better retrieval:** FR/EN/DE/IT synonyms, subject words (“en bio”, “in physics”…), follow-ups stay on the same subject,
+  off-topic questions (“who won the world cup?”) are not forced onto a card.
+
 ## Version 0.3.0 — real lesson knowledge
 
 - **Built-in lesson pack: 115 checked cards** for GE 11 at École Moser (French and English text):

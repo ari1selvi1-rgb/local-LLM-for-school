@@ -133,3 +133,61 @@ test("parser basics", () => {
   assert.equal(toPoly(parse("(a-b)^2").left).toLatex(), "a^{2} - 2ab + b^{2}");
   assert.throws(() => toPoly(parse("1/x").left));
 });
+
+// ---------- v0.4.0: M1 niveau avancé solvers ----------
+test("inequalities: linear (with sign flip) and quadratic via sign table, FR and EN interval notation", () => {
+  const a = solve("Résous 2x+3<11");
+  assert.equal(a.kind, "ineq");
+  assert.equal(plain(a.finalTex), "S=]-\\infty\\,;4[");
+  const b = solve("-3x+1>=7");
+  assert.equal(plain(b.resultTex), "x\\leq-2");
+  assert.match(renderSolution(b, "fr"), /change de sens|inverse/i, "dividing by a negative flips the sign");
+  const c = solve("x^2-5x+6>0");
+  assert.equal(plain(c.finalTex), "S=]-\\infty\\,;2[\\cup]3\\,;+\\infty[");
+  assert.match(renderSolution(c, "fr"), /signe/i);
+  const d = solve("x^2-2x-1>0");
+  assert.match(plain(d.finalTex), /1-\\sqrt\{?2\}?/);
+  assert.equal(plain(solve("x^2+1<0").finalTex), "S=\\emptyset");
+  const e = solveMath("solve 2x+3<11", { lang: "en" });
+  assert.match(renderSolution(e, "en"), /S = \(-\\infty, 4\)/);
+});
+
+test("systems 2x2 and 3x3 by elimination, with no-solution and infinitely-many cases", () => {
+  const a = solve("Résous le système 2x+y=7 et x-y=-1");
+  assert.equal(a.kind, "system");
+  assert.equal(plain(a.resultTex), "x=2\\quady=3");
+  assert.match(renderSolution(a, "fr"), /Vérification|vérif/i);
+  const b = solve("x+y+z=6, 2x-y+z=3, x+2y-z=2");
+  assert.equal(plain(b.resultTex), "x=1\\quady=2\\quadz=3");
+  assert.match(renderSolution(solve("x+y=2 et x+y=3"), "fr"), /aucune solution/);
+  assert.match(renderSolution(solve("x+y=2 et 2x+2y=4"), "fr"), /infinité de solutions/);
+});
+
+test("absolute-value equations split into two cases", () => {
+  const a = solve("|2x-1|=5");
+  assert.equal(a.kind, "abs");
+  assert.equal(a.finalTex, "S = \\{-2 \\, ; 3\\}");
+  assert.equal(plain(solve("|x+2|=-1").finalTex), "S=\\emptyset");
+});
+
+test("exact trig values (degrees and radians) and angle conversion", () => {
+  assert.equal(plain(solve("sin(150°)").resultTex), "\\frac12");
+  assert.equal(plain(solve("cos(2π/3)").resultTex), "-\\frac12");
+  assert.equal(plain(solve("tan(5π/4)").resultTex), "1");
+  assert.match(plain(solve("cos(-30°)").resultTex), /\\frac\\sqrt3\}?2|\\frac\{\\sqrt3\}2/);
+  assert.match(renderSolution(solve("tan 90°"), "fr"), /n'est pas définie/);
+  assert.equal(solve("convertis 135° en radians").resultTex, "\\frac{3\\pi}{4}\\ \\text{rad}");
+  assert.equal(plain(solve("3π/4 en degrés").resultTex), "135^\\circ");
+});
+
+test("factorising ax²+bx+c with a ≠ 1 uses the discriminant and gives integer factors", () => {
+  const r = solve("factorise 6x^2+x-2");
+  assert.equal(r.kind, "factor");
+  assert.equal(plain(r.resultTex), "(2x-1)(3x+2)");
+  assert.match(renderSolution(r, "fr"), /Delta/);
+});
+
+test("non-maths sentences with maths words are left to the lesson cards", () => {
+  for (const q of ["Explique le théorème du sinus", "2 < 3", "Quelle est la différence entre sin et cos ?", "Le cercle trigonométrique"])
+    assert.equal(solve(q), null, q);
+});

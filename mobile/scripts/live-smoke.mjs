@@ -15,7 +15,7 @@ page.on("pageerror", (e) => errors.push(e.message));
 const ready = () => page.waitForSelector("html[data-ready='1']", { timeout: 30000 });
 await page.goto(url); await ready();
 const ver = (await page.textContent(".app-version")).trim();
-check(new RegExp(`^v0\\.3\\.0 · ${want || "[0-9a-f]{6}"}$`).test(ver), `live header shows ${ver}`);
+check(new RegExp(`^v0\\.4\\.0 · ${want || "[0-9a-f]{6}"}$`).test(ver), `live header shows ${ver}`);
 await page.waitForFunction(() => navigator.serviceWorker.controller, null, { timeout: 30000 }).catch(() => {});
 check(await page.evaluate(() => !!navigator.serviceWorker.controller), "service worker installed and controls the page");
 await page.fill("#question", "Du coup si j'ai (5-3)^2 c'est égale à quoi en utilisant les identités remarquables?");
@@ -43,7 +43,7 @@ for (const name of ["lessons", "quiz", "ai", "ask"]) {
 check(await page.locator("input[name=mode]").count() >= 4, "mode chips present");
 await ctx.setOffline(true);
 await page.reload(); await ready();
-check(/v0\.3\.0/.test(await page.textContent(".app-version")), "offline reload works (served by the service worker)");
+check(/v0\.4\.0/.test(await page.textContent(".app-version")), "offline reload works (served by the service worker)");
 await ctx.setOffline(false);
 const p2 = await ctx.newPage();
 await p2.goto(url + "?safe=1");

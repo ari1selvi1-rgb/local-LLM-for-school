@@ -2,7 +2,7 @@
 import { chunkPages } from "./chunking.js";
 import { search, matchedTerms, fold } from "./retrieval.js";
 import { buildMessages, quizMessages, GEN, GEN_RETRY, GEN_MATH, GEN_CARD, isRepeat, isLooping } from "./prompts.js";
-import { findCard, nearestCards, nextSection, renderCard, cardMeta, cardFacts, cardHistoryText, groundedCheck, cardsBySubject, cardTitle, SUBJECTS, CARDS } from "./knowledge.js";
+import { findCard, nearestCards, nextSection, renderCard, cardMeta, cardFacts, cardHistoryText, groundedCheck, cardsBySubject, cardTitle, searchCards, SUBJECTS, CARDS } from "./knowledge.js";
 import { solveMath, renderSolution, factsFor, contradicts } from "./mathengine.js";
 import { BUILD } from "./build.js";
 import { cleanQuiz, offlineCards, parseJsonLoose } from "./quiz.js";
@@ -13,7 +13,7 @@ import * as llm from "./llm.js";
 import { tr, langFrom, errorKey, errorDetail } from "./errors.js";
 import { detectLanguage } from "./lang.js";
 
-export const APP_VERSION = "0.3.0";
+export const APP_VERSION = "0.4.0";
 const $ = (id) => document.getElementById(id);
 const base = new URL("..", import.meta.url); // the app folder, works under any path (GitHub Pages)
 const asset = (p) => new URL(p, base).href;
@@ -273,26 +273,75 @@ $("wipeAll").onclick = async () => {
 };
 
 // ---------- built-in lesson cards (Lessons tab) ----------
-function renderPack() {
+const packState = { subject: null, query: "" };
+function packCardEl(c, lang, withSubject = false) {
+  const cd = document.createElement("details");
+  cd.className = "pack-card";
+  cd.dataset.card = c.id;
+  cd.innerHTML = `<summary>${esc(cardTitle(c, lang))}${withSubject ? ` <small class="pack-sub">${esc(SUBJECTS[c.s]?.[lang] || c.s)}</small>` : ""}</summary>`;
+  cd.addEventListener("toggle", () => {
+    if (cd.open && !cd.querySelector(".pack-body")) cd.insertAdjacentHTML("beforeend", `<div class="pack-body">${markdown(renderCard(c, lang).replace(/^📘[^\n]*\n\n/, ""))}</div>`);
+  });
+  return cd;
+}
+function renderPackList() {
   const box = $("pack");
-  if (!box || box.childElementCount) return;
+  if (!box) return;
   const lang = cardLang(state.lang);
+  box.textContent = "";
+  const { subject, query } = packState;
+  if (query.trim()) {
+    const found = searchCards(query, subject);
+    if (!found.length) {
+      box.innerHTML = `<p class="hint pack-none">${esc(lang === "fr" ? "Aucune fiche trouvée." : "No card found.")}</p>`;
+      return;
+    }
+    for (const c of found) box.append(packCardEl(c, lang, !subject));
+    return;
+  }
   for (const [s, cards] of Object.entries(cardsBySubject())) {
+    if (subject && s !== subject) continue;
     const d = document.createElement("details");
     d.className = "pack-subject";
+    d.dataset.subject = s;
+    if (subject) d.open = true;
     d.innerHTML = `<summary>${esc(SUBJECTS[s]?.[lang] || s)} <small>${cards.length}</small></summary>`;
-    for (const c of cards) {
-      const cd = document.createElement("details");
-      cd.className = "pack-card";
-      cd.dataset.card = c.id;
-      cd.innerHTML = `<summary>${esc(cardTitle(c, lang))}</summary>`;
-      cd.addEventListener("toggle", () => {
-        if (cd.open && !cd.querySelector(".pack-body")) cd.insertAdjacentHTML("beforeend", `<div class="pack-body">${markdown(renderCard(c, lang).replace(/^📘[^\n]*\n\n/, ""))}</div>`);
-      });
-      d.append(cd);
-    }
+    for (const c of cards) d.append(packCardEl(c, lang));
     box.append(d);
   }
+}
+function renderPack() {
+  const chips = $("packChips");
+  if (!$("pack") || (chips && chips.childElementCount)) return;
+  const lang = cardLang(state.lang);
+  if (chips) {
+    const by = cardsBySubject();
+    const mk = (s, label) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "chip" + (s === packState.subject ? " on" : "");
+      b.dataset.subject = s || "";
+      b.textContent = label;
+      b.setAttribute("aria-pressed", String(s === packState.subject));
+      b.onclick = () => {
+        packState.subject = s;
+        for (const x of chips.children) { const on = x === b; x.classList.toggle("on", on); x.setAttribute("aria-pressed", String(on)); }
+        renderPackList();
+      };
+      return b;
+    };
+    chips.append(mk(null, `${lang === "fr" ? "Toutes" : "All"} (${CARDS.length})`));
+    for (const s of Object.keys(by)) chips.append(mk(s, `${SUBJECTS[s]?.[lang] || s} (${by[s].length})`));
+  }
+  const input = $("packSearch");
+  if (input) {
+    let timer = 0;
+    input.addEventListener("input", () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => { packState.query = input.value; renderPackList(); }, 120);
+    });
+  }
+  renderPackList();
 }
 
 // ---------- lessons ----------

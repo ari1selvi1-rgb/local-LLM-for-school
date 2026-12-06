@@ -1,16 +1,44 @@
-// Built-in lesson pack: offline search over hand-written lesson cards (German, French, Maths, Chemistry, GE 11).
+// Built-in lesson pack: offline search over hand-written lesson cards for every M1 (maturité) branch.
 // A good match is shown directly (instant, no AI, labelled with its source); follow-up questions stay on the same card.
 import { DE } from "./pack/de.js";
 import { FR } from "./pack/fr.js";
 import { MATHS } from "./pack/maths.js";
 import { CHEM } from "./pack/chem.js";
+import { MATHS_M1A } from "./pack/maths-m1a.js";
+import { MATHS_M1B } from "./pack/maths-m1b.js";
+import { MATHS_M1C } from "./pack/maths-m1c.js";
+import { MATHS_M1D } from "./pack/maths-m1d.js";
+import { FR_M1 } from "./pack/fr-m1.js";
+import { DE_M1 } from "./pack/de-m1.js";
+import { AN } from "./pack/an.js";
+import { IT } from "./pack/it.js";
+import { LA } from "./pack/la.js";
+import { PH } from "./pack/ph.js";
+import { CH2 } from "./pack/ch2.js";
+import { BI } from "./pack/bi.js";
+import { HI } from "./pack/hi.js";
+import { GE } from "./pack/ge.js";
+import { IN } from "./pack/in.js";
+import { EC } from "./pack/ec.js";
+import { PL } from "./pack/pl.js";
 
-export const CARDS = [...DE, ...FR, ...MATHS, ...CHEM];
+export const CARDS = [...DE, ...DE_M1, ...FR, ...FR_M1, ...MATHS, ...MATHS_M1A, ...MATHS_M1B, ...MATHS_M1C, ...MATHS_M1D,
+  ...CHEM, ...CH2, ...AN, ...IT, ...LA, ...PH, ...BI, ...HI, ...GE, ...IN, ...EC, ...PL];
 export const SUBJECTS = {
   de: { fr: "Allemand", en: "German", de: "Deutsch" },
   fr: { fr: "Français", en: "French", de: "Französisch" },
   ma: { fr: "Maths", en: "Maths", de: "Mathe" },
   ch: { fr: "Chimie", en: "Chemistry", de: "Chemie" },
+  an: { fr: "Anglais", en: "English", de: "Englisch" },
+  it: { fr: "Italien", en: "Italian", de: "Italienisch" },
+  la: { fr: "Latin", en: "Latin", de: "Latein" },
+  ph: { fr: "Physique", en: "Physics", de: "Physik" },
+  bi: { fr: "Biologie", en: "Biology", de: "Biologie" },
+  hi: { fr: "Histoire", en: "History", de: "Geschichte" },
+  ge: { fr: "Géographie", en: "Geography", de: "Geografie" },
+  in: { fr: "Informatique", en: "Computer science", de: "Informatik" },
+  ec: { fr: "Économie & droit", en: "Economics & law", de: "Wirtschaft & Recht" },
+  pl: { fr: "Philosophie", en: "Philosophy", de: "Philosophie" },
 };
 
 const STOP = new Set(`
@@ -25,13 +53,26 @@ von was wie wir zu zum zur kannst kann mir mich bitte noch mal
 pourquoi why warum meme same chose thing things rule rules regle regles question questions difference between entre use used using work works deux two zwei former forme form forms formed build construire bilden
 calculate calculer calcul compute rechnen berechnen find trouver show montrer write ecrire say mean means meaning signifie veut go make give learn apprendre study revise reviser exam test examen controle
 quoi quel cest est-ce qu-est-ce
+quand wann quando utiliser utilise utilisent emploie employer verwenden benutzen usare uso
+spiegami spiegare spiega spiegazione che cosa come perche dimmi parlami racconta funziona funktioniert funktionieren bedeutet heisst erzahl erzahle raconte
+wer who qui chi example examples exemple exemples beispiel beispiele esempio esempi another autre simplement simply simple einfach semplice semplicemente brievement briefly kurz
 `.split(/\s+/).filter(Boolean));
 // Words that pick a subject (they also count as search words).
 const SUBJECT_HINTS = {
   de: /\b(german|allemand|deutsch|germanique)\b/,
-  fr: /\b(french|francais|grammaire francaise|conjugaison)\b/,
+  fr: /\b(french|francais|grammaire francaise|conjugaison)\b(?! revolution)/,
   ma: /\b(maths?|mathematiques?|mathe|algebra|algebre|geometrie|geometry)\b/,
-  ch: /\b(chimie|chemistry|chemie|chimique|chemical)\b/,
+  ch: /\b(chimie|chemistry|chemie|chimique|chemical|chimica)\b/,
+  an: /\b(english|anglais|englisch|inglese)\b/,
+  it: /\b(italian|italien|italiano|italienisch)\b/,
+  la: /\b(latin|latein|latino|latine)\b/,
+  ph: /\b(physique|physics|physik|fisica)\b/,
+  bi: /\b(biologie|biology|bio|biologia|biologique)\b/,
+  hi: /\b(histoire|history|geschichte|storia|historique|historical)\b/,
+  ge: /\b(geographie|geography|geografie|geografia|geo)\b/,
+  in: /\b(informatique|computer science|informatik|informatica|programmation|programming|python|coding|code python)\b/,
+  ec: /\b(economie|economics|economy|wirtschaft|economia|juridique|diritto|droit (civil|prive|public|suisse)|swiss law)\b/,
+  pl: /\b(philosophie|philosophy|philo|filosofia|philosophique|philosophe|philosopher)\b/,
 };
 // Typos and variants → the word used on the cards (after folding and stemming).
 const SYN = { coma: "komma", comma: "komma", virgul: "komma", kommata: "komma", haussatz: "hauptsatz", hauptsatz: "hauptsatz",
@@ -39,6 +80,38 @@ const SYN = { coma: "komma", comma: "komma", virgul: "komma", kommata: "komma", 
   dative: "dativ", datif: "dativ", genitive: "genitiv", genitif: "genitiv", accusative: "akkusativ", accusatif: "akkusativ",
   nominative: "nominativ", nominatif: "nominativ", pythagora: "pythagore", pythagoras: "pythagore", pythagorean: "pythagore", pythagoricien: "pythagore", thale: "thales", tales: "thales",
   percent: "pourcentag", pourcent: "pourcentag", procent: "pourcentag", periodiqu: "periodic", period: "periodic" };
+// Same idea for whole words in other languages (Italian, German, English, French spellings) → a word the cards use.
+const SYN_WORDS = {
+  fotosintesi: "photosynthese", photosynthese: "photosynthese", zelle: "cellule", zellen: "cellule", cellula: "cellule", cellule: "cellule",
+  mitochondrien: "mitochondrie", genetik: "genetique", genetica: "genetique", vererbung: "heredite", evoluzione: "evolution",
+  verdauung: "digestion", digestione: "digestion", herz: "coeur", cuore: "coeur", heart: "coeur", blut: "sang", sangue: "sang",
+  enzyme: "enzymes", enzimi: "enzymes", immunsystem: "immunitaire", ecosistema: "ecosysteme", okosystem: "ecosysteme",
+  storia: "histoire", geschichte: "histoire", rivoluzione: "revolution", revolution: "revolution", guerra: "guerre", krieg: "guerre", weltkrieg: "guerre",
+  reformation: "reforme", riforma: "reforme", kalvin: "calvin", calvino: "calvin", genf: "geneve", ginevra: "geneve", geneva: "geneve",
+  kalter: "froide", francese: "francaise", inglese: "english", tedesco: "deutsch", kalte: "froide", kalten: "froide", newtonsche: "newton", newtonschen: "newton", gesetz: "law", gesetze: "law", laws: "law", lois: "loi", schweiz: "suisse", svizzera: "suisse", switzerland: "suisse", swiss: "suisse", eidgenossenschaft: "confederation",
+  klima: "climat", clima: "climat", klimawandel: "climatique", glaciers: "glacier", gletscher: "glacier", ghiacciaio: "glacier",
+  bevolkerung: "population", popolazione: "population", globalisierung: "mondialisation", globalizzazione: "mondialisation",
+  kraft: "force", krafte: "force", forza: "force", energia: "energie", energy: "energie", druck: "pression", pressione: "pression",
+  geschwindigkeit: "vitesse", velocita: "vitesse", beschleunigung: "acceleration", accelerazione: "acceleration", optik: "optique",
+  linse: "lentille", lente: "lentille", strom: "courant", corrente: "courant", spannung: "tension", widerstand: "resistance",
+  algoritmo: "algorithme", algorithmus: "algorithme", schleife: "boucle", ciclo: "boucle", funktion: "fonction", funzione: "fonction",
+  binar: "binaire", binario: "binaire", nachfrage: "demande", domanda: "demande", angebot: "offre", offerta: "offre", vertrag: "contrat", contratto: "contrat",
+  inflazione: "inflation", steuern: "impots", tasse: "impots", liberta: "liberte", freiheit: "liberte", freedom: "liberte", wahrheit: "verite", verita: "verite",
+  morale: "morale", ethik: "morale", etica: "morale", ethics: "morale", gerechtigkeit: "justice", giustizia: "justice",
+  passato: "passato", prossimo: "prossimo", congiuntivo: "congiuntivo", articoli: "articoli", plurale: "plurale",
+  declinaison: "declinaison", deklination: "declinaison", declension: "declinaison", declinazione: "declinaison",
+  oxidation: "oxydation", ossidazione: "oxydation", redox: "oxydoreduction", gleichgewicht: "equilibre", equilibrio: "equilibre",
+};
+for (const [a, b] of Object.entries(SYN_WORDS)) { const k = stem(fold(a)), v = stem(fold(b)); if (k !== v) SYN[k] = v; }
+
+// Subject names ("en allemand", "in chemistry") pick the subject through SUBJECT_HINTS; they must not also score
+// on a card whose title happens to contain them ("Lettre formelle en allemand", "Chimie organique").
+const SUBJECT_WORD_LIST = `german allemand deutsch deutschen french francais francaise franzosisch maths math mathematiques mathematique mathe
+  chimie chemistry chemie chimique chemical english anglais englisch italian italien italienne italiano italienisch latin latine latein
+  physique physics physik biologie biology biologique histoire history geschichte historique geographie geography geografie
+  informatique informatik philosophie philosophy philo economie economics`;
+let SUBJECT_WORDS = null;
+const subjectWords = () => SUBJECT_WORDS || (SUBJECT_WORDS = new Set(SUBJECT_WORD_LIST.split(/\s+/).filter(Boolean).map((w) => norm(w))));
 
 export function fold(text) {
   return String(text ?? "").toLowerCase().replace(/ß/g, "ss").normalize("NFKD").replace(/\p{M}/gu, "")
@@ -72,6 +145,7 @@ const index = CARDS.map((c) => {
   return { card: c, kw: new Set(tokens(kwText)), body: new Set(tokens(bodyText)), title: new Set(tokens(`${c.t.fr} ${c.t.en}`)) };
 });
 const VOCAB = new Set();
+const KW_VOCAB = new Set(index.flatMap((d) => [...d.kw]));
 const DF = new Map();
 for (const d of index) {
   const all = new Set([...d.kw, ...d.body]);
@@ -99,6 +173,7 @@ export function rank(question) {
     let score = 0;
     const kwHits = [];
     for (const t of q) {
+      if (hint.length && subjectWords().has(t)) continue;
       if (d.kw.has(t)) { score += (d.title.has(t) ? 3 : 2) * idf(t); kwHits.push(t); } else if (d.body.has(t)) score += 0.5 * idf(t);
     }
     if (hint.length && score > 0) score *= hint.includes(d.card.s) ? 1.3 : 0.6;
@@ -118,8 +193,10 @@ export function findCard(question, { prev = null } = {}) {
   const best = ranked[0];
   // A question with words the pack doesn't know ("Reformation", "Australia") that matches a card on one word only
   // ("second") is about something else: no card.
-  const unknown = [...new Set(tokens(question))].filter((t) => t.length >= 4 && !VOCAB.has(t) && !/^\d+$/.test(t));
-  const offTopic = best && unknown.length > 0 && new Set(best.kwHits).size <= 1 && best.score < 3 * MIN_SCORE;
+  // Words that are no card's key word (only in card bodies, or nowhere) count as "unknown" here.
+  const unknown = [...new Set(tokens(question))].filter((t) => t.length >= 3 && !KW_VOCAB.has(t) && !subjectWords().has(t) && !/^\d+$/.test(t));
+  const hits = best ? new Set(best.kwHits).size : 0;
+  const offTopic = best && best.score < 3 * MIN_SCORE && ((unknown.length > 0 && hits <= 1) || (unknown.length >= 2 && hits <= 2));
   const strong = best && !offTopic && best.score >= MIN_SCORE && best.kwHits.some((t) => idf(t) >= 1.5);
   const prevCard = prev ? byId(prev) : null;
   if (prevCard && isFollowUp(question)) {
@@ -224,6 +301,19 @@ export function groundedCheck(text, card) {
 }
 
 /** Cards grouped by subject, for the Lessons tab. */
+/** Lessons-tab search: title substring matches first (works while typing), then ranked matches. */
+export function searchCards(query, subject = null, n = 40) {
+  const q = fold(query).replace(/\s+/g, " ").trim();
+  if (!q) return [];
+  const ok = (c) => !subject || c.s === subject;
+  const seen = new Set();
+  const out = [];
+  const add = (c) => { if (ok(c) && !seen.has(c.id)) { seen.add(c.id); out.push(c); } };
+  for (const c of CARDS) if (fold(`${c.t.fr} | ${c.t.en}`).includes(q)) add(c);
+  if (q.length >= 3) for (const r of rank(query)) { if (r.score < 1 || !r.kwHits.length) break; add(r.card); }
+  return out.slice(0, n);
+}
+
 export function cardsBySubject() {
   const out = {};
   for (const c of CARDS) (out[c.s] ||= []).push(c);

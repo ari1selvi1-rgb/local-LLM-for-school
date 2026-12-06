@@ -2,7 +2,7 @@
 // release 0.2.0: maths checked by the app, no AI at startup, safe mode, rescue page (?safe=1), guarded updates.
 // The file lists below are written by `npm run precache` (scripts/precache.mjs). Do not edit them by hand.
 /* PRECACHE-START */
-const VERSION = "ee6a515f6695";
+const VERSION = "7b2b51afca46";
 const LAZY_VERSION = "ec46770cf9de";
 const PRECACHE = [
   "./",
@@ -24,10 +24,28 @@ const PRECACHE = [
   "js/llm.js",
   "js/markdown.js",
   "js/mathengine.js",
+  "js/pack/an.js",
+  "js/pack/bi.js",
+  "js/pack/ch2.js",
   "js/pack/chem.js",
+  "js/pack/de-m1.js",
   "js/pack/de.js",
+  "js/pack/ec.js",
+  "js/pack/fr-m1.js",
   "js/pack/fr.js",
+  "js/pack/ge.js",
+  "js/pack/hi.js",
+  "js/pack/in.js",
+  "js/pack/it.js",
+  "js/pack/k.js",
+  "js/pack/la.js",
+  "js/pack/maths-m1a.js",
+  "js/pack/maths-m1b.js",
+  "js/pack/maths-m1c.js",
+  "js/pack/maths-m1d.js",
   "js/pack/maths.js",
+  "js/pack/ph.js",
+  "js/pack/pl.js",
   "js/prompts.js",
   "js/quiz.js",
   "js/retrieval.js",
