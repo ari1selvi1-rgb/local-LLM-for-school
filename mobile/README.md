@@ -42,8 +42,11 @@ After the first download it works with no internet at all.
 
 | Choice | Model | Download | Memory while running |
 |---|---|---|---|
-| Small & fast | Qwen2.5-0.5B-Instruct (4-bit, MLC) | ~280 MB | ~0.95 GB |
-| Better answers | Qwen2.5-1.5B-Instruct (4-bit, MLC) | ~870 MB | ~1.65 GB |
+| Small & safe (default) | Qwen2.5-0.5B-Instruct (4-bit, MLC) | ~280 MB | ~0.95 GB |
+| Smarter (big) | Qwen2.5-1.5B-Instruct (4-bit, MLC) | ~870 MB | ~1.65 GB |
+
+The *Smarter* model asks for confirmation first: only on an iPhone with 8 GB of memory (iPhone 15 Pro, 16 or 17).
+If iOS closes the app while it is working, the next open shows a safe-mode box and goes back to the small model.
 
 Both are open models from Alibaba's Qwen team (Apache-2.0), good at French and German for their size, run with
 [WebLLM](https://github.com/mlc-ai/web-llm). If a device's GPU has no 16-bit float support, the app automatically uses
@@ -68,6 +71,23 @@ them in the browser cache. You can delete them in the **AI** tab.
 - Photo reading (OCR) works best on clear, printed or neat handwriting; messy handwriting gives poor text.
 - The phone models are small: they are fine for explanations and simple maths, weaker at long calculations.
 
+## Version 0.2.0 — smarter and safer
+
+- **Maths checked by the app, not the AI.** A built-in exact calculator (fractions, polynomials) handles
+  identités remarquables (`(a±b)²`, `(a+b)(a−b)`), expanding, factoring, 1st/2nd-degree equations and fractions,
+  with step-by-step explanations in French (also German/English). Example: `(5-3)^2` → `5² − 2·5·3 + 3² = 25 − 30 + 9 = 4`.
+  It is instant and works without the AI. A button **💬 Explique-moi la méthode (IA)** asks the AI for a short explanation;
+  the AI gets the verified result and its text is hidden if it contradicts it.
+- **No more repeated answers.** The small model used to copy its previous answer from the chat history. Now it only
+  gets the earlier *questions*, the big model gets shortened earlier answers, sampling has repetition penalties, and an
+  answer that repeats the previous one is detected and asked again once (marked 🔁).
+- **Better French system prompt** (tutoiement, GE 11 level, short, admits when it does not know).
+- **Crash-safe (lessons from Local Friend 0.1.4):** the AI is never loaded by itself (not at start, not when coming back
+  from the background) — only when you ask something; 4k context and small prefill chunks; one engine at a time;
+  automatic rebuild if the GPU or engine is lost; a crash note → safe mode with the small model; no reload loops.
+- **Rescue page:** `…/local-LLM-for-school/?safe=1` clears the app's offline files and update worker (lessons kept),
+  with optional buttons to delete the AI or everything.
+
 ## Updates and the “Ready” light (version 0.1.1)
 
 - The app version is shown under the title (e.g. `v0.1.1`) and in the **AI** tab.
@@ -84,11 +104,11 @@ them in the browser cache. You can delete them in the **AI** tab.
 
 ## What has been tested
 
-- 44 unit tests (`npm test`): chunking, BM25 search in FR/DE/EN, prompts and language detection, quiz cleaning,
+- 65 unit tests (`npm test`, incl. 12 maths-engine tests and repeat regression tests): chunking, BM25 search in FR/DE/EN, prompts and language detection, quiz cleaning,
   offline flashcards, Markdown/maths rendering, real PDF and Word files, text encodings, offline file list, and the
   AI session logic with a fake engine (Ready only when loaded this session, reload before every request, retry once after
   a dead worker, mid-answer crash, frozen worker, f16→f32 fallback, friendly FR/DE/EN errors).
-- 43 browser checks (`npm run smoke`, headless Chrome, iPhone screen size and iPhone user agent): no-WebGPU fallback,
+- 72 browser checks (`npm run smoke`, incl. the (5-3)² question, the repeat bug, safe mode and the rescue page, headless Chrome, iPhone screen size and iPhone user agent): no-WebGPU fallback,
   import of PDF + Word + Markdown + pasted text + a photo (real OCR, French), search-only answers, flashcards,
   offline reload with the service worker, offline OCR, the full AI flow with a fake model (streaming, KaTeX, citations, AI quiz),
   the crash/background/queue/error-message scenarios, and an **old-client update**: with `OLD_BUILD_DIR=<folder with the 0.1.0 build>`

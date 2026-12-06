@@ -15,6 +15,16 @@ const TEXTS = {
     "ui.loadingAi": "Loading AI…",
     "ui.queued": "Waiting for the AI…",
     "ui.reloading": "The AI was paused by the phone. Reloading it…",
+    "ui.rethink": "That answer repeated an earlier one. Thinking again…",
+    "ui.stuck": "Sorry, I'm going round in circles on this one. Try asking it differently, or check your lesson.",
+    "model.bigWarn": "The smarter model needs a lot of memory. It is made for iPhone 15 Pro, 16 or 17. On other iPhones the app may close by itself; it then reopens in safe mode with the small model. Use it?",
+    "safe.title": "The AI stopped the app last time",
+    "safe.text": "Your iPhone closed the app while the AI was working, most likely because it ran out of memory. Nothing is loaded now. Your lessons are safe.",
+    "safe.textBig": "Your iPhone closed the app while the smarter (big) AI was working: it needs more memory than this phone gives it. I switched back to the small model. Your lessons are safe.",
+    "safe.retry": "Try again with the small model",
+    "safe.delete": "Delete the AI download",
+    "safe.deleted": "AI download deleted. You can download it again later.",
+    "safe.rescue": "Rescue page",
   },
   fr: {
     "err.storage": "Pas assez de stockage libre sur cet appareil pour l'IA. Libère de la place ou choisis le petit modèle.",
@@ -29,6 +39,16 @@ const TEXTS = {
     "ui.loadingAi": "Chargement de l'IA…",
     "ui.queued": "En attente de l'IA…",
     "ui.reloading": "Le téléphone a mis l'IA en pause. Je la recharge…",
+    "ui.rethink": "Cette réponse répétait une réponse précédente. Je réfléchis à nouveau…",
+    "ui.stuck": "Désolé, je tourne en rond sur cette question. Pose-la autrement, ou regarde dans ton cours.",
+    "model.bigWarn": "Le modèle plus intelligent a besoin de beaucoup de mémoire. Il est fait pour l'iPhone 15 Pro, 16 ou 17. Sur les autres iPhone, l'app peut se fermer toute seule ; elle se rouvre alors en mode sans échec avec le petit modèle. L'utiliser ?",
+    "safe.title": "L'IA a arrêté l'app la dernière fois",
+    "safe.text": "Ton iPhone a fermé l'app pendant que l'IA travaillait, sûrement par manque de mémoire. Rien n'est chargé maintenant. Tes leçons sont intactes.",
+    "safe.textBig": "Ton iPhone a fermé l'app pendant que la grande IA travaillait : elle demande plus de mémoire que ce téléphone ne lui en donne. Je suis revenu au petit modèle. Tes leçons sont intactes.",
+    "safe.retry": "Réessayer avec le petit modèle",
+    "safe.delete": "Supprimer l'IA téléchargée",
+    "safe.deleted": "IA supprimée. Tu pourras la retélécharger plus tard.",
+    "safe.rescue": "Page de secours",
   },
   de: {
     "err.storage": "Zu wenig freier Speicher auf diesem Gerät für die KI. Schaffe Platz oder wähle das kleine Modell.",
@@ -43,6 +63,16 @@ const TEXTS = {
     "ui.loadingAi": "KI wird geladen…",
     "ui.queued": "Warte auf die KI…",
     "ui.reloading": "Das Handy hat die KI pausiert. Ich lade sie neu…",
+    "ui.rethink": "Diese Antwort wiederholte eine frühere. Ich denke nochmal nach…",
+    "ui.stuck": "Sorry, ich drehe mich bei dieser Frage im Kreis. Frag anders, oder schau in deinen Unterlagen nach.",
+    "model.bigWarn": "Das klügere Modell braucht viel Speicher. Es ist für iPhone 15 Pro, 16 oder 17 gedacht. Auf anderen iPhones kann sich die App schliessen; sie öffnet dann im abgesicherten Modus mit dem kleinen Modell. Trotzdem benutzen?",
+    "safe.title": "Die KI hat die App letztes Mal gestoppt",
+    "safe.text": "Dein iPhone hat die App geschlossen, während die KI arbeitete, wahrscheinlich wegen zu wenig Speicher. Jetzt ist nichts geladen. Deine Lektionen sind sicher.",
+    "safe.textBig": "Dein iPhone hat die App geschlossen, während die grosse KI arbeitete: sie braucht mehr Speicher, als dieses Handy ihr gibt. Ich bin zum kleinen Modell zurück. Deine Lektionen sind sicher.",
+    "safe.retry": "Nochmal mit dem kleinen Modell",
+    "safe.delete": "KI-Download löschen",
+    "safe.deleted": "KI-Download gelöscht. Du kannst sie später wieder herunterladen.",
+    "safe.rescue": "Notfallseite",
   },
 };
 
@@ -64,8 +94,8 @@ export function errorKey(e, { modelKey } = {}) {
   const large = modelKey === "better";
   if (/quota|QuotaExceeded/i.test(msg)) return "err.storage";
   if (/out of memory|OOM|maxBufferSize|maxStorageBufferBindingSize|allocat/i.test(msg)) return large ? "err.memoryLarge" : "err.memory";
-  if (/device (was )?lost|Instance reference|Instance dropped|DeviceLost/i.test(msg)) return large ? "err.memoryLarge" : "err.devicelost";
-  if (/ModelNotLoaded|not loaded before trying to complete/i.test(msg)) return "err.reloadfailed";
+  if (/disposed|device (was )?lost|Instance reference|Instance dropped|DeviceLost/i.test(msg)) return large ? "err.memoryLarge" : "err.devicelost";
+  if (/ModelNotLoaded|not loaded before trying to complete|EngineTimeout/i.test(msg)) return "err.reloadfailed";
   if (/fetch|network|NetworkError|Failed to load/i.test(msg)) return "err.network";
   return "err.other";
 }

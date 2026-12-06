@@ -241,3 +241,92 @@ test("worker emptied but alive (the real ModelNotLoadedError): probe notices and
   const text = await streamChat(MSGS, () => {});
   assert.match(text, /Mock answer/);
 });
+
+// ---- v0.2: lessons from Local Friend 0.1.4 ----
+import { lastRunCrashed, clearCrash, onGpuLost, CHAT_OPTS, DEFAULT_GEN } from "../js/llm.js";
+
+test("'Object has already been disposed': the engine is thrown away, a NEW one is built, the answer arrives", async () => {
+  reset();
+  await ensureEngine(small16);
+  const old = getSession().engine;
+  configureLlm({ disposedNext: 1 });
+  let retried = 0;
+  const text = await streamChat(MSGS, () => {}, { onRetry: () => retried++ });
+  assert.match(text, /Mock answer/);
+  assert.equal(retried, 1);
+  assert.notEqual(getSession().engine, old, "never reuse the disposed engine");
+  assert.equal(isEngineLost(new Error("Object has already been disposed")), true);
+  assert.equal(errorKey(new Error("Object has already been disposed"), { modelKey: "small" }), "err.devicelost");
+});
+
+test("GPU device lost (from the worker): the engine is marked dead and rebuilt on the next question", async () => {
+  reset();
+  await ensureEngine(small16);
+  const old = getSession().engine;
+  onGpuLost({ reason: "unknown" });
+  assert.equal(isLoaded(), false, "not Ready after the GPU is gone");
+  await streamChat(MSGS, () => {});
+  assert.notEqual(getSession().engine, old);
+  assert.equal(isLoaded(), true);
+});
+
+test("crash note: written while loading/answering, removed after; left behind only if the page dies", async () => {
+  const store = new Map();
+  globalThis.localStorage = { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) };
+  try {
+    reset({ instant: false, loadDelayMs: 5 });
+    const p = ensureEngine(small16);
+    await new Promise((r) => setTimeout(r, 10));
+    assert.equal(lastRunCrashed()?.phase, "load", "note present during the load");
+    await p;
+    assert.equal(lastRunCrashed(), null, "removed once the load finished");
+    let during = null;
+    await streamChat(MSGS, () => { during ??= lastRunCrashed(); });
+    assert.equal(during?.phase, "answer");
+    assert.equal(lastRunCrashed(), null);
+    // the page is killed mid-load: the note stays, the next start sees it
+    localStorage.setItem("school-ai-busy", JSON.stringify({ id: modelId("better", true), phase: "load", t: Date.now() }));
+    assert.equal(keyFromId(lastRunCrashed().id), "better");
+    clearCrash();
+    assert.equal(lastRunCrashed(), null);
+  } finally { delete globalThis.localStorage; }
+});
+
+test("one lock: an unload waits for the running answer; two loads never overlap", async () => {
+  reset({ instant: false, slowMs: 3, loadDelayMs: 2 });
+  await ensureEngine(small16);
+  const p = streamChat(MSGS, () => {});
+  const u = unloadSession(); // interrupts, then waits for the answer to end
+  const text = await p;
+  await u;
+  assert.ok(typeof text === "string");
+  assert.equal(getSession().engine, null);
+  reset();
+  let concurrent = 0, max = 0;
+  configureLlm({ loadImpl: async (id) => { concurrent++; max = Math.max(max, concurrent); await new Promise((r) => setTimeout(r, 5)); concurrent--; return { engine: { id, chat: { completions: { create: async () => ({}) } }, async unload() {} }, id, worker: null }; } });
+  await Promise.all([ensureEngine(small16, { forceReload: true }), ensureEngine(better16, { forceReload: true })]);
+  assert.equal(max, 1);
+});
+
+test("small context and prefill chunks; answers use repetition penalties", async () => {
+  assert.equal(CHAT_OPTS.context_window_size, 4096);
+  assert.equal(CHAT_OPTS.prefill_chunk_size, 512);
+  assert.ok(DEFAULT_GEN.frequency_penalty > 0 && DEFAULT_GEN.temperature >= 0.5);
+  const requests = [];
+  reset({ requests });
+  await streamChat(MSGS, () => {}, { id: small16 });
+  assert.equal(requests.at(-1).frequency_penalty, DEFAULT_GEN.frequency_penalty);
+  assert.equal(requests.at(-1).repetition_penalty, DEFAULT_GEN.repetition_penalty);
+  await streamChat(MSGS, () => {}, { id: small16, gen: { temperature: 0.8, max_tokens: 50 } });
+  assert.equal(requests.at(-1).temperature, 0.8);
+  assert.equal(requests.at(-1).max_tokens, 50);
+  assert.equal(requests.at(-1).messages.at(-1).content, "Solve 2x + 3 = 11", "the latest question is what is sent last");
+});
+
+test("parrot mock (what the real 0.5B did): copies its previous answer unless the request is a hotter retry", async () => {
+  reset({ parrot: true, requests: [] });
+  const hist = [{ role: "system", content: "s" }, { role: "user", content: "q1" }, { role: "assistant", content: "OLD ANSWER" }, { role: "user", content: "q2" }];
+  assert.equal(await streamChat(hist, () => {}, { id: small16 }), "OLD ANSWER");
+  assert.notEqual(await streamChat(hist, () => {}, { id: small16, gen: { temperature: 0.8 } }), "OLD ANSWER");
+  configureLlm({ parrot: false });
+});

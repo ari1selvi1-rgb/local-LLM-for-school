@@ -1,7 +1,9 @@
 // Local LLM for school, phone version. Everything runs on the device.
 import { chunkPages } from "./chunking.js";
 import { search, matchedTerms, fold } from "./retrieval.js";
-import { buildMessages, quizMessages } from "./prompts.js";
+import { buildMessages, quizMessages, GEN, GEN_RETRY, GEN_MATH, isRepeat, isLooping } from "./prompts.js";
+import { solveMath, renderSolution, factsFor, contradicts } from "./mathengine.js";
+import { BUILD } from "./build.js";
 import { cleanQuiz, offlineCards, parseJsonLoose } from "./quiz.js";
 import { kindOf, titleFromName, decodeText, docxText, pdfPages, UserError, MAX_FILE_BYTES } from "./importers.js";
 import { markdown, esc, highlight } from "./markdown.js";
@@ -10,7 +12,7 @@ import * as llm from "./llm.js";
 import { tr, langFrom, errorKey, errorDetail } from "./errors.js";
 import { detectLanguage } from "./lang.js";
 
-export const APP_VERSION = "0.1.1";
+export const APP_VERSION = "0.2.0";
 const $ = (id) => document.getElementById(id);
 const base = new URL("..", import.meta.url); // the app folder, works under any path (GitHub Pages)
 const asset = (p) => new URL(p, base).href;
@@ -19,7 +21,7 @@ const state = {
   gpu: null, f16: true, modelKey: "small", engine: null, engineId: null, loading: false,
   downloaded: {}, lessons: [], selected: new Set(), history: [], busy: false,
   lang: langFrom(typeof navigator !== "undefined" ? navigator.language : "en"), // language of error messages
-  autoReloads: 0,
+  autoReloads: 0, lastMath: null, swBuild: null, reloadWhenIdle: false, convLang: null,
 };
 
 // ---------- small helpers ----------
@@ -187,8 +189,9 @@ function showLoadProgress(r) {
 /** The user tapped a model button: confirm big downloads first. */
 async function userStartModel(key, isDownload) {
   if (state.loading) return;
+  const m = llm.MODELS[key];
+  if (m.risky && !confirm(`${tr("model.bigWarn", state.lang)}\n\n(${fmtMB(m.memoryMB)})`)) return;
   if (isDownload) {
-    const m = llm.MODELS[key];
     const conn = navigator.connection;
     const cell = conn && (conn.type === "cellular" || conn.saveData);
     if (!confirm(`Download the “${m.label}” AI (${fmtMB(m.downloadMB)})?\n\nUse Wi-Fi${cell ? " (you seem to be on mobile data!)" : ""}. This happens only once; after that it works offline.`)) return;
@@ -197,28 +200,48 @@ async function userStartModel(key, isDownload) {
   return startModel(key);
 }
 
-/** Reload the model in the background when the phone may have paused or killed it. */
-function maybeReloadInBackground() {
-  if (!state.gpu?.ok || !cached() || document.hidden) return;
-  if (loadPromise || llm.isLoading()) return;
-  if (llm.isLoaded()) return;
-  if (state.autoReloads >= 2) return; // do not loop forever if loading keeps failing
-  state.autoReloads += 1;
-  startModel(state.modelKey, { forceReload: true });
-}
-
+// The AI is never started by itself (not at launch, not when the app comes back): only when you send a
+// question or tap a model button. Loading it at launch is what turned an out-of-memory kill into a crash
+// loop on iPhone ("A problem repeatedly occurred") in Local Friend 0.1.3.
 function watchLifecycle() {
   let hiddenAt = 0;
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) { hiddenAt = Date.now(); return; }
+    // Coming back: the engine may be gone. It is reloaded when you next ask, not now (no memory spike on resume).
     if (hiddenAt && Date.now() - hiddenAt > 3000) llm.markSuspect();
-    state.autoReloads = 0;
-    maybeReloadInBackground();
-    updateServiceWorker();
   });
-  window.addEventListener("pagehide", () => llm.markSuspect());
+  // A normal close or navigation is not a crash: remove the crash note.
+  window.addEventListener("pagehide", () => { llm.markSuspect(); llm.clearCrash(); });
   window.addEventListener("freeze", () => llm.markSuspect());
-  window.addEventListener("pageshow", (e) => { if (e.persisted) { llm.markSuspect(); state.autoReloads = 0; maybeReloadInBackground(); } });
+  window.addEventListener("pageshow", (e) => { if (e.persisted) llm.markSuspect(); });
+}
+
+// ---------- safe mode after a crash ----------
+function showSafeMode(crashed) {
+  llm.clearCrash(); // shown once; the next open is normal (the AI still waits for you)
+  if (crashed.id && llm.keyFromId(crashed.id) === "better") { state.modelKey = "small"; store.setSetting("modelKey", "small").catch(() => {}); }
+  const L = state.lang;
+  $("safeTitle").textContent = tr("safe.title", L);
+  $("safeText").textContent = tr(crashed.id && llm.keyFromId(crashed.id) === "better" ? "safe.textBig" : "safe.text", L);
+  $("safeRetry").textContent = tr("safe.retry", L);
+  $("safeDelete").textContent = tr("safe.delete", L);
+  $("safeRescue").textContent = tr("safe.rescue", L);
+  $("safeBox").classList.remove("hidden");
+  document.body.dataset.safe = "1";
+  $("safeRetry").onclick = () => { $("safeBox").classList.add("hidden"); startModel("small"); };
+  $("safeDelete").onclick = async () => {
+    $("safeDelete").disabled = true;
+    for (const key of Object.keys(llm.MODELS)) {
+      for (const f16 of [true, false]) {
+        const mid = llm.modelId(key, f16);
+        try { await llm.deleteDownloaded(mid); } catch { /* not there */ }
+        state.downloaded[mid] = false;
+      }
+    }
+    setMsg($("safeMsg"), tr("safe.deleted", L), "ok");
+    $("safeRetry").classList.add("hidden");
+    updateStatus(); renderAi();
+  };
 }
 
 function friendlyProgress(r) {
@@ -243,7 +266,7 @@ $("deleteModel").onclick = async () => {
 $("wipeAll").onclick = async () => {
   if (!confirm("Delete ALL lessons and settings from this device? This cannot be undone.")) return;
   await store.wipeEverything();
-  state.selected.clear(); state.history = [];
+  state.selected.clear(); state.history = []; state.lastMath = null;
   await refreshLessons();
   alert("Your lessons and settings were deleted. (The downloaded AI is kept; use “Delete downloaded AI” to remove it too.)");
 };
@@ -460,20 +483,99 @@ async function pump() {
   running = item;
   state.busy = true; updateComposer();
   item.note?.remove();
-  try { await answer(item.question); }
+  try { await (item.run ? item.run() : answer(item.question)); }
   catch (e) { console.error(e); addBubble("ai", `<p>⚠️ ${esc(String(e?.message || e))}</p>`); }
   running = null; state.busy = false; updateComposer();
+  if (state.reloadWhenIdle && !queue.length) { state.reloadWhenIdle = false; reloadForUpdate(); }
   pump();
 }
 
 function updateComposer() {
-  $("stop").classList.toggle("hidden", !(running && !running.quiz));
+  $("stop").classList.toggle("hidden", !(running && !running.quiz && !running.instant));
   $("send").setAttribute("aria-label", queue.length ? `Send (${queue.length} waiting)` : "Send");
 }
 
+/** Language of the conversation: from the question, or (for "2x+3=11") from the previous question or the phone. */
+function chatLang(question) {
+  const l = detectLanguage(question, null);
+  if (l) { state.convLang = l; return l; }
+  return state.convLang || langFrom(navigator.language || "fr");
+}
+
+/** Text kept in the chat history for a verified maths answer: the facts, not the AI's words (nothing wrong to copy). */
+function mathHistoryText(math, lang) {
+  const head = lang === "fr" ? "Résultat vérifié par la calculatrice" : lang === "de" ? "Vom Rechner geprüftes Ergebnis" : "Result checked by the calculator";
+  return `${head} : $${factsFor(math)}$`;
+}
+
+const EXPLAIN = {
+  fr: { btn: "💬 Explique-moi la méthode (IA)", title: "Explication de l'IA", hidden: "L'IA s'est trompée dans son explication (elle contredisait le calcul vérifié), je l'ai cachée. Le calcul ci-dessus est juste.", meta: "Le calcul est vérifié par l'app ; l'explication vient de l'IA." },
+  de: { btn: "💬 Erklär mir den Weg (KI)", title: "Erklärung der KI", hidden: "Die KI hat sich in der Erklärung geirrt (sie widersprach der geprüften Rechnung), ich habe sie ausgeblendet. Die Rechnung oben stimmt.", meta: "Die Rechnung prüft die App; die Erklärung kommt von der KI." },
+  en: { btn: "💬 Explain the method (AI)", title: "AI explanation", hidden: "The AI got its explanation wrong (it contradicted the checked calculation), so I hid it. The calculation above is right.", meta: "The calculation is checked by the app; the explanation comes from the AI." },
+};
+
+function answerMath(question, math, lang) {
+  const bubble = addBubble("ai math", markdown(renderSolution(math, lang)));
+  if (math.value) state.lastMath = { inputTex: math.inputTex, value: math.value };
+  state.history.push({ role: "user", content: question }, { role: "assistant", content: mathHistoryText(math, lang) });
+  const t = EXPLAIN[lang] || EXPLAIN.en;
+  if (state.gpu?.ok && cached() && math.kind !== "error") {
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "explain"; b.textContent = t.btn;
+    b.onclick = () => {
+      b.disabled = true;
+      const box = document.createElement("div");
+      box.className = "ai-explain";
+      bubble.append(box);
+      const item = { question, userBubble: null, note: null, run: () => explainMath(question, math, lang, box, b) };
+      if (running || queue.length) box.innerHTML = `<p class="loading-note">⏳ ${esc(tr("ui.queued", lang))}</p>`;
+      queue.push(item); updateComposer(); pump();
+    };
+    bubble.append(b);
+  }
+  bubble.insertAdjacentHTML("beforeend", `<div class="meta answer-meta">✅ ${esc(lang === "fr" ? "Calculé par l'app, sans IA" : lang === "de" ? "Von der App gerechnet, ohne KI" : "Worked out by the app, no AI")}</div>`);
+}
+
+/** Ask the AI to explain verified maths in 2–3 sentences. Hidden if it contradicts the verified result. */
+async function explainMath(question, math, lang, box, button) {
+  const t = EXPLAIN[lang] || EXPLAIN.en;
+  box.innerHTML = `<p class="loading-note">⏳ ${esc(tr("ui.loadingAi", lang))}</p>`;
+  const messages = buildMessages(question, [], mode(), [], { math: factsFor(math), lang });
+  let text = "";
+  let frame = 0;
+  try {
+    const id = await llm.resolveModelId(state.modelKey, state.f16);
+    text = await llm.streamChat(messages, (full) => {
+      text = full;
+      if (!frame) frame = requestAnimationFrame(() => { frame = 0; box.innerHTML = `<h4>${esc(t.title)}</h4>${markdown(text)}`; });
+    }, {
+      id, gen: GEN_MATH,
+      onProgress: (r) => { if (!text) box.innerHTML = `<p class="loading-note">⏳ ${esc(tr("ui.loadingAi", lang))} ${Math.round((r.progress || 0) * 100)}%</p>`; },
+      onRetry: () => { if (!text) box.innerHTML = `<p class="loading-note">⏳ ${esc(tr("ui.reloading", lang))}</p>`; },
+    });
+    cancelAnimationFrame(frame);
+    if (!text.trim() || contradicts(text, math) || isLooping(text)) box.innerHTML = `<p class="meta warn">⚠️ ${esc(t.hidden)}</p>`;
+    else box.innerHTML = `<h4>${esc(t.title)}</h4>${markdown(text)}<div class="meta">${esc(t.meta)}</div>`;
+    button.remove();
+  } catch (e) {
+    cancelAnimationFrame(frame);
+    box.innerHTML = errorBubbleHtml(e, lang, "x").replace(/<button[\s\S]*<\/button>/, "");
+    button.disabled = false;
+  } finally {
+    state.engine = llm.isLoaded() ? llm.getSession().engine : null; state.engineId = llm.currentEngineId();
+    state.loading = llm.isLoading(); updateStatus(); renderAi();
+  }
+}
+
 async function answer(question) {
-  const lang = detectLanguage(question);
+  const lang = chatLang(question);
   state.lang = lang;
+
+  // 1. Maths the app can check: computed exactly, with steps, no AI involved (instant, never wrong).
+  let math = null;
+  try { math = solveMath(question, { lang, prev: state.lastMath }); } catch (e) { console.warn("maths engine", e); }
+  if (math) { answerMath(question, math, lang); return; }
+
   const passages = await relevantPassages(question);
 
   // No AI possible or not downloaded yet: search-only answer.
@@ -486,26 +588,42 @@ async function answer(question) {
 
   const bubble = addBubble("ai typing", llm.isLoaded() ? "" : `<p class="loading-note">⏳ ${esc(tr("ui.loadingAi", lang))}</p>`);
   state.loading = llm.isLoading() || !llm.isLoaded(); updateStatus();
-  const messages = buildMessages(question, passages, mode(), state.history);
+  // The small model copies its previous answer when it sees it: it only gets the earlier questions.
+  const small = state.modelKey !== "better";
+  const messages = buildMessages(question, passages, mode(), state.history, { lang, dropAnswers: small });
   let text = "";
   let frame = 0;
   const t0 = performance.now();
   let failed = null;
+  let repeated = false;
+  const onToken = (full) => {
+    text = full;
+    if (!frame) frame = requestAnimationFrame(() => {
+      frame = 0;
+      bubble.innerHTML = markdown(text);
+      const chat = $("chat");
+      if (chat.scrollHeight - chat.scrollTop - chat.clientHeight < 160) chat.scrollTop = chat.scrollHeight;
+    });
+  };
+  const earlier = state.history.filter((h) => h.role === "assistant").slice(-3).map((h) => h.content);
+  const isStale = (t) => isLooping(t) || earlier.some((prev) => isRepeat(t, prev));
   try {
     const id = await llm.resolveModelId(state.modelKey, state.f16);
-    text = await llm.streamChat(messages, (full) => {
-      text = full;
-      if (!frame) frame = requestAnimationFrame(() => {
-        frame = 0;
-        bubble.innerHTML = markdown(text);
-        const chat = $("chat");
-        if (chat.scrollHeight - chat.scrollTop - chat.clientHeight < 160) chat.scrollTop = chat.scrollHeight;
-      });
-    }, {
-      id,
+    const opts = {
+      id, gen: GEN,
       onProgress: (r) => { if (!text) bubble.innerHTML = `<p class="loading-note">⏳ ${esc(tr("ui.loadingAi", lang))} ${Math.round((r.progress || 0) * 100)}%</p>`; },
       onRetry: () => { if (!text) bubble.innerHTML = `<p class="loading-note">⏳ ${esc(tr("ui.reloading", lang))}</p>`; },
-    });
+    };
+    text = await llm.streamChat(messages, onToken, opts);
+    // 2. Never show the same answer twice (or an answer stuck in a loop): try once more without earlier answers, more varied.
+    if (text && isStale(text)) {
+      repeated = true;
+      text = "";
+      bubble.innerHTML = `<p class="loading-note">⏳ ${esc(tr("ui.rethink", lang))}</p>`;
+      const retry = buildMessages(question, passages, mode(), state.history, { lang, dropAnswers: true });
+      text = await llm.streamChat(retry, onToken, { ...opts, gen: GEN_RETRY });
+      if (text && isStale(text)) text = tr("ui.stuck", lang);
+    }
   } catch (e) {
     failed = e;
   }
@@ -524,7 +642,8 @@ async function answer(question) {
     console.error(failed);
     return;
   }
-  bubble.innerHTML = markdown(text || "(no answer)") + sourcesHtml(passages) + `<div class="meta answer-meta">On-device AI · ${secs}s · check important answers</div>`;
+  bubble.innerHTML = markdown(text || "(no answer)") + sourcesHtml(passages)
+    + `<div class="meta answer-meta">On-device AI · ${secs}s${repeated ? " · 🔁" : ""} · check important answers</div>`;
   bubble.querySelectorAll(".cite").forEach((b) => (b.onclick = () => {
     const d = bubble.querySelector("details"); if (d) { d.open = true; bubble.querySelector(`#src-${b.dataset.cite}`)?.scrollIntoView({ block: "center", behavior: "smooth" }); }
   }));
@@ -636,30 +755,89 @@ $("quizAi").onclick = async () => {
   }
 };
 
-// ---------- start ----------
-// Updates apply by themselves: the browser re-checks sw.js on every open and whenever the app comes
-// back to the front; a new service worker takes over at once and the page reloads once.
+// ---------- updates: an installed copy must replace itself ----------
+// An installed web app is served from its own cache, and iOS only looks for a new service worker when the app is
+// opened from scratch. So we ask often, ask the network directly (no HTTP cache), reload once when a new version takes
+// over, and as a last resort clear our own caches and service worker. Lessons live in IndexedDB and are not touched.
+const swVersionOf = (text) => /const VERSION = "([^"]+)"/.exec(text || "")?.[1] || null;
+function askController() {
+  return new Promise((resolve) => {
+    const c = navigator.serviceWorker?.controller;
+    if (!c) return resolve(null);
+    const ch = new MessageChannel();
+    const timer = setTimeout(() => resolve(null), 1500);
+    ch.port1.onmessage = (e) => { clearTimeout(timer); resolve(e.data?.version || null); };
+    c.postMessage({ type: "version" }, [ch.port2]);
+  });
+}
+// Automatic reloads are rationed so they can never loop: at most ONE automatic reload while running a given build,
+// and never more than 2 in 10 minutes whatever happens. Stored in localStorage so it survives the reload itself.
+const RELOADS = "school-auto-reloads";
+function readReloads() {
+  try { return JSON.parse(localStorage.getItem(RELOADS) || "[]").filter((r) => Date.now() - r.t < 24 * 3600 * 1000); } catch { return []; }
+}
+function mayAutoReload() {
+  const list = readReloads();
+  if (list.some((r) => r.from === BUILD)) return false;
+  if (list.filter((r) => Date.now() - r.t < 10 * 60 * 1000).length >= 2) return false;
+  return true;
+}
+function reloadForUpdate() {
+  if (state.busy) { state.reloadWhenIdle = true; return; } // never cut an answer in half
+  if (!mayAutoReload()) return;
+  try { localStorage.setItem(RELOADS, JSON.stringify([...readReloads(), { from: BUILD, t: Date.now() }])); } catch { return; } // no storage = no guard = no auto reload
+  location.reload();
+}
+async function hardReset() {
+  if (!mayAutoReload()) return;
+  try { for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister(); } catch { /* ignore */ }
+  try { for (const k of await caches.keys()) if (k.startsWith("school-llm-app-")) await caches.delete(k); } catch { /* ignore */ }
+  reloadForUpdate();
+}
 let swReg = null;
-function updateServiceWorker() { try { swReg?.update(); } catch { /* offline */ } }
-
+async function checkForUpdate() {
+  if (!swReg || !navigator.onLine) return;
+  try { await swReg.update(); } catch { /* offline or blocked: try again later */ }
+  try {
+    const res = await fetch(asset("sw.js"), { cache: "no-store" });
+    if (!res.ok) return;
+    const latest = swVersionOf(await res.text());
+    state.swBuild = await askController();
+    showVersion();
+    if (!latest || latest === BUILD) return;
+    // The server has a newer build than the one running. Give the normal update a few seconds, then force it.
+    await new Promise((r) => setTimeout(r, 6000));
+    const now = await askController();
+    if (now !== latest) await hardReset();
+    else reloadForUpdate();
+  } catch { /* offline: fine */ }
+}
 async function registerSW() {
   if (!("serviceWorker" in navigator) || new URLSearchParams(location.search).has("no-sw")) return;
-  try {
-    const hadController = !!navigator.serviceWorker.controller;
-    let reloaded = false;
-    navigator.serviceWorker.addEventListener("controllerchange", () => {
-      if (!hadController || reloaded) return; // first install: nothing to refresh
-      try { if (sessionStorage.getItem("sw-reloaded") === APP_VERSION) return; sessionStorage.setItem("sw-reloaded", APP_VERSION); } catch { /* private mode */ }
-      reloaded = true;
-      location.reload();
-    });
-    swReg = await navigator.serviceWorker.register(asset("sw.js"), { scope: asset("./"), updateViaCache: "none" });
-    updateServiceWorker();
-  } catch (e) { console.warn("Offline mode not available:", e); }
+  const hadController = !!navigator.serviceWorker.controller;
+  let reloading = false;
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (!hadController || reloading) return; // the very first install does not need a reload
+    reloading = true;
+    reloadForUpdate();
+  });
+  try { swReg = await navigator.serviceWorker.register(asset("sw.js"), { scope: asset("./"), updateViaCache: "none" }); } catch (e) { console.warn("Offline mode not available:", e); return; }
+  navigator.serviceWorker.ready.then(async () => { state.swBuild = await askController(); showVersion(); });
+  checkForUpdate();
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) checkForUpdate(); });
+  window.addEventListener("online", () => checkForUpdate());
+  setInterval(() => checkForUpdate(), 30 * 60 * 1000);
 }
 
+// ---------- version (visible, so a screenshot shows which copy is running) ----------
+function showVersion() {
+  const sw = state.swBuild && state.swBuild !== BUILD ? ` · sw ${state.swBuild.slice(0, 6)}` : "";
+  document.querySelectorAll(".app-version").forEach((el) => (el.textContent = `v${APP_VERSION} · ${BUILD.slice(0, 6)}${sw}`));
+}
+
+// ---------- start ----------
 async function init() {
-  document.querySelectorAll(".app-version").forEach((el) => (el.textContent = `v${APP_VERSION}`));
+  showVersion();
   registerSW();
   setupInstallTip();
   llm.setSessionListener((sess) => {
@@ -668,8 +846,7 @@ async function init() {
     state.loading = sess.loading;
     if (document.documentElement.dataset.ready) {
       updateStatus(); renderAi();
-      // the worker died or the phone froze the app: bring the AI back by itself
-      if (sess.suspect && !sess.loading) maybeReloadInBackground();
+      // a dead engine is reloaded when the next question is sent, not here (no surprise memory spikes)
     }
   });
   state.modelKey = (await store.getSetting("modelKey")) || "small";
@@ -685,8 +862,10 @@ async function init() {
       }
     }
   }
-  // The model is already on the phone: load it now, showing "Loading AI…" (never "Ready" before it is in memory).
-  if (state.gpu.ok && cached()) startModel(state.modelKey);
+  // The AI is NOT loaded here, even when it is on the phone: it starts when you send a question (or tap a model).
+  // If the last start was killed by iOS (crash note still there), open in safe mode with the small model.
+  const crashed = llm.lastRunCrashed();
+  if (crashed) showSafeMode(crashed);
   updateStatus(); renderAi();
   document.documentElement.dataset.ready = "1";
   watchLifecycle();

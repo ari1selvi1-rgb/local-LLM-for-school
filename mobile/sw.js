@@ -1,9 +1,8 @@
-// Service worker: keeps the app working with no internet, and updates itself.
-// release 0.1.1: model-load lifecycle fix (cached vs loaded) + self-applying updates.
-const RELEASE = "0.1.1";
+// Service worker: keeps the app working with no internet, and replaces itself when a new version is published.
+// release 0.2.0: maths checked by the app, no AI at startup, safe mode, rescue page (?safe=1), guarded updates.
 // The file lists below are written by `npm run precache` (scripts/precache.mjs). Do not edit them by hand.
 /* PRECACHE-START */
-const VERSION = "08229503e184";
+const VERSION = "64a5057d91b2";
 const LAZY_VERSION = "ec46770cf9de";
 const PRECACHE = [
   "./",
@@ -14,6 +13,8 @@ const PRECACHE = [
   "icons/icon-maskable-512.png",
   "index.html",
   "js/app.js",
+  "js/boot.js",
+  "js/build.js",
   "js/chunking.js",
   "js/errors.js",
   "js/importers.js",
@@ -21,11 +22,14 @@ const PRECACHE = [
   "js/llm-worker.js",
   "js/llm.js",
   "js/markdown.js",
+  "js/mathengine.js",
   "js/prompts.js",
   "js/quiz.js",
   "js/retrieval.js",
+  "js/safe.js",
   "js/store.js",
   "manifest.webmanifest",
+  "safe.html",
   "vendor/katex/fonts/KaTeX_AMS-Regular.woff2",
   "vendor/katex/fonts/KaTeX_Caligraphic-Bold.woff2",
   "vendor/katex/fonts/KaTeX_Caligraphic-Regular.woff2",
@@ -65,7 +69,8 @@ const LAZY = [
 ];
 /* PRECACHE-END */
 
-const APP_CACHE = `school-llm-app-${VERSION}`;
+const PREFIX = "school-llm-app-";
+const APP_CACHE = `${PREFIX}${VERSION}`;
 const LAZY_CACHE = `school-llm-lazy-${LAZY_VERSION}`;
 
 self.addEventListener("install", (event) => {
@@ -78,19 +83,12 @@ self.addEventListener("install", (event) => {
 
 self.addEventListener("activate", (event) => {
   event.waitUntil((async () => {
-    const keys = await caches.keys();
-    const upgrading = keys.some((k) => k.startsWith("school-llm-app-") && k !== APP_CACHE); // an older release was installed before
-    for (const key of keys) {
-      if ((key.startsWith("school-llm-app-") && key !== APP_CACHE) || (key.startsWith("school-llm-lazy-") && key !== LAZY_CACHE)) {
-        await caches.delete(key);
-      }
+    for (const key of await caches.keys()) {
+      if ((key.startsWith(PREFIX) && key !== APP_CACHE) || (key.startsWith("school-llm-lazy-") && key !== LAZY_CACHE)) await caches.delete(key);
     }
     await self.clients.claim();
-    // Pages that are open right now may be an OLD version that does not know how to refresh itself
-    // (that is how a phone keeps showing an old copy). Reload them once so they run this release.
-    const windows = upgrading ? await self.clients.matchAll({ type: "window", includeUncontrolled: false }) : [];
-    // Do NOT await: the navigation is handled by this very worker, which only starts answering requests once activate is over.
-    for (const c of windows) { try { c.navigate(c.url).catch(() => {}); } catch { /* not allowed: the page reloads itself */ } }
+    // We do NOT reload open windows from here. The page decides (at most once per build, never in a loop):
+    // two reloaders at once is how reload ping-pong starts. Old copies pick the update up on their next open.
   })());
 });
 
@@ -103,10 +101,20 @@ self.addEventListener("fetch", (event) => {
   // Only our own files. The AI model download (Hugging Face) is cached by WebLLM itself.
   if (req.method !== "GET" || url.origin !== location.origin || !url.href.startsWith(scopeUrl.href)) return;
 
+  // Rescue page (and ?safe=1): always from the network when possible, never the cached app.
+  if (req.mode === "navigate" && (url.pathname.endsWith("/safe.html") || /[?&]safe(=|&|$)/.test(url.search))) {
+    event.respondWith((async () => {
+      try { return await fetch(new URL("safe.html", self.registration.scope), { cache: "no-store" }); } catch {
+        return (await caches.match(new URL("safe.html", self.registration.scope).href)) || Response.error();
+      }
+    })());
+    return;
+  }
+
   if (req.mode === "navigate") {
     event.respondWith((async () => {
-      const cache = await caches.open(APP_CACHE);
-      const cached = await cache.match("./index.html") || await cache.match("./");
+      const cache = (await caches.has(APP_CACHE)) ? await caches.open(APP_CACHE) : null; // never re-create a cache the rescue page deleted
+      const cached = cache && (await cache.match("./index.html") || await cache.match("./"));
       if (cached) return cached;
       return fetch(req);
     })());
@@ -115,7 +123,10 @@ self.addEventListener("fetch", (event) => {
 
   event.respondWith((async () => {
     const clean = url.origin + url.pathname;
-    const hit = await caches.match(clean, { ignoreSearch: true });
+    // Only this version's cache (and the OCR cache): a file from an older version must never be served.
+    const cache = (await caches.has(APP_CACHE)) ? await caches.open(APP_CACHE) : null;
+    const hit = (cache && await cache.match(clean, { ignoreSearch: true }))
+      || (lazySet.has(clean) && await (await caches.open(LAZY_CACHE)).match(clean));
     if (hit) return hit;
     const res = await fetch(req);
     if (res.ok && lazySet.has(clean)) {
@@ -126,8 +137,10 @@ self.addEventListener("fetch", (event) => {
   })());
 });
 
-// The app asks us to download the photo-reading (OCR) files while on Wi-Fi so they work offline later.
 self.addEventListener("message", (event) => {
+  if (event.data?.type === "version") event.ports?.[0]?.postMessage({ version: VERSION });
+  if (event.data === "skip-waiting") self.skipWaiting();
+  // The app asks us to download the photo-reading (OCR) files while on Wi-Fi so they work offline later.
   if (event.data === "warm-lazy") {
     event.waitUntil((async () => {
       const cache = await caches.open(LAZY_CACHE);

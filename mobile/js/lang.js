@@ -7,12 +7,13 @@ const HINTS = {
 };
 export const LANG_NAMES = { fr: "French", de: "German", en: "English" };
 
-export function detectLanguage(text) {
+/** fr / de / en. With no language clue at all ("2x+3=11") returns `fallback` (English by default). */
+export function detectLanguage(text, fallback = "en") {
   const words = String(text ?? "").toLowerCase().match(/[\p{L}']+/gu) || [];
   const score = { fr: 0, de: 0, en: 0 };
   for (const w of words) for (const l of Object.keys(HINTS)) if (HINTS[l].includes(w)) score[l] += 1;
   if (/[äöüß]/i.test(text)) score.de += 2;
   if (/[éèêàçùœ]/i.test(text)) score.fr += 2;
   const best = Object.entries(score).sort((a, b) => b[1] - a[1])[0];
-  return best[1] > 0 ? best[0] : "en";
+  return best[1] > 0 ? best[0] : fallback;
 }

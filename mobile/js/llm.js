@@ -1,31 +1,40 @@
 // On-device AI with WebLLM (MLC). Runs on the phone's graphics chip through WebGPU.
 // The model is downloaded once from Hugging Face and then kept in the browser cache.
 //
-// "Cached" (on disk) and "loaded" (in memory, this session) are different things.
-// "Ready" may only be shown after a load in THIS session finished. iOS can freeze or kill
-// the web worker (or the GPU) while the page's JavaScript is still around: the engine object
-// then looks fine but cannot answer ("ModelNotLoadedError"). So every request goes through
-// ensureEngine(), and a lost engine is reloaded and the request retried once.
+// "Cached" (on disk) and "loaded" (in memory, this session) are different things. "Ready" is only shown after a
+// load in THIS session finished. iOS can freeze or kill the worker or the GPU while the page lives on: the engine
+// object then looks fine but cannot answer ("ModelNotLoadedError", "Object has already been disposed",
+// "Device was lost"). So every request goes through one lock, a lost engine is thrown away and a brand-new one is
+// built (never reused), and the request is retried once.
+//
+// v0.2 (lessons from Local Friend 0.1.4): explicit 4k context + small prefill chunks (less GPU memory),
+// a crash note in localStorage around loads/answers so the app can open in safe mode after iOS kills it,
+// watchdog timeouts, and GPU device-lost messages from the worker.
 import { errorKey as _errorKey, errorDetail as _errorDetail } from "./errors.js";
 
 export const MODELS = {
   small: {
-    key: "small", base: "Qwen2.5-0.5B-Instruct", label: "Small & fast",
-    detail: "Qwen2.5 0.5B. Works on most recent iPhones. Quick, but makes more mistakes.",
-    downloadMB: 280, memoryMB: 950,
+    key: "small", base: "Qwen2.5-0.5B-Instruct", label: "Small & safe",
+    detail: "Qwen2.5 0.5B. Works on most recent iPhones. Quick, but makes more mistakes (maths is checked by the app's calculator anyway).",
+    downloadMB: 280, memoryMB: 950, risky: false,
   },
   better: {
-    key: "better", base: "Qwen2.5-1.5B-Instruct", label: "Better answers",
-    detail: "Qwen2.5 1.5B. Smarter, slower. Best on iPhone 15 Pro / 16 / 17 or an iPad with 8 GB memory.",
-    downloadMB: 870, memoryMB: 1650,
+    key: "better", base: "Qwen2.5-1.5B-Instruct", label: "Smarter (big)",
+    detail: "Qwen2.5 1.5B. Much better French and explanations, slower. Needs a lot of memory: iPhone 15 Pro, 16 or 17 (8 GB). On older iPhones it can make the app close.",
+    downloadMB: 870, memoryMB: 1650, risky: true,
   },
 };
 
 const params = typeof location !== "undefined" ? new URLSearchParams(location.search) : new URLSearchParams();
 const hooks = {
-  mock: params.has("mock-ai"), instant: false, failNext: 0, loadCount: 0, loadImpl: null, downloaded: null,
+  mock: params.has("mock-ai"), instant: false, failNext: 0, disposedNext: 0, loadCount: 0, loadImpl: null, downloaded: null,
   loadDelayMs: Number(params.get("mock-load-ms")) || undefined, // ?mock-load-ms=300 makes the fake load slow, for tests
   slowMs: Number(params.get("mock-token-ms")) || undefined,
+  parrot: params.has("mock-parrot"), // test: the fake AI copies its previous answer, like the real 0.5B did
+  mathWrong: params.has("mock-math-wrong"), // test: the fake AI contradicts the verified maths
+  firstTokenMs: 120000, // no first token for this long = the engine is dead
+  tokenMs: 60000,       // no next token for this long = the engine is dead
+  requests: [],         // test: what was sent (messages + sampling)
 };
 
 export const isMock = () => hooks.mock;
@@ -33,6 +42,36 @@ export function configureLlm(opts = {}) {
   if (opts.reset) resetSession();
   for (const k of Object.keys(opts)) if (k !== "reset") hooks[k] = opts[k];
   exposeTest();
+}
+
+function withTimeout(promise, ms, what) {
+  // The loser of the race may fail later (e.g. "Object has already been disposed" after we gave up on it): never leave that unhandled.
+  Promise.resolve(promise).catch(() => {});
+  if (!ms || ms <= 0) return promise;
+  let timer;
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => { const e = new Error(`${what}: no response after ${Math.round(ms / 1000)}s`); e.name = "EngineTimeoutError"; reject(e); }, ms);
+  });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
+const quietly = (promise, ms = 3000) => withTimeout(Promise.resolve(promise), ms, "engine").catch(() => {});
+
+/** One lock for everything that touches the engine (load, answer, unload): an engine is never replaced mid-answer. */
+let chain = Promise.resolve();
+function withLock(fn) {
+  const run = chain.then(fn);
+  chain = run.catch(() => {});
+  return run;
+}
+
+// ---- crash note ----
+// iOS kills the whole page (no error, no event) when the AI uses too much memory. A note is written before loading
+// or answering and removed after; if the app starts and the note is still there, the last attempt crashed.
+const CRUMB = "school-ai-busy";
+function crumbSet(id, phase) { try { localStorage.setItem(CRUMB, JSON.stringify({ id, phase, t: Date.now() })); } catch { /* no storage */ } }
+export function clearCrash() { try { localStorage.removeItem(CRUMB); } catch { /* no storage */ } }
+export function lastRunCrashed() {
+  try { const v = localStorage.getItem(CRUMB); return v ? JSON.parse(v) : null; } catch { return null; }
 }
 
 let webllm = null;
@@ -69,17 +108,17 @@ const memDownloaded = new Set();
 function mockCacheHas(id) {
   if (hooks.downloaded) return hooks.downloaded.has(id);
   if (memDownloaded.has(id)) return true;
-  try { return typeof localStorage !== "undefined" && localStorage.getItem("mock-ai-downloaded") === id; } catch { return false; }
+  try { return typeof localStorage !== "undefined" && (localStorage.getItem("mock-ai-downloaded") || "").split("|").includes(id); } catch { return false; }
 }
 function mockCacheAdd(id) {
   memDownloaded.add(id);
-  try { localStorage.setItem("mock-ai-downloaded", id); } catch { /* node */ }
+  try { const cur = (localStorage.getItem("mock-ai-downloaded") || "").split("|").filter(Boolean); if (!cur.includes(id)) localStorage.setItem("mock-ai-downloaded", [...cur, id].join("|")); } catch { /* node */ }
   hooks.downloaded?.add(id);
 }
 function mockCacheRemove(id) {
   memDownloaded.delete(id);
   hooks.downloaded?.delete(id);
-  try { if (localStorage.getItem("mock-ai-downloaded") === id) localStorage.removeItem("mock-ai-downloaded"); } catch { /* node */ }
+  try { localStorage.setItem("mock-ai-downloaded", (localStorage.getItem("mock-ai-downloaded") || "").split("|").filter((x) => x && x !== id).join("|")); } catch { /* node */ }
 }
 
 export async function isDownloaded(id) {
@@ -110,16 +149,17 @@ export async function deleteDownloaded(id) {
 }
 
 // ---- session: what is actually in memory right now ----
-const session = { engine: null, worker: null, id: null, loaded: false, loading: null, suspect: false };
+const session = { engine: null, worker: null, workerName: null, id: null, loaded: false, loading: null, suspect: false, recoveries: 0 };
 let loadGen = 0;
 let listener = null;
+let waitingForLoad = 0;
 
 export const setSessionListener = (fn) => { listener = fn; };
-const snapshot = () => ({ engine: session.engine, id: session.id, loaded: session.loaded, loading: !!session.loading, suspect: session.suspect });
+const snapshot = () => ({ engine: session.engine, id: session.id, loaded: session.loaded, loading: !!session.loading || waitingForLoad > 0, suspect: session.suspect, recoveries: session.recoveries });
 function notify() { try { listener?.(snapshot()); } catch { /* the UI must never break the engine */ } }
 
 export const isLoaded = () => !!(session.loaded && session.engine && session.id && !session.suspect);
-export const isLoading = () => !!session.loading;
+export const isLoading = () => !!session.loading || waitingForLoad > 0;
 export const isSuspect = () => session.suspect;
 export const currentEngineId = () => (session.loaded ? session.id : null);
 export const getSession = () => snapshot();
@@ -129,18 +169,24 @@ export function markSuspect() {
 }
 
 export async function unloadSession() {
+  try { session.engine?.interruptGenerate?.(); } catch { /* ignore */ } // stop a running answer first, then wait for it
+  return withLock(unloadNow);
+}
+async function unloadNow() {
   loadGen += 1;
   const { engine, worker } = session;
-  Object.assign(session, { engine: null, worker: null, loaded: false, suspect: false, id: null });
+  Object.assign(session, { engine: null, worker: null, workerName: null, loaded: false, suspect: false, id: null });
   notify();
-  try { await engine?.unload?.(); } catch { /* already dead */ }
+  await quietly(engine?.unload?.());
   try { worker?.terminate?.(); } catch { /* already dead */ }
 }
 
 export function resetSession() {
   try { session.worker?.terminate?.(); } catch { /* ignore */ }
-  Object.assign(session, { engine: null, worker: null, id: null, loaded: false, loading: null, suspect: false });
+  Object.assign(session, { engine: null, worker: null, workerName: null, id: null, loaded: false, loading: null, suspect: false, recoveries: 0 });
   loadGen += 1;
+  waitingForLoad = 0;
+  chain = Promise.resolve();
 }
 
 /** For tests: keep the engine object (so the UI might think it is ready) but make the next request fail, like iOS killing the worker. */
@@ -156,7 +202,7 @@ export function debugUnloadInPlace() { return session.engine?.unload?.(); } // w
 
 export function isEngineLost(e) {
   const msg = `${e?.name || ""} ${e?.message || e}`;
-  return /ModelNotLoaded|WorkerEngineModelNotLoaded|not loaded before trying to complete|DeviceLost|device (was )?lost|Instance (reference|dropped)|GPUDevice.*lost|worker.*(died|terminated|killed|error)|Failed to execute 'postMessage'/i.test(msg);
+  return /already been disposed|has been disposed|Object.*disposed|disposed|EngineTimeout|ModelNotLoaded|WorkerEngineModelNotLoaded|not loaded before trying to complete|DeviceLost|device (was )?lost|Instance (reference|dropped)|GPUDevice.*lost|worker.*(died|terminated|killed|error)|Failed to execute 'postMessage'/i.test(msg);
 }
 
 /** Pill / UI state. Ready is only when the model is in memory in this session. */
@@ -174,6 +220,21 @@ function notLoadedError() {
   e.name = "ModelNotLoadedError";
   return e;
 }
+const disposedError = () => new Error("Object has already been disposed");
+
+function mockText(req, id) {
+  const msgs = req.messages;
+  const q = msgs[msgs.length - 1].content;
+  const sys = msgs[0]?.role === "system" ? msgs[0].content : "";
+  const prevAnswer = [...msgs].reverse().find((m) => m.role === "assistant")?.content;
+  // The real 0.5B model copied its previous answer word for word at temperature 0.3. Reproduce that (unless the request is a retry).
+  if (hooks.parrot && prevAnswer && (req.temperature ?? 1) < 0.75) return prevAnswer;
+  if (/CALCUL VÉRIFIÉ|GEPRÜFTE RECHNUNG|VERIFIED CALCULATION/.test(sys)) {
+    if (hooks.mathWrong) return "On applique la formule : donc $(5-3)^2 = 25 - 30 + 9 = 0$.";
+    return "L'identité remarquable évite de calculer la parenthèse d'abord : on élève chaque terme au carré et on ajoute le double produit, avec le bon signe.";
+  }
+  return `**Mock answer** (test mode, model ${id}).\n\nYou asked: ${q}\n\nAbout “${q}”: $$x = \\frac{8}{2} = 4$$ See [1].`;
+}
 
 function mockEngine(id) {
   let stop = false;
@@ -189,11 +250,13 @@ function mockEngine(id) {
     chat: {
       completions: {
         async create(req) {
+          if (engine.hung) return new Promise(() => {});
           if (engine.dead) throw notLoadedError();
           if (hooks.failNext > 0) { hooks.failNext -= 1; throw notLoadedError(); }
+          if (hooks.disposedNext > 0) { hooks.disposedNext -= 1; engine.dead = true; throw disposedError(); }
           stop = false;
-          const q = req.messages[req.messages.length - 1].content;
-          if (typeof window !== "undefined") window.__lastMessages = req.messages;
+          hooks.requests.push({ messages: req.messages, temperature: req.temperature, frequency_penalty: req.frequency_penalty, presence_penalty: req.presence_penalty, repetition_penalty: req.repetition_penalty, max_tokens: req.max_tokens });
+          if (typeof window !== "undefined") { window.__lastMessages = req.messages; window.__lastRequest = hooks.requests.at(-1); }
           if (req.response_format?.type === "json_object") {
             const json = JSON.stringify({
               questions: [{ question: "What do plants make with light?", choices: ["Glucose", "Salt", "Iron", "Plastic"], answer: 0, explanation: "Photosynthesis makes glucose [1]." }],
@@ -201,7 +264,7 @@ function mockEngine(id) {
             });
             return { choices: [{ message: { content: json } }] };
           }
-          const text = `**Mock answer** (test mode, model ${id}).\n\nYou asked: ${q}\n\n1. Subtract 3: $2x = 8$\n2. Divide by 2: $$x = \\frac{8}{2} = 4$$\n\nSee [1].`;
+          const text = mockText(req, id);
           return (async function* () {
             for (const piece of text.match(/.{1,12}/gs)) {
               if (stop) return;
@@ -230,6 +293,23 @@ async function mockLoad(id, onProgress) {
 }
 
 // ---- real engine ----
+// The worker tells us (BroadcastChannel) when the GPU device was lost. WebLLM then frees the model by itself,
+// so from that moment the engine is gone even though our object is still around: never reuse it.
+let gpuChannel = null;
+export function onGpuLost(info = {}) {
+  if (info.reason === "destroyed") return; // we tore it down ourselves
+  if (info.worker && session.workerName && info.worker !== session.workerName) return; // an old, already replaced worker
+  session.suspect = true;
+  session.loaded = false;
+  notify();
+}
+function listenForGpuLoss() {
+  if (gpuChannel || typeof BroadcastChannel === "undefined") return;
+  gpuChannel = new BroadcastChannel("school-gpu");
+  gpuChannel.onmessage = (e) => { if (e.data?.type === "device-lost") onGpuLost(e.data); };
+}
+let workerCount = 0;
+
 function watchWorker(worker) {
   if (!worker) return;
   const lost = () => { session.suspect = true; session.loaded = false; notify(); };
@@ -237,15 +317,20 @@ function watchWorker(worker) {
   worker.addEventListener?.("messageerror", lost);
 }
 
+/** Keep GPU memory small: 4k context (Qwen allows 32k, which reserves far more memory) and small prefill steps. */
+export const CHAT_OPTS = { context_window_size: 4096, prefill_chunk_size: 512 };
+
 async function realLoad(id, onProgress) {
   hooks.loadCount = (hooks.loadCount || 0) + 1;
   const w = await lib();
   try { await navigator.storage?.persist?.(); } catch { /* best effort */ }
-  const worker = new Worker(new URL("./llm-worker.js", import.meta.url), { type: "module" });
+  listenForGpuLoss();
+  const workerName = `school-${Date.now()}-${++workerCount}`;
+  const worker = new Worker(new URL("./llm-worker.js", import.meta.url), { type: "module", name: workerName });
   try {
-    const engine = await w.CreateWebWorkerMLCEngine(worker, id, { initProgressCallback: (r) => onProgress?.(r) });
+    const engine = await w.CreateWebWorkerMLCEngine(worker, id, { initProgressCallback: (r) => onProgress?.(r) }, { ...CHAT_OPTS });
     watchWorker(worker);
-    return { engine, id, worker };
+    return { engine, id, worker, workerName };
   } catch (e) {
     try { worker.terminate(); } catch { /* ignore */ }
     throw e;
@@ -272,18 +357,21 @@ export async function loadEngineResolved(id, onProgress) {
 }
 
 /**
- * Make sure this model is loaded in memory in this session.
- * Joins an in-flight load of the same id. forceReload tears down a stale/dead engine first.
+ * Make sure this model is loaded in memory in this session. Queued behind any answer or load in progress.
+ * forceReload tears down a stale/dead engine first and builds a new one.
  */
-export async function ensureEngine(id, { onProgress, forceReload = false } = {}) {
+export function ensureEngine(id, opts = {}) {
+  waitingForLoad += 1; // "Loading AI…" from the moment of the request, even while queued
+  notify();
+  return withLock(() => ensureEngineNow(id, opts)).finally(() => { waitingForLoad = Math.max(0, waitingForLoad - 1); notify(); });
+}
+
+const sameModel = (a, b) => !!a && !!b && (a === b || a === otherId(b)); // f16/f32 siblings count as the same model
+
+async function ensureEngineNow(id, { onProgress, forceReload = false } = {}) {
   if (!id) throw new Error("No model id");
-  const same = (x) => x === id || x === otherId(id); // f16/f32 siblings count as the same model
-  if (!forceReload && isLoaded() && same(session.id)) return session.engine;
-  if (session.loading) {
-    try { await session.loading; } catch { /* start a new load below if still needed */ }
-    if (!forceReload && isLoaded() && same(session.id)) return session.engine;
-  }
-  const work = doLoad(id, onProgress, forceReload);
+  if (!forceReload && isLoaded() && sameModel(session.id, id)) return session.engine;
+  const work = doLoad(id, onProgress);
   session.loading = work;
   notify();
   try {
@@ -293,38 +381,50 @@ export async function ensureEngine(id, { onProgress, forceReload = false } = {})
   }
 }
 
-async function doLoad(wantedId, onProgress, forceReload) {
+async function doLoad(wantedId, onProgress) {
   const gen = ++loadGen;
-  if (session.engine) {
+  if (session.engine) { // never reuse an old engine: unload it (without waiting forever for a dead worker) and start fresh
     const { engine: prev, worker: prevWorker } = session;
-    Object.assign(session, { engine: null, worker: null, loaded: false, suspect: false });
+    Object.assign(session, { engine: null, worker: null, workerName: null, loaded: false, suspect: false });
     notify();
-    try { await prev.unload?.(); } catch { /* ignore */ }
+    await quietly(prev.unload?.());
     try { prevWorker?.terminate?.(); } catch { /* ignore */ }
   }
   Object.assign(session, { loaded: false, suspect: false });
   notify();
-  const result = await loadEngineResolved(wantedId, onProgress);
+  crumbSet(wantedId, "load");
+  let result;
+  try {
+    result = await loadEngineResolved(wantedId, onProgress);
+  } finally {
+    clearCrash(); // reached = the page survived the load (success or a normal error)
+  }
   if (gen !== loadGen) {
-    try { await result.engine.unload?.(); } catch { /* ignore */ }
+    await quietly(result.engine.unload?.());
     try { result.worker?.terminate?.(); } catch { /* ignore */ }
     throw new Error("cancelled");
   }
-  Object.assign(session, { engine: result.engine, worker: result.worker || null, id: result.id, loaded: true, suspect: false });
+  Object.assign(session, { engine: result.engine, worker: result.worker || null, workerName: result.workerName || null, id: result.id, loaded: true, suspect: false });
   notify();
   return session.engine;
 }
 
 // ---- requests ----
-let active = null; // the request in progress, so it can be stopped
+let active = null; // the engine answering now, so it can be stopped
 export const stopGenerating = () => { try { active?.interruptGenerate?.(); } catch { /* ignore */ } };
 
-async function generate(engine, messages, onToken) {
+/** Default sampling. Temperature 0.3 with no penalty made the 0.5B model repeat its previous answer word for word. */
+export const DEFAULT_GEN = { temperature: 0.5, top_p: 0.9, frequency_penalty: 0.4, presence_penalty: 0.3, repetition_penalty: 1.1, max_tokens: 600 };
+
+async function generate(engine, messages, onToken, gen = {}) {
   active = engine;
   try {
-    const stream = await engine.chat.completions.create({ messages, stream: true, temperature: 0.3, max_tokens: 700 });
+    const stream = await withTimeout(engine.chat.completions.create({ ...DEFAULT_GEN, ...gen, messages, stream: true }), hooks.firstTokenMs, "start of answer");
+    const it = stream[Symbol.asyncIterator]();
     let text = "";
-    for await (const chunk of stream) {
+    for (;;) {
+      const { value: chunk, done } = await withTimeout(it.next(), text ? hooks.tokenMs : hooks.firstTokenMs, "answer");
+      if (done) break;
       const piece = chunk.choices?.[0]?.delta?.content || "";
       if (piece) { text += piece; onToken?.(text); }
     }
@@ -335,45 +435,50 @@ async function generate(engine, messages, onToken) {
 /** Quick round trip to the worker: is it alive and does it still have the model? A frozen worker never answers. */
 async function engineAlive(engine) {
   if (!engine || typeof engine.runtimeStatsText !== "function") return true;
-  let timer;
   try {
-    await Promise.race([
-      engine.runtimeStatsText(),
-      new Promise((_, rej) => { timer = setTimeout(() => rej(new Error("worker did not answer (worker frozen)")), hooks.probeMs ?? 4000); }),
-    ]);
+    await withTimeout(engine.runtimeStatsText(), hooks.probeMs ?? 4000, "worker did not answer (worker frozen)");
     return true;
-  } catch { return false; } finally { clearTimeout(timer); }
+  } catch { return false; }
 }
 
 /**
- * Run a request on the engine that is loaded now. If the worker/GPU died (ModelNotLoadedError and
- * similar) or the app was frozen, reload the model once and retry once. onRetry() tells the UI.
+ * Run a request on the engine that is loaded now, inside the lock. If the worker/GPU died (ModelNotLoadedError,
+ * "disposed", device lost, frozen), drop the engine, build a new one and retry once. onRetry() tells the UI.
  */
-async function withEngine(id, { onProgress, onRetry } = {}, run) {
-  const want = id || session.id;
-  await ensureEngine(want, { onProgress, forceReload: session.suspect });
-  if (!(await engineAlive(session.engine))) { // the phone froze or emptied the worker while the page stayed open
-    onRetry?.(new Error("engine not alive"));
-    await ensureEngine(want, { onProgress, forceReload: true });
-  }
-  try {
-    return await run(session.engine);
-  } catch (e) {
-    if (!isEngineLost(e)) throw e;
-    onRetry?.(e);
-    await ensureEngine(want, { onProgress, forceReload: true });
-    return await run(session.engine);
-  }
+function withEngine(id, { onProgress, onRetry } = {}, run) {
+  return withLock(async () => {
+    const want = id || session.id;
+    await ensureEngineNow(want, { onProgress, forceReload: session.suspect });
+    if (!(await engineAlive(session.engine))) { // the phone froze or emptied the worker while the page stayed open
+      onRetry?.(new Error("engine not alive"));
+      session.recoveries += 1;
+      await ensureEngineNow(want, { onProgress, forceReload: true });
+    }
+    crumbSet(want, "answer");
+    try {
+      return await run(session.engine);
+    } catch (e) {
+      if (!isEngineLost(e)) throw e;
+      onRetry?.(e);
+      session.recoveries += 1;
+      session.suspect = true; session.loaded = false; notify();
+      await ensureEngineNow(want, { onProgress, forceReload: true });
+      crumbSet(want, "answer");
+      return await run(session.engine);
+    } finally {
+      clearCrash();
+    }
+  });
 }
 
-/** Stream an answer. onToken(fullTextSoFar). Returns the full text. */
+/** Stream an answer. onToken(fullTextSoFar). opts.gen = sampling settings. Returns the full text. */
 export function streamChat(messages, onToken, opts = {}) {
-  return withEngine(opts.id, opts, (engine) => generate(engine, messages, onToken));
+  return withEngine(opts.id, opts, (engine) => generate(engine, messages, onToken, opts.gen));
 }
 
 export function jsonChat(messages, opts = {}) {
   return withEngine(opts.id, opts, async (engine) => {
-    const res = await engine.chat.completions.create({ messages, temperature: 0.4, max_tokens: 1200, response_format: { type: "json_object" } });
+    const res = await withTimeout(engine.chat.completions.create({ messages, temperature: 0.4, max_tokens: 1200, response_format: { type: "json_object" } }), hooks.firstTokenMs * 2, "quiz");
     return res.choices?.[0]?.message?.content || "";
   });
 }
@@ -385,7 +490,7 @@ function exposeTest() {
   if (typeof window === "undefined" || !hooks.mock) return;
   window.__schoolTest = {
     simulateWorkerCrash, markSuspect, isLoaded, isLoading, isSuspect, getSession, debugKillWorker, debugUnloadInPlace,
-    configureLlm, currentEngineId, ensureEngine, unloadSession, streamChat, hooks,
+    configureLlm, currentEngineId, ensureEngine, unloadSession, streamChat, hooks, onGpuLost, lastRunCrashed, clearCrash,
   };
 }
 exposeTest();

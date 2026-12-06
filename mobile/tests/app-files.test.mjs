@@ -33,18 +33,30 @@ test("no analytics, trackers or CDN code", () => {
   }
 });
 
-test("service worker updates itself: skipWaiting, claim, reload of old pages, and the app registers with updateViaCache none", () => {
+test("service worker updates itself without reload loops; the app never starts the AI by itself; rescue page exists", () => {
   const sw = read("sw.js");
   assert.match(sw, /skipWaiting\(\)/);
   assert.match(sw, /clients\.claim\(\)/);
-  assert.match(sw, /c\.navigate\(c\.url\)/);
-  assert.ok(!/await c\.navigate/.test(sw), "awaiting navigate inside activate would deadlock");
-  assert.match(sw, /const RELEASE = "0\.1\.1"/);
+  assert.ok(!/c\.navigate\(/.test(sw), "the worker must not reload pages itself (two reloaders = ping-pong)");
+  assert.match(sw, /safe\.html/);
+  assert.match(sw, /type === "version"/);
   const app = read("js/app.js");
   assert.match(app, /updateViaCache: "none"/);
   assert.match(app, /controllerchange/);
-  assert.match(app, /swReg\?\.update\(\)/);
-  assert.match(app, /export const APP_VERSION = "0\.1\.1"/);
+  assert.match(app, /mayAutoReload\(\)/, "automatic reloads are rationed");
+  assert.match(app, /export const APP_VERSION = "0\.2\.0"/);
   for (const ev of ["visibilitychange", "pageshow", "freeze", "pagehide"]) assert.ok(app.includes(`"${ev}"`), ev);
+  const init = app.slice(app.indexOf("async function init()"));
+  assert.ok(!/startModel\(/.test(init), "init() must not start the AI (crash loop on iPhone)");
+  assert.match(init, /lastRunCrashed\(\)/, "safe mode after a crash");
+  const life = app.slice(app.indexOf("function watchLifecycle()"), app.indexOf("// ---------- safe mode"));
+  assert.ok(!/startModel|ensureEngine/.test(life), "coming back to the app must not load the AI");
   assert.match(read("index.html"), /class="ver app-version"/);
+  assert.match(read("index.html"), /js\/boot\.js/);
+  assert.match(read("js/boot.js"), /safe\.html/);
+  assert.ok(existsSync(new URL("safe.html", root)));
+  const llmSrc = read("js/llm.js");
+  assert.match(llmSrc, /context_window_size: 4096/);
+  assert.match(llmSrc, /prefill_chunk_size: 512/);
+  assert.match(read("js/llm-worker.js"), /device-lost/);
 });
