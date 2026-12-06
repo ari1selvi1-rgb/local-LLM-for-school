@@ -104,7 +104,7 @@ them in the browser cache. You can delete them in the **AI** tab.
 
 ## What has been tested
 
-- 65 unit tests (`npm test`, incl. 12 maths-engine tests and repeat regression tests): chunking, BM25 search in FR/DE/EN, prompts and language detection, quiz cleaning,
+- 66 unit tests (`npm test`, incl. 12 maths-engine tests and repeat regression tests): chunking, BM25 search in FR/DE/EN, prompts and language detection, quiz cleaning,
   offline flashcards, Markdown/maths rendering, real PDF and Word files, text encodings, offline file list, and the
   AI session logic with a fake engine (Ready only when loaded this session, reload before every request, retry once after
   a dead worker, mid-answer crash, frozen worker, f16→f32 fallback, friendly FR/DE/EN errors).

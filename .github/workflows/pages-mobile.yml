@@ -45,7 +45,7 @@ jobs:
       - name: Copy only the app files (no tests, no node_modules)
         run: |
           mkdir -p site
-          cp -r mobile/index.html mobile/manifest.webmanifest mobile/sw.js mobile/css mobile/js mobile/icons mobile/vendor site/
+          cp -r mobile/index.html mobile/safe.html mobile/manifest.webmanifest mobile/sw.js mobile/css mobile/js mobile/icons mobile/vendor site/
           touch site/.nojekyll
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3

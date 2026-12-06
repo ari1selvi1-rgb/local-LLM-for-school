@@ -60,3 +60,18 @@ test("service worker updates itself without reload loops; the app never starts t
   assert.match(llmSrc, /prefill_chunk_size: 512/);
   assert.match(read("js/llm-worker.js"), /device-lost/);
 });
+
+test("the publish workflow copies every file the service worker saves at install", () => {
+  const wf = readFileSync(new URL("../../.github/workflows/pages-mobile.yml", import.meta.url), "utf8");
+  const cp = wf.split("\n").find((l) => /cp -r mobile\//.test(l));
+  assert.ok(cp, "copy line found");
+  const copied = [...cp.matchAll(/mobile\/([^\s]+)/g)].map((m) => m[1]);
+  const sw = read("sw.js");
+  const block = sw.slice(sw.indexOf("const PRECACHE = ["), sw.indexOf("/* PRECACHE-END */"));
+  const list = [...block.matchAll(/"([^"]+)"/g)].map((m) => m[1]).filter((f) => f !== "./");
+  assert.ok(list.length > 20, "precache list read");
+  for (const f of list) {
+    const top = f.split("/")[0];
+    assert.ok(copied.includes(top), `${f} is saved by sw.js but not copied by the publish workflow`);
+  }
+});
