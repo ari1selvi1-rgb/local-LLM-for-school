@@ -1,7 +1,9 @@
-// Service worker: keeps the app working with no internet.
+// Service worker: keeps the app working with no internet, and updates itself.
+// release 0.1.1: model-load lifecycle fix (cached vs loaded) + self-applying updates.
+const RELEASE = "0.1.1";
 // The file lists below are written by `npm run precache` (scripts/precache.mjs). Do not edit them by hand.
 /* PRECACHE-START */
-const VERSION = "4d7ab44e58cd";
+const VERSION = "08229503e184";
 const LAZY_VERSION = "ec46770cf9de";
 const PRECACHE = [
   "./",
@@ -13,6 +15,7 @@ const PRECACHE = [
   "index.html",
   "js/app.js",
   "js/chunking.js",
+  "js/errors.js",
   "js/importers.js",
   "js/lang.js",
   "js/llm-worker.js",
@@ -75,12 +78,19 @@ self.addEventListener("install", (event) => {
 
 self.addEventListener("activate", (event) => {
   event.waitUntil((async () => {
-    for (const key of await caches.keys()) {
+    const keys = await caches.keys();
+    const upgrading = keys.some((k) => k.startsWith("school-llm-app-") && k !== APP_CACHE); // an older release was installed before
+    for (const key of keys) {
       if ((key.startsWith("school-llm-app-") && key !== APP_CACHE) || (key.startsWith("school-llm-lazy-") && key !== LAZY_CACHE)) {
         await caches.delete(key);
       }
     }
     await self.clients.claim();
+    // Pages that are open right now may be an OLD version that does not know how to refresh itself
+    // (that is how a phone keeps showing an old copy). Reload them once so they run this release.
+    const windows = upgrading ? await self.clients.matchAll({ type: "window", includeUncontrolled: false }) : [];
+    // Do NOT await: the navigation is handled by this very worker, which only starts answering requests once activate is over.
+    for (const c of windows) { try { c.navigate(c.url).catch(() => {}); } catch { /* not allowed: the page reloads itself */ } }
   })());
 });
 

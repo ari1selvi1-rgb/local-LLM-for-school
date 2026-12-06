@@ -141,7 +141,7 @@ const shot = (page, name) => page.screenshot({ path: join(shots, name) });
   await page.check("input[name=mode][value=steps]", { force: true });
   await page.fill("#question", "Solve 2x + 3 = 11 step by step");
   await page.click("#send");
-  await page.waitForFunction(() => document.querySelector(".bubble.ai .meta"), null, { timeout: 20000 });
+  await page.waitForFunction(() => document.querySelector(".bubble.ai .answer-meta"), null, { timeout: 20000 });
   const html = await page.innerHTML(".bubble.ai");
   check(/class="katex/.test(html), "answer maths drawn with KaTeX");
   check(/class="cite"/.test(html) && /From your lessons/.test(html), "answer has [1] citation + lesson sources");
@@ -156,6 +156,142 @@ const shot = (page, name) => page.screenshot({ path: join(shots, name) });
   check(await page.locator(".choice.right").count() === 1 && await page.locator(".choice.wrong").count() === 1, "AI quiz renders and marks right/wrong");
   await shot(page, "08-ai-quiz-dark.png");
   await browser.close();
+}
+
+// ---------- 2b. Phone lifecycle with the mock AI: iOS kills the worker, slow loads, two questions at once ----------
+{
+  const browser = await chromium.launch({ executablePath: CHROME });
+  const { ctx, page } = await newContext(browser);
+  page.on("dialog", (d) => d.accept());
+  const small16 = "Qwen2.5-0.5B-Instruct-q4f16_1-MLC";
+  // the model is "already downloaded" from an earlier visit: cached on disk, NOT loaded in memory
+  await page.addInitScript((id) => { try { localStorage.setItem("mock-ai-downloaded", id); } catch { /* ignore */ } }, small16);
+  await page.goto(`${url}?mock-ai&no-sw&mock-load-ms=250&mock-token-ms=8`);
+  await page.waitForSelector("html[data-ready='1']");
+  check(/Loading AI/.test(await page.textContent("#status")), `cached model + new session → pill says “Loading AI…” not Ready (“${(await page.textContent("#status")).trim()}”)`);
+  check((await page.textContent("#verBadge")).trim() === "v0.1.1", `app version shown in the header: ${(await page.textContent("#verBadge")).trim()}`);
+  // a question sent while the AI is still loading must wait for it, then be answered
+  await tab(page, "lessons");
+  await page.setInputFiles("#fileInput", [join(examples, "maths-linear-equations.md")]);
+  await page.waitForFunction(() => document.querySelectorAll("#lessons li .t").length === 1);
+  await tab(page, "ask");
+  await page.fill("#question", "Solve 2x + 3 = 11 step by step");
+  await page.click("#send");
+  await page.waitForFunction(() => document.querySelector(".bubble.ai .answer-meta"), null, { timeout: 20000 });
+  check(/Mock answer/.test(await page.innerText(".bubble.ai")), "question sent while loading → answered once the AI is loaded");
+  check(/ready/.test(await page.textContent("#status")), "after loading the pill says AI ready");
+  const noRaw = async (what) => check(!/ModelNotLoadedError|Model not loaded before/.test(await page.innerText("#chat")), `no raw ModelNotLoadedError text in the chat (${what})`);
+  await noRaw("after first answer");
+
+  // iOS kills the worker: engine object is still there, pill must stop saying Ready, the app reloads by itself
+  await page.evaluate(() => window.__schoolTest.simulateWorkerCrash());
+  await page.waitForFunction(() => !/ready/.test(document.querySelector("#status").textContent), null, { timeout: 5000 });
+  check(true, "worker killed → pill leaves “AI ready” at once");
+  await page.waitForFunction(() => /ready/.test(document.querySelector("#status").textContent), null, { timeout: 20000 });
+  check(true, "…and the app reloads the AI by itself (pill is back to ready)");
+  const loadsA = await page.evaluate(() => window.__schoolTest.hooks.loadCount);
+  check(loadsA >= 2, `model was loaded again after the crash (${loadsA} loads in this session)`);
+
+  // worker dies right before a request (engine claims to be loaded): reload + retry once, answer arrives
+  await page.evaluate(() => window.__schoolTest.configureLlm({ failNext: 1 }));
+  await page.fill("#question", "Explique 2x + 3 = 11");
+  await page.click("#send");
+  await page.waitForFunction(() => document.querySelectorAll(".bubble.ai .answer-meta").length === 2, null, { timeout: 20000 });
+  check(/Mock answer/.test(await page.locator(".bubble.ai").nth(1).innerText()), "ModelNotLoadedError on the request → silently reloaded and retried, real answer shown");
+  await noRaw("after retry");
+
+  // freeze / back from background longer than 3 s → suspect → reload
+  await page.evaluate(() => { Object.defineProperty(document, "hidden", { configurable: true, get: () => true }); document.dispatchEvent(new Event("visibilitychange")); });
+  await page.waitForTimeout(3200);
+  await page.evaluate(() => { Object.defineProperty(document, "hidden", { configurable: true, get: () => false }); document.dispatchEvent(new Event("visibilitychange")); });
+  await page.waitForFunction(() => /Loading AI/.test(document.querySelector("#status").textContent), null, { timeout: 4000, polling: 50 }).catch(async (e) => {
+    console.log("  debug:", JSON.stringify(await page.evaluate(() => ({ pill: document.querySelector("#status").textContent, hidden: document.hidden, ar: window.__app.state.autoReloads, sess: (({ loaded, loading, suspect }) => ({ loaded, loading, suspect }))(window.__schoolTest.getSession()) }))));
+    throw e;
+  });
+  await page.waitForFunction(() => /ready/.test(document.querySelector("#status").textContent), null, { timeout: 20000 });
+  check(true, "app returns after >3 s in the background → shows Loading AI, then ready again");
+
+  // two failures in a row: friendly message in the question's language, raw text only behind Details, retry works
+  await page.evaluate(() => window.__schoolTest.configureLlm({ failNext: 2 }));
+  await page.fill("#question", "Explique-moi la photosynthèse simplement");
+  await page.click("#send");
+  await page.waitForSelector(".retry", { timeout: 20000 });
+  const errBubble = page.locator(".bubble.ai").last();
+  const mainText = await errBubble.locator("p").first().innerText();
+  check(/L'IA s'est arrêtée/.test(mainText) && !/ModelNotLoaded/.test(mainText), `friendly French error: “${mainText.slice(0, 70)}…”`);
+  check(!(await errBubble.locator("pre").isVisible()), "technical details are hidden by default");
+  await errBubble.locator("summary").click();
+  check(/ModelNotLoadedError/.test(await errBubble.locator("pre").innerText()), "Details toggle shows the technical error");
+  await shot(page, "13-friendly-error-fr.png");
+  await errBubble.locator(".retry").click();
+  await page.waitForFunction(() => document.querySelectorAll(".bubble.ai .answer-meta").length === 3, null, { timeout: 20000 });
+  check(true, "Retry button → answered");
+  await page.waitForSelector("#stop", { state: "hidden" });
+  await page.locator(".err-details").evaluateAll((els) => els.forEach((e) => (e.open = false)));
+
+  // second message while the first is still being answered: it waits, then is answered, in order
+  await page.evaluate(() => window.__schoolTest.configureLlm({ failNext: 0, slowMs: 60 }));
+  await page.fill("#question", "First question about equations");
+  await page.click("#send");
+  await page.waitForSelector("#stop:not(.hidden)");
+  await page.fill("#question", "Second question about equations");
+  await page.click("#send");
+  check(await page.locator(".bubble.note").count() === 1, "second message while the first is pending → shown as waiting");
+  await shot(page, "14-two-questions-queued.png");
+  await page.waitForFunction(() => document.querySelectorAll(".bubble.ai .answer-meta").length === 5, null, { timeout: 30000 });
+  const answers = await page.locator(".bubble.ai").allInnerTexts();
+  check(/First question/.test(answers.at(-2)) && /Second question/.test(answers.at(-1)), `both answered, in order${/First question/.test(answers.at(-2)) && /Second question/.test(answers.at(-1)) ? "" : " " + JSON.stringify(answers.map((a) => a.slice(0, 90)))}`);
+  check(await page.locator(".bubble.note").count() === 0, "waiting note removed");
+  await noRaw("end of lifecycle test");
+  await ctx.close();
+  await browser.close();
+}
+
+// ---------- 2c. An installed OLD client (5f36231, v0.1.0) updates itself to this release ----------
+{
+  const oldDir = process.env.OLD_BUILD_DIR;
+  if (!oldDir) console.log("• old-client update test skipped (set OLD_BUILD_DIR to an extracted old build; see README)");
+  else {
+    const { createServer } = await import("node:http");
+    const { readFile, stat } = await import("node:fs/promises");
+    const { extname } = await import("node:path");
+    const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".webmanifest": "application/manifest+json", ".png": "image/png", ".wasm": "application/wasm", ".woff2": "font/woff2", ".gz": "application/gzip" };
+    let dir = oldDir;
+    const srv = createServer(async (req, res) => {
+      try {
+        let f = join(dir, decodeURIComponent(new URL(req.url, "http://x").pathname));
+        if ((await stat(f).catch(() => null))?.isDirectory()) f = join(f, "index.html");
+        res.writeHead(200, { "Content-Type": TYPES[extname(f)] || "application/octet-stream", "Cache-Control": "max-age=600" }).end(await readFile(f));
+      } catch { res.writeHead(404).end("nf"); }
+    });
+    await new Promise((r) => srv.listen(0, "127.0.0.1", r));
+    const base2 = `http://localhost:${srv.address().port}/`;
+    const browser = await chromium.launch({ executablePath: CHROME });
+    const { ctx, page } = await newContext(browser);
+    await page.goto(base2);
+    await page.waitForSelector("html[data-ready='1']");
+    await page.evaluate(() => navigator.serviceWorker.ready);
+    await page.reload(); await page.waitForSelector("html[data-ready='1']");
+    check(await page.evaluate(() => !!navigator.serviceWorker.controller), "OLD build installed and controlling the page");
+    await tab(page, "ai");
+    const oldVer = (await page.textContent("#version").catch(() => "")) || "";
+    check(oldVer.trim() === "0.1.0" && !(await page.$("#verBadge")), `old client shows version ${oldVer.trim()} and has no header badge`);
+    await tab(page, "lessons");
+    await page.setInputFiles("#fileInput", [join(examples, "maths-linear-equations.md")]);
+    await page.waitForFunction(() => document.querySelectorAll("#lessons li .t").length === 1);
+    await shot(page, "15-old-client-v0.1.0.png");
+    dir = root; // "publish" the new release
+    // ARI simply opens the installed app again: the old page loads from its cache, then must replace itself
+    await page.reload();
+    await page.waitForFunction(() => document.querySelector("#verBadge")?.textContent.trim() === "v0.1.1", null, { timeout: 30000 });
+    check(true, "after just opening the old app once with internet, it shows v0.1.1 (SW installed, took over and reloaded the page)");
+    await page.waitForSelector("html[data-ready='1']");
+    check((await page.locator("#lessons li .t").count()) === 1, "lessons survived the update (IndexedDB)");
+    const caches2 = await page.evaluate(async () => (await caches.keys()).filter((k) => k.startsWith("school-llm-app-")));
+    check(caches2.length === 1, `old offline cache deleted, only the new one remains: ${caches2.join(", ")}`);
+    await shot(page, "16-updated-to-v0.1.1.png");
+    await ctx.close(); await browser.close(); srv.close();
+  }
 }
 
 // ---------- 3. Real model with software WebGPU (optional, slow) ----------
@@ -189,7 +325,7 @@ if (REAL) {
   await page.fill("#question", "Résous 2x + 3 = 11");
   const t1 = Date.now();
   await page.click("#send");
-  await page.waitForFunction(() => document.querySelector(".bubble.ai .meta"), null, { timeout: 15 * 60 * 1000 });
+  await page.waitForFunction(() => document.querySelector(".bubble.ai .answer-meta"), null, { timeout: 15 * 60 * 1000 });
   const answer = await page.innerText(".bubble.ai");
   console.log("  real answer:", answer.replace(/\s+/g, " ").slice(0, 400));
   check(/On-device AI/.test(answer) && !/could not start|⚠️/.test(answer), `real on-device answer in ${((Date.now() - t1) / 1000).toFixed(0)}s`);

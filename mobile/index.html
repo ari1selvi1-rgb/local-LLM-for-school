@@ -27,7 +27,7 @@
   <header class="top">
     <div class="brand">
       <img src="icons/icon-192.png" alt="" class="logo" width="32" height="32">
-      <h1>Local LLM for school</h1>
+      <div class="titles"><h1>Local LLM for school</h1><span class="ver app-version" id="verBadge" aria-label="App version"></span></div>
     </div>
     <button id="status" class="pill" type="button">Starting…</button>
   </header>
@@ -64,6 +64,7 @@
         </div>
         <div class="row">
           <textarea id="question" rows="1" placeholder="Ask a question…" enterkeyhint="send" autocomplete="off"></textarea>
+          <button id="stop" type="button" class="send stop hidden" aria-label="Stop">■</button>
           <button id="send" type="submit" class="send" aria-label="Send">➤</button>
         </div>
       </form>
@@ -118,6 +119,7 @@
       <h2>On-device AI</h2>
       <div id="gpuBox" class="card"></div>
       <div id="modelList" class="models"></div>
+      <div id="aiMsg" class="msg" role="status" aria-live="polite"></div>
       <div id="loadBox" class="card hidden">
         <div id="loadText" class="load-text">…</div>
         <progress id="loadBar" max="1" value="0"></progress>
@@ -134,7 +136,7 @@
       <div class="card">
         <h3>Privacy</h3>
         <p class="hint">Your lessons, questions and answers never leave this device. No account, no tracking, no ads. The only download is the AI model itself (from Hugging Face, the first time).</p>
-        <p class="hint">Version <span id="version"></span></p>
+        <p class="hint">Version <b class="app-version"></b> · updates install by themselves when the app is opened with internet.</p>
       </div>
     </section>
   </main>

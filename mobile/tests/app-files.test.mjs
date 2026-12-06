@@ -32,3 +32,19 @@ test("no analytics, trackers or CDN code", () => {
     assert.ok(!/google-analytics|gtag\(|googletagmanager|plausible|sentry|cdn\.jsdelivr|unpkg\.com/i.test(read(f)), f);
   }
 });
+
+test("service worker updates itself: skipWaiting, claim, reload of old pages, and the app registers with updateViaCache none", () => {
+  const sw = read("sw.js");
+  assert.match(sw, /skipWaiting\(\)/);
+  assert.match(sw, /clients\.claim\(\)/);
+  assert.match(sw, /c\.navigate\(c\.url\)/);
+  assert.ok(!/await c\.navigate/.test(sw), "awaiting navigate inside activate would deadlock");
+  assert.match(sw, /const RELEASE = "0\.1\.1"/);
+  const app = read("js/app.js");
+  assert.match(app, /updateViaCache: "none"/);
+  assert.match(app, /controllerchange/);
+  assert.match(app, /swReg\?\.update\(\)/);
+  assert.match(app, /export const APP_VERSION = "0\.1\.1"/);
+  for (const ev of ["visibilitychange", "pageshow", "freeze", "pagehide"]) assert.ok(app.includes(`"${ev}"`), ev);
+  assert.match(read("index.html"), /class="ver app-version"/);
+});

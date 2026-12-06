@@ -7,8 +7,10 @@ import { kindOf, titleFromName, decodeText, docxText, pdfPages, UserError, MAX_F
 import { markdown, esc, highlight } from "./markdown.js";
 import * as store from "./store.js";
 import * as llm from "./llm.js";
+import { tr, langFrom, errorKey, errorDetail } from "./errors.js";
+import { detectLanguage } from "./lang.js";
 
-export const APP_VERSION = "0.1.0";
+export const APP_VERSION = "0.1.1";
 const $ = (id) => document.getElementById(id);
 const base = new URL("..", import.meta.url); // the app folder, works under any path (GitHub Pages)
 const asset = (p) => new URL(p, base).href;
@@ -16,6 +18,8 @@ const asset = (p) => new URL(p, base).href;
 const state = {
   gpu: null, f16: true, modelKey: "small", engine: null, engineId: null, loading: false,
   downloaded: {}, lessons: [], selected: new Set(), history: [], busy: false,
+  lang: langFrom(typeof navigator !== "undefined" ? navigator.language : "en"), // language of error messages
+  autoReloads: 0,
 };
 
 // ---------- small helpers ----------
@@ -41,21 +45,24 @@ function showTab(name) {
 document.querySelectorAll(".tab").forEach((t) => (t.onclick = () => showTab(t.dataset.tab)));
 
 // ---------- status pill ----------
+const cached = (key = state.modelKey) => !!(state.downloaded[llm.modelId(key, true)] || state.downloaded[llm.modelId(key, false)]);
 function updateStatus() {
   const pill = $("status");
   pill.className = "pill";
-  if (state.loading) pill.textContent = "⏳ AI loading…";
-  else if (state.engine) { pill.textContent = "🟢 AI ready"; pill.classList.add("ok"); }
-  else if (state.gpu && !state.gpu.ok) { pill.textContent = "🔎 Search only"; pill.classList.add("bad"); }
-  else if (state.gpu && state.downloaded[currentId()]) pill.textContent = "AI downloaded";
+  const kind = llm.statusKind({ loading: state.loading, loaded: !!state.engine, gpuOk: state.gpu ? state.gpu.ok : undefined, downloaded: cached() });
+  // "Ready" only when the model is really in memory in this session, never just because it is on disk.
+  if (kind === "loading") pill.textContent = "⏳ Loading AI…"; // the app chrome is English; chat messages follow the question's language
+  else if (kind === "ready") { pill.textContent = "🟢 AI ready"; pill.classList.add("ok"); }
+  else if (kind === "nogpu") { pill.textContent = "🔎 Search only"; pill.classList.add("bad"); }
+  else if (kind === "downloaded") pill.textContent = "AI downloaded";
   else pill.textContent = "⬇️ Get the AI";
+  pill.dataset.kind = kind;
   $("ob-install")?.classList.toggle("done", isStandalone() || !isIOS());
-  $("ob-ai")?.classList.toggle("done", !!state.engine || !!state.downloaded[currentId()]);
+  $("ob-ai")?.classList.toggle("done", !!state.engine || cached());
   $("ob-lessons")?.classList.toggle("done", state.lessons.length > 0);
 }
 $("status").onclick = () => showTab("ai");
 
-const currentId = () => llm.modelId(state.modelKey, state.f16);
 
 // ---------- install tip (iPhone/iPad in Safari, not yet on the home screen) ----------
 async function setupInstallTip() {
@@ -86,10 +93,9 @@ function renderAi() {
   list.innerHTML = "";
   if (!state.gpu?.ok) { renderStorage(); return; }
   for (const m of Object.values(llm.MODELS)) {
-    const id = llm.modelId(m.key, state.f16);
     const selected = state.modelKey === m.key;
-    const running = state.engine && state.engineId === id;
-    const have = state.downloaded[id];
+    const running = !!state.engine && llm.keyFromId(state.engineId) === m.key;
+    const have = cached(m.key);
     const div = document.createElement("div");
     div.className = `model ${selected ? "selected" : ""}`;
     div.innerHTML = `<div class="head"><h3>${esc(m.label)}${running ? '<span class="badge">running</span>' : have ? '<span class="badge">downloaded</span>' : ""}</h3>
@@ -99,7 +105,7 @@ function renderAi() {
     btn.type = "button";
     btn.textContent = running ? "In use" : have ? "Use this AI" : `Download (${fmtMB(m.downloadMB)})`;
     btn.disabled = running || state.loading;
-    btn.onclick = () => startModel(m.key, !have);
+    btn.onclick = () => userStartModel(m.key, !have);
     div.append(btn);
     list.append(div);
   }
@@ -115,7 +121,71 @@ async function renderStorage() {
   $("storageInfo").textContent = `${text} Lessons: ${state.lessons.length}.`;
 }
 
-async function startModel(key, isDownload) {
+/** Show an error in a box: friendly text in the user's language, raw technical text behind "Details". */
+function showFriendlyError(el, e, { retry } = {}) {
+  console.error(e);
+  const key = errorKey(e, { modelKey: state.modelKey });
+  el.className = "msg bad";
+  el.textContent = "";
+  const p = document.createElement("div");
+  p.textContent = `❌ ${tr(key, state.lang)}`;
+  const d = document.createElement("details");
+  d.className = "err-details";
+  d.innerHTML = `<summary>${esc(tr("err.details", state.lang))}</summary><pre></pre>`;
+  d.querySelector("pre").textContent = errorDetail(e);
+  el.append(p, d);
+  if (retry) {
+    const b = document.createElement("button"); b.type = "button"; b.textContent = tr("err.retry", state.lang); b.onclick = retry;
+    el.append(b);
+  }
+}
+
+/** Load the cached/downloaded model into memory (or download it). Joins a load that is already running. */
+let loadPromise = null;
+async function startModel(key, { forceReload = false } = {}) {
+  if (loadPromise && !forceReload) return loadPromise;
+  state.modelKey = key;
+  state.loading = true; // before any await, so the pill never flashes Ready/downloaded
+  updateStatus(); renderAi();
+  $("loadBox").classList.remove("hidden");
+  $("loadText").textContent = tr("ui.loadingAi", state.lang); $("loadBar").value = 0;
+  setMsg($("aiMsg"), "");
+  store.setSetting("modelKey", key).catch(() => {});
+  const work = (async () => {
+    try {
+      const id = await llm.resolveModelId(key, state.f16);
+      const engine = await llm.ensureEngine(id, { forceReload, onProgress: showLoadProgress });
+      state.engine = engine; state.engineId = llm.currentEngineId();
+      state.downloaded[state.engineId] = true; state.downloaded[id] = true;
+      state.autoReloads = 0;
+      $("loadText").textContent = "✅ The AI is ready. It now works without internet.";
+      $("loadBar").value = 1;
+      // While we are on Wi-Fi anyway, also save the photo-reading files for offline use.
+      navigator.serviceWorker?.controller?.postMessage("warm-lazy");
+    } catch (e) {
+      state.engine = null; state.engineId = null;
+      if (String(e?.message) !== "cancelled") {
+        $("loadText").textContent = "";
+        $("loadBox").classList.add("hidden");
+        showFriendlyError($("aiMsg"), e, { retry: () => startModel(key, { forceReload: true }) });
+      }
+    } finally {
+      loadPromise = null;
+      state.loading = llm.isLoading();
+      updateStatus(); renderAi();
+    }
+  })();
+  loadPromise = work;
+  return work;
+}
+
+function showLoadProgress(r) {
+  $("loadBar").value = r.progress ?? 0;
+  $("loadText").textContent = friendlyProgress(r);
+}
+
+/** The user tapped a model button: confirm big downloads first. */
+async function userStartModel(key, isDownload) {
   if (state.loading) return;
   if (isDownload) {
     const m = llm.MODELS[key];
@@ -123,31 +193,32 @@ async function startModel(key, isDownload) {
     const cell = conn && (conn.type === "cellular" || conn.saveData);
     if (!confirm(`Download the “${m.label}” AI (${fmtMB(m.downloadMB)})?\n\nUse Wi-Fi${cell ? " (you seem to be on mobile data!)" : ""}. This happens only once; after that it works offline.`)) return;
   }
-  state.modelKey = key;
-  await store.setSetting("modelKey", key);
-  const id = currentId();
-  state.loading = true; updateStatus(); renderAi();
-  $("loadBox").classList.remove("hidden");
-  $("loadText").textContent = "Starting…"; $("loadBar").value = 0;
-  try {
-    if (state.engine) { try { await state.engine.unload(); } catch { /* ignore */ } state.engine = null; }
-    state.engine = await llm.loadEngine(id, (r) => {
-      $("loadBar").value = r.progress ?? 0;
-      $("loadText").textContent = friendlyProgress(r);
-    });
-    state.engineId = id;
-    state.downloaded[id] = true;
-    $("loadText").textContent = "✅ The AI is ready. It now works without internet.";
-    $("loadBar").value = 1;
-    // While we are on Wi-Fi anyway, also save the photo-reading files for offline use.
-    navigator.serviceWorker?.controller?.postMessage("warm-lazy");
-  } catch (e) {
-    console.error(e);
-    $("loadText").textContent = `❌ ${llm.explainError(e)}`;
-    state.engine = null;
-  } finally {
-    state.loading = false; updateStatus(); renderAi();
-  }
+  if (state.engine && llm.keyFromId(state.engineId) !== key) await llm.unloadSession();
+  return startModel(key);
+}
+
+/** Reload the model in the background when the phone may have paused or killed it. */
+function maybeReloadInBackground() {
+  if (!state.gpu?.ok || !cached() || document.hidden) return;
+  if (loadPromise || llm.isLoading()) return;
+  if (llm.isLoaded()) return;
+  if (state.autoReloads >= 2) return; // do not loop forever if loading keeps failing
+  state.autoReloads += 1;
+  startModel(state.modelKey, { forceReload: true });
+}
+
+function watchLifecycle() {
+  let hiddenAt = 0;
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) { hiddenAt = Date.now(); return; }
+    if (hiddenAt && Date.now() - hiddenAt > 3000) llm.markSuspect();
+    state.autoReloads = 0;
+    maybeReloadInBackground();
+    updateServiceWorker();
+  });
+  window.addEventListener("pagehide", () => llm.markSuspect());
+  window.addEventListener("freeze", () => llm.markSuspect());
+  window.addEventListener("pageshow", (e) => { if (e.persisted) { llm.markSuspect(); state.autoReloads = 0; maybeReloadInBackground(); } });
 }
 
 function friendlyProgress(r) {
@@ -162,11 +233,11 @@ function friendlyProgress(r) {
 }
 
 $("deleteModel").onclick = async () => {
-  const ids = Object.values(llm.MODELS).map((m) => llm.modelId(m.key, state.f16)).filter((id) => state.downloaded[id]);
-  if (!ids.length) { alert("No AI is downloaded."); return; }
+  const keys = Object.keys(llm.MODELS).filter((k) => cached(k));
+  if (!keys.length) { alert("No AI is downloaded."); return; }
   if (!confirm("Delete the downloaded AI from this device? You can download it again later.")) return;
-  if (state.engine) { try { await state.engine.unload(); } catch { /* ignore */ } state.engine = null; }
-  for (const id of ids) { await llm.deleteDownloaded(id); state.downloaded[id] = false; }
+  await llm.unloadSession();
+  for (const k of keys) { await llm.deleteDownloaded(llm.modelId(k, state.f16)); state.downloaded[llm.modelId(k, true)] = false; state.downloaded[llm.modelId(k, false)] = false; }
   updateStatus(); renderAi();
 };
 $("wipeAll").onclick = async () => {
@@ -350,34 +421,79 @@ async function relevantPassages(question) {
 
 const mode = () => document.querySelector('input[name="mode"]:checked').value;
 
-async function ask(question) {
-  state.busy = true; setSend(true);
-  addBubble("user", esc(question));
+function searchOnlyHtml(passages, question, intro) {
+  const terms = matchedTerms(question);
+  let html;
+  if (passages.length) {
+    html = `<p>${intro} what your lessons say:</p>`
+      + passages.map((p, i) => `<div class="src"><b>[${i + 1}] ${esc(whereOf(p))}</b>${highlight(p.text, terms, fold)}</div>`).join("");
+  } else {
+    html = state.lessons.length ? "<p>I found nothing in your lessons that matches. Try other words.</p>" : "<p>You have no lessons yet. Add some in the <b>Lessons</b> tab.</p>";
+  }
+  return html;
+}
+
+function errorBubbleHtml(e, lang, retryId) {
+  const key = errorKey(e, { modelKey: state.modelKey });
+  return `<p>⚠️ ${esc(tr(key, lang))}</p><details class="err-details"><summary>${esc(tr("err.details", lang))}</summary><pre>${esc(errorDetail(e))}</pre></details>`
+    + `<button type="button" class="retry" data-retry="${retryId}">${esc(tr("err.retry", lang))}</button>`;
+}
+
+// One question is answered at a time. A question typed while another one is still being answered
+// (or while the AI is loading) waits in line and is answered afterwards, in order.
+const queue = [];
+let running = null;
+const retryTexts = new Map();
+
+function submitQuestion(question) {
+  const item = { question, userBubble: addBubble("user", esc(question)), note: null };
+  if (running || queue.length) item.note = addBubble("note", `⏳ ${tr("ui.queued", detectLanguage(question))}`);
+  queue.push(item);
+  updateComposer();
+  pump();
+}
+
+async function pump() {
+  if (running) return;
+  const item = queue.shift();
+  if (!item) { updateComposer(); return; }
+  running = item;
+  state.busy = true; updateComposer();
+  item.note?.remove();
+  try { await answer(item.question); }
+  catch (e) { console.error(e); addBubble("ai", `<p>⚠️ ${esc(String(e?.message || e))}</p>`); }
+  running = null; state.busy = false; updateComposer();
+  pump();
+}
+
+function updateComposer() {
+  $("stop").classList.toggle("hidden", !(running && !running.quiz));
+  $("send").setAttribute("aria-label", queue.length ? `Send (${queue.length} waiting)` : "Send");
+}
+
+async function answer(question) {
+  const lang = detectLanguage(question);
+  state.lang = lang;
   const passages = await relevantPassages(question);
 
-  if (!state.engine) {
-    // search-only answer
-    const terms = matchedTerms(question);
-    let html;
-    if (passages.length) {
-      html = `<p>${state.gpu?.ok ? "The AI is not started yet, so here is" : "AI is not available on this device, so here is"} what your lessons say:</p>`
-        + passages.map((p, i) => `<div class="src"><b>[${i + 1}] ${esc(whereOf(p))}</b>${highlight(p.text, terms, fold)}</div>`).join("");
-    } else {
-      html = state.lessons.length ? "<p>I found nothing in your lessons that matches. Try other words.</p>" : "<p>You have no lessons yet. Add some in the <b>Lessons</b> tab.</p>";
-    }
-    if (state.gpu?.ok) html += `<p class="meta">Tip: ${state.downloaded[currentId()] ? "start" : "download"} the AI in the <b>AI</b> tab to get real explanations.</p>`;
+  // No AI possible or not downloaded yet: search-only answer.
+  if (!state.gpu?.ok || !cached()) {
+    let html = searchOnlyHtml(passages, question, state.gpu?.ok ? "The AI is not downloaded yet, so here is" : "AI is not available on this device, so here is");
+    if (state.gpu?.ok) html += `<p class="meta">Tip: download the AI in the <b>AI</b> tab to get real explanations.</p>`;
     addBubble("ai", html);
-    state.busy = false; setSend(false);
     return;
   }
 
-  const bubble = addBubble("ai typing", "");
+  const bubble = addBubble("ai typing", llm.isLoaded() ? "" : `<p class="loading-note">⏳ ${esc(tr("ui.loadingAi", lang))}</p>`);
+  state.loading = llm.isLoading() || !llm.isLoaded(); updateStatus();
   const messages = buildMessages(question, passages, mode(), state.history);
   let text = "";
   let frame = 0;
   const t0 = performance.now();
+  let failed = null;
   try {
-    text = await llm.streamChat(state.engine, messages, (full) => {
+    const id = await llm.resolveModelId(state.modelKey, state.f16);
+    text = await llm.streamChat(messages, (full) => {
       text = full;
       if (!frame) frame = requestAnimationFrame(() => {
         frame = 0;
@@ -385,36 +501,44 @@ async function ask(question) {
         const chat = $("chat");
         if (chat.scrollHeight - chat.scrollTop - chat.clientHeight < 160) chat.scrollTop = chat.scrollHeight;
       });
+    }, {
+      id,
+      onProgress: (r) => { if (!text) bubble.innerHTML = `<p class="loading-note">⏳ ${esc(tr("ui.loadingAi", lang))} ${Math.round((r.progress || 0) * 100)}%</p>`; },
+      onRetry: () => { if (!text) bubble.innerHTML = `<p class="loading-note">⏳ ${esc(tr("ui.reloading", lang))}</p>`; },
     });
   } catch (e) {
-    console.error(e);
-    text += `\n\n⚠️ ${llm.explainError(e)}`;
+    failed = e;
   }
   cancelAnimationFrame(frame);
   bubble.classList.remove("typing");
   const secs = ((performance.now() - t0) / 1000).toFixed(0);
-  bubble.innerHTML = markdown(text || "(no answer)") + sourcesHtml(passages) + `<div class="meta">On-device AI · ${secs}s · check important answers</div>`;
+  state.loading = llm.isLoading();
+  state.engine = llm.isLoaded() ? llm.getSession().engine : null; state.engineId = llm.currentEngineId();
+  updateStatus(); renderAi();
+  if (failed) {
+    const rid = String(Date.now());
+    retryTexts.set(rid, question);
+    bubble.innerHTML = (text ? markdown(text) : "") + errorBubbleHtml(failed, lang, rid)
+      + (text ? "" : searchOnlyHtml(passages, question, "Meanwhile, here is").replace(/^<p>(.*?)<\/p>/, '<p class="meta">$1</p>'));
+    bubble.querySelector(".retry").onclick = () => { bubble.querySelector(".retry").disabled = true; submitQuestion(retryTexts.get(rid)); };
+    console.error(failed);
+    return;
+  }
+  bubble.innerHTML = markdown(text || "(no answer)") + sourcesHtml(passages) + `<div class="meta answer-meta">On-device AI · ${secs}s · check important answers</div>`;
   bubble.querySelectorAll(".cite").forEach((b) => (b.onclick = () => {
     const d = bubble.querySelector("details"); if (d) { d.open = true; bubble.querySelector(`#src-${b.dataset.cite}`)?.scrollIntoView({ block: "center", behavior: "smooth" }); }
   }));
   state.history.push({ role: "user", content: question }, { role: "assistant", content: text });
-  state.busy = false; setSend(false);
 }
 
-function setSend(busy) {
-  const b = $("send");
-  b.classList.toggle("stop", busy && !!state.engine);
-  b.textContent = busy && state.engine ? "■" : "➤";
-  b.setAttribute("aria-label", busy && state.engine ? "Stop" : "Send");
-}
+$("stop").onclick = () => llm.stopGenerating();
 
 $("ask").onsubmit = (e) => {
   e.preventDefault();
-  if (state.busy) { state.engine?.interruptGenerate?.(); return; }
   const q = $("question").value.trim();
   if (!q) return;
   $("question").value = ""; autosize();
-  ask(q);
+  submitQuestion(q);
 };
 function autosize() { const t = $("question"); t.style.height = "auto"; t.style.height = `${Math.min(t.scrollHeight, 140)}px`; }
 $("question").addEventListener("input", autosize);
@@ -429,8 +553,9 @@ function fillQuizLessons() {
   const keep = sel.value;
   sel.innerHTML = state.lessons.length ? state.lessons.map((l) => `<option value="${esc(l.id)}">${esc(l.title)}</option>`).join("") : "<option value=''>No lessons yet</option>";
   if (keep && state.lessons.some((l) => l.id === keep)) sel.value = keep;
-  $("quizAi").disabled = !state.engine;
-  $("quizAi").title = state.engine ? "" : "Start the AI first (AI tab)";
+  const can = state.gpu?.ok && cached();
+  $("quizAi").disabled = !can;
+  $("quizAi").title = can ? "" : "Download the AI first (AI tab)";
 }
 
 function renderQuiz(quiz) {
@@ -481,14 +606,19 @@ $("quizOffline").onclick = async () => {
 };
 
 $("quizAi").onclick = async () => {
-  if (!state.engine) { setMsg($("quizMsg"), "Start the AI first (AI tab), or use flashcards without AI.", "bad"); return; }
-  if (state.busy) { setMsg($("quizMsg"), "Wait until the current answer is finished.", "bad"); return; }
+  if (!state.gpu?.ok || !cached()) { setMsg($("quizMsg"), "Download the AI first (AI tab), or use flashcards without AI.", "bad"); return; }
+  if (running) { setMsg($("quizMsg"), "Wait until the current answer is finished.", "bad"); return; }
   const l = await currentQuizLesson(); if (!l) return;
   const n = Number($("quizCount").value);
-  state.busy = true; $("quizAi").disabled = true;
-  setMsg($("quizMsg"), "✨ The AI is writing your quiz… (can take a minute on a phone)");
+  running = { quiz: true }; state.busy = true; $("quizAi").disabled = true;
+  setMsg($("quizMsg"), llm.isLoaded() ? "✨ The AI is writing your quiz… (can take a minute on a phone)" : `⏳ ${tr("ui.loadingAi", state.lang)}`);
   try {
-    const raw = await llm.jsonChat(state.engine, quizMessages(l.title, l.text, n));
+    const id = await llm.resolveModelId(state.modelKey, state.f16);
+    const raw = await llm.jsonChat(quizMessages(l.title, l.text, n), {
+      id,
+      onProgress: (r) => setMsg($("quizMsg"), `⏳ ${tr("ui.loadingAi", state.lang)} ${Math.round((r.progress || 0) * 100)}%`),
+      onRetry: () => setMsg($("quizMsg"), `⏳ ${tr("ui.reloading", state.lang)}`),
+    });
     const quiz = cleanQuiz(parseJsonLoose(raw), n);
     if (!quiz.questions.length && !quiz.flashcards.length) throw new Error("the AI did not give a usable quiz");
     setMsg($("quizMsg"), `${quiz.questions.length} questions, ${quiz.flashcards.length} flashcards. Made by AI: check them!`, "ok");
@@ -496,38 +626,70 @@ $("quizAi").onclick = async () => {
   } catch (e) {
     console.error(e);
     const cards = offlineCards(l.text, n);
-    setMsg($("quizMsg"), `The AI quiz failed (${e.message || e}). Here are flashcards made without AI instead.`, "bad");
+    showFriendlyError($("quizMsg"), e);
+    $("quizMsg").append(Object.assign(document.createElement("div"), { textContent: "Here are flashcards made without AI instead." }));
     renderQuiz({ questions: [], flashcards: cards });
-  } finally { state.busy = false; $("quizAi").disabled = false; }
+  } finally {
+    running = null; state.busy = false; $("quizAi").disabled = false;
+    state.engine = llm.isLoaded() ? llm.getSession().engine : null; state.engineId = llm.currentEngineId(); updateStatus();
+    pump();
+  }
 };
 
 // ---------- start ----------
+// Updates apply by themselves: the browser re-checks sw.js on every open and whenever the app comes
+// back to the front; a new service worker takes over at once and the page reloads once.
+let swReg = null;
+function updateServiceWorker() { try { swReg?.update(); } catch { /* offline */ } }
+
 async function registerSW() {
   if (!("serviceWorker" in navigator) || new URLSearchParams(location.search).has("no-sw")) return;
-  try { await navigator.serviceWorker.register(asset("sw.js"), { scope: asset("./") }); }
-  catch (e) { console.warn("Offline mode not available:", e); }
+  try {
+    const hadController = !!navigator.serviceWorker.controller;
+    let reloaded = false;
+    navigator.serviceWorker.addEventListener("controllerchange", () => {
+      if (!hadController || reloaded) return; // first install: nothing to refresh
+      try { if (sessionStorage.getItem("sw-reloaded") === APP_VERSION) return; sessionStorage.setItem("sw-reloaded", APP_VERSION); } catch { /* private mode */ }
+      reloaded = true;
+      location.reload();
+    });
+    swReg = await navigator.serviceWorker.register(asset("sw.js"), { scope: asset("./"), updateViaCache: "none" });
+    updateServiceWorker();
+  } catch (e) { console.warn("Offline mode not available:", e); }
 }
 
 async function init() {
-  $("version").textContent = APP_VERSION;
+  document.querySelectorAll(".app-version").forEach((el) => (el.textContent = `v${APP_VERSION}`));
   registerSW();
   setupInstallTip();
+  llm.setSessionListener((sess) => {
+    state.engine = sess.loaded && !sess.suspect ? sess.engine : null;
+    state.engineId = state.engine ? sess.id : null;
+    state.loading = sess.loading;
+    if (document.documentElement.dataset.ready) {
+      updateStatus(); renderAi();
+      // the worker died or the phone froze the app: bring the AI back by itself
+      if (sess.suspect && !sess.loading) maybeReloadInBackground();
+    }
+  });
   state.modelKey = (await store.getSetting("modelKey")) || "small";
+  if (!llm.MODELS[state.modelKey]) state.modelKey = "small";
   await refreshLessons();
   state.gpu = await llm.checkWebGPU();
   state.f16 = state.gpu.f16 !== false;
-  updateStatus();
   if (state.gpu.ok) {
-    for (const m of Object.values(llm.MODELS)) {
-      const id = llm.modelId(m.key, state.f16);
-      state.downloaded[id] = await llm.isDownloaded(id);
+    for (const key of Object.keys(llm.MODELS)) {
+      for (const f16 of [true, false]) {
+        const id = llm.modelId(key, f16);
+        state.downloaded[id] = await llm.isDownloaded(id);
+      }
     }
-    updateStatus();
-    // The model is already on the phone: start it in the background so the first answer is quick.
-    if (state.downloaded[currentId()]) startModel(state.modelKey, false);
   }
-  renderAi();
+  // The model is already on the phone: load it now, showing "Loading AI…" (never "Ready" before it is in memory).
+  if (state.gpu.ok && cached()) startModel(state.modelKey);
+  updateStatus(); renderAi();
   document.documentElement.dataset.ready = "1";
+  watchLifecycle();
 }
 init();
-window.__app = { state, ask, importFiles, showTab };
+window.__app = { state, ask: submitQuestion, importFiles, showTab, llm };

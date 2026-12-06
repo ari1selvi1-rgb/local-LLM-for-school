@@ -68,17 +68,36 @@ them in the browser cache. You can delete them in the **AI** tab.
 - Photo reading (OCR) works best on clear, printed or neat handwriting; messy handwriting gives poor text.
 - The phone models are small: they are fine for explanations and simple maths, weaker at long calculations.
 
+## Updates and the “Ready” light (version 0.1.1)
+
+- The app version is shown under the title (e.g. `v0.1.1`) and in the **AI** tab.
+- **Ready means “in memory right now”.** The model files are saved on the phone, but iOS can freeze or kill the AI
+  while the app stays open. So the pill says **⏳ Loading AI…** when you open the app (the saved model is loaded again
+  by itself), **🟢 AI ready** only once it is really loaded, and goes back to loading if the phone paused it.
+  Before every question the app checks that the AI still answers; if not, it reloads it and retries once by itself.
+  Errors are shown in French, German or English (the language of your question) with a **Details** toggle for the technical text.
+  If the bigger model runs out of memory the message suggests the small one (0.5B).
+- A question typed while the AI is still loading or answering waits in line and is answered afterwards.
+- **Updates install by themselves.** On every open (and whenever the app comes back to the front) the app checks for a
+  new version; a new version takes over immediately and the page reloads once. A phone that still has an older copy is
+  reloaded by the new version's service worker as soon as it can reach the internet.
+
 ## What has been tested
 
-- 22 unit tests (`npm test`): chunking, BM25 search in FR/DE/EN, prompts and language detection, quiz cleaning,
-  offline flashcards, Markdown/maths rendering, real PDF and Word files, text encodings, offline file list.
-- 20 browser checks (`npm run smoke`, headless Chrome, iPhone screen size and iPhone user agent): no-WebGPU fallback,
+- 44 unit tests (`npm test`): chunking, BM25 search in FR/DE/EN, prompts and language detection, quiz cleaning,
+  offline flashcards, Markdown/maths rendering, real PDF and Word files, text encodings, offline file list, and the
+  AI session logic with a fake engine (Ready only when loaded this session, reload before every request, retry once after
+  a dead worker, mid-answer crash, frozen worker, f16→f32 fallback, friendly FR/DE/EN errors).
+- 43 browser checks (`npm run smoke`, headless Chrome, iPhone screen size and iPhone user agent): no-WebGPU fallback,
   import of PDF + Word + Markdown + pasted text + a photo (real OCR, French), search-only answers, flashcards,
-  offline reload with the service worker, offline OCR, and the full AI flow with a fake model (streaming, KaTeX, citations, AI quiz).
-- The **real** small model (Qwen2.5-0.5B, `q4f32_1` build) was downloaded from Hugging Face, loaded on Chrome's
-  *software* WebGPU (SwiftShader, no real graphics chip) and found again in the cache after a reload. Generating an answer
-  on that CPU-emulated GPU did not finish (the emulated GPU gave up after ~6 minutes), so **real answers have not yet been
-  produced on any real GPU or iPhone**.
+  offline reload with the service worker, offline OCR, the full AI flow with a fake model (streaming, KaTeX, citations, AI quiz),
+  the crash/background/queue/error-message scenarios, and an **old-client update**: with `OLD_BUILD_DIR=<folder with the 0.1.0 build>`
+  the test installs the old app, opens it once and checks that it becomes v0.1.1 by itself with lessons kept.
+- The **real** small model (Qwen2.5-0.5B, `q4f32_1` build) was downloaded, loaded on Chrome's *software* WebGPU
+  (SwiftShader, no graphics chip) and found again in the cache after a reload (`scripts/real-ai.mjs`, `HF_MIRROR=` to use a local
+  copy of the files). Generating an answer on that CPU-emulated GPU never finished: on an otherwise idle machine the emulated
+  GPU process grew from ~1 GB to >5 GB and crashed after ~6–7 minutes, in every one of ~6 tries (different flags, window sizes,
+  1 token). So **no real model answer has been produced on any GPU or iPhone yet** — only the fake-model tests above.
 
 ## For developers
 
