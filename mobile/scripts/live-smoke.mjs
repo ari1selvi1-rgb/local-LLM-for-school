@@ -43,7 +43,7 @@ for (const name of ["lessons", "quiz", "ai", "ask"]) {
 check(await page.locator("input[name=mode]").count() >= 4, "mode chips present");
 await ctx.setOffline(true);
 await page.reload(); await ready();
-check(/v0\.4\.0/.test(await page.textContent(".app-version")), "offline reload works (served by the service worker)");
+check(/v0\.5\.0/.test(await page.textContent(".app-version")), "offline reload works (served by the service worker)");
 await ctx.setOffline(false);
 const p2 = await ctx.newPage();
 await p2.goto(url + "?safe=1");

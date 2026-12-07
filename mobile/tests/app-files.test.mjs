@@ -49,7 +49,7 @@ test("service worker updates itself without reload loops; the app never starts t
   assert.match(app, /updateViaCache: "none"/);
   assert.match(app, /controllerchange/);
   assert.match(app, /mayAutoReload\(\)/, "automatic reloads are rationed");
-  assert.match(app, /export const APP_VERSION = "0\.4\.0"/);
+  assert.match(app, /export const APP_VERSION = "0\.5\.0"/);
   for (const ev of ["visibilitychange", "pageshow", "freeze", "pagehide"]) assert.ok(app.includes(`"${ev}"`), ev);
   const init = app.slice(app.indexOf("async function init()"));
   assert.ok(!/startModel\(/.test(init), "init() must not start the AI (crash loop on iPhone)");
@@ -92,4 +92,15 @@ test("pages load every script/module with ?v=<build> (an in-place reload can nev
     assert.ok(html.indexOf('type="importmap"') < html.indexOf('type="module"'), "import map before the first module");
   }
   assert.match(read("js/llm.js"), /llm-worker\.js\?v=\$\{BUILD\}/);
+});
+
+test("v0.5 icons: right PNG sizes, listed in the manifest", async () => {
+  const { readFileSync } = await import("node:fs");
+  const dim = (f) => { const b = readFileSync(new URL(`../icons/${f}`, import.meta.url)); return [b.readUInt32BE(16), b.readUInt32BE(20)]; };
+  assert.deepEqual(dim("icon-512.png"), [512, 512]);
+  assert.deepEqual(dim("icon-192.png"), [192, 192]);
+  assert.deepEqual(dim("apple-touch-icon.png"), [180, 180]);
+  assert.deepEqual(dim("icon-maskable-512.png"), [512, 512]);
+  const m = JSON.parse(readFileSync(new URL("../manifest.webmanifest", import.meta.url), "utf8"));
+  assert.ok(m.icons.some((i) => /maskable/.test(i.purpose || "")));
 });

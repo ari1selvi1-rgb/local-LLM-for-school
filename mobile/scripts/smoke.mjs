@@ -183,7 +183,7 @@ const shot = (page, name) => page.screenshot({ path: join(shots, name) });
   await page.waitForTimeout(1200);
   check(/AI downloaded/.test(await page.textContent("#status")), `cached model + new session → pill says “AI downloaded”, not Ready (“${(await page.textContent("#status")).trim()}”)`);
   check(await page.evaluate(() => window.__schoolTest.hooks.loadCount) === 0, "the AI is NOT loaded at startup (no crash loop if iOS kills it)");
-  check(/^v0\.4\.0 · [0-9a-f]{6}/.test((await page.textContent("#verBadge")).trim()), `app version + build shown in the header: ${(await page.textContent("#verBadge")).trim()}`);
+  check(/^v0\.5\.0 · [0-9a-f]{6}/.test((await page.textContent("#verBadge")).trim()), `app version + build shown in the header: ${(await page.textContent("#verBadge")).trim()}`);
   // a question sent while the AI is still loading must wait for it, then be answered
   await tab(page, "lessons");
   await page.setInputFiles("#fileInput", [join(examples, "maths-linear-equations.md")]);
@@ -317,7 +317,7 @@ const shot = (page, name) => page.screenshot({ path: join(shots, name) });
   const r1 = await ask("Explique les peintures de Hodler", n0 + 1);
   const smallReq = await page.evaluate(() => window.__lastRequest);
   check(!smallReq.messages.some((m) => m.role === "assistant"), "small model: earlier answers are not sent (nothing to copy), earlier questions are");
-  check(smallReq.messages.at(-1).content === "Explique les peintures de Hodler", "the latest question is the last message sent");
+  check(smallReq.messages.at(-1).content.startsWith("Explique les peintures de Hodler"), "the latest question is the last message sent");
   check(smallReq.frequency_penalty > 0 && smallReq.temperature >= 0.5, `sampling with repetition penalties (temperature ${smallReq.temperature}, frequency ${smallReq.frequency_penalty})`);
   await page.evaluate(() => { window.__app.state.modelKey = "better"; window.__app.state.downloaded["Qwen2.5-1.5B-Instruct-q4f16_1-MLC"] = true; });
   const r2 = await ask("Et pourquoi Hodler a peint le Léman ?", n0 + 2);
@@ -479,6 +479,139 @@ const shot = (page, name) => page.screenshot({ path: join(shots, name) });
   await browser.close();
 }
 
+// ---------- 2e. v0.5: ARI's physics questions, honest AI, book PDFs, icon ----------
+{
+  const browser = await chromium.launch({ executablePath: CHROME });
+  const { ctx, page } = await newContext(browser, { locale: "fr-CH" });
+  page.on("dialog", (d) => d.accept());
+  const small16 = "Qwen2.5-0.5B-Instruct-q4f16_1-MLC";
+  await page.addInitScript((id) => { try { if (!localStorage.getItem("mock-ai-downloaded")) localStorage.setItem("mock-ai-downloaded", id); } catch { /* ignore */ } }, small16);
+  await page.goto(`${url}?mock-ai&no-sw&mock-token-ms=4&mock-load-ms=20`);
+  await ready(page);
+  const ask = async (q, n) => {
+    await page.fill("#question", q);
+    await page.click("#send");
+    await page.waitForFunction((k) => document.querySelectorAll(".bubble.ai .answer-meta").length >= k, n, { timeout: 20000 });
+    return page.locator(".bubble.ai").nth(n - 1);
+  };
+  const txt = async (b) => (await b.innerText()).replace(/\s+/g, " ");
+  const reqs = () => page.evaluate(() => window.__schoolTest.hooks.requests.length);
+  const r0 = await reqs();
+  let n = 0;
+  const p1 = await ask("Et comment on calcule le poids de la terre?", ++n);
+  const p1t = await txt(p1);
+  check(/5,97/.test(p1t) && /10/.test(p1t) && /masse/i.test(p1t) && /pas de sens/.test(p1t) && /Calcul vérifié par l'app/.test(p1t), `ARI's question 1 → the app explains that a planet has no “weight”, computes its mass ≈ 5,97·10²⁴ kg: “${p1t.slice(0, 110)}…”`);
+  await shot(page, "34-physique-poids-terre.png");
+  const p2 = await ask("Du coup elle est égal à quoi?", ++n);
+  const p2t = await txt(p2);
+  check(/5,97/.test(p2t) && !/Je ne trouve pas/.test(p2t) && /Calcul vérifié/.test(p2t), `ARI's question 2 (“Du coup elle est égal à quoi?”) → 5,97·10²⁴ kg, no “je ne trouve pas”: “${p2t.slice(0, 120)}”`);
+  const p3 = await ask("Quel est le poids d'un objet de 70 kg sur la Lune ?", ++n);
+  check(/113/.test(await txt(p3)), "70 kg on the Moon → 113 N (P = m·g with g = 1,62)");
+  const p4 = await ask("Et sur Mars ?", ++n);
+  check(/260/.test(await txt(p4)), "follow-up “Et sur Mars ?” → 70 kg on Mars ≈ 260 N");
+  check(await reqs() === r0 && await page.evaluate(() => window.__schoolTest.hooks.loadCount) === 0, "all four physics answers needed no AI at all");
+  // Card follow-up that used to fall to “Je ne trouve pas”
+  const c1 = await ask("Qu'est-ce que la photosynthèse ?", ++n);
+  check(await c1.evaluate((el) => el.classList.contains("card")), "“Qu'est-ce que la photosynthèse ?” → card");
+  const c2 = await ask("Du coup elle sert à quoi ?", ++n);
+  const c2t = await txt(c2);
+  check(await c2.evaluate((el) => el.classList.contains("card")) && !/Je ne trouve pas/.test(c2t) && /photosynth/i.test(c2t), `pronoun follow-up “Du coup elle sert à quoi ?” stays on the photosynthesis card: “${c2t.slice(0, 100)}…”`);
+  // The AI explanation of a card: nonsense is hidden, with an honest sentence
+  const cn = await ask("Explique la loi de Newton sur la gravitation", ++n);
+  check(await cn.evaluate((el) => el.dataset.card === "ph-poids-masse"), "gravitation question → card “Poids et masse, gravitation”");
+  await page.evaluate(() => window.__schoolTest.configureLlm({ cardNonsense: true }));
+  await cn.locator("button.explain").click();
+  await page.waitForFunction(() => document.querySelector(".bubble.ai.card[data-card='ph-poids-masse'] .ai-explain .meta"), null, { timeout: 20000 });
+  const exn = await cn.locator(".ai-explain").innerText();
+  check(!/force verticale/.test(exn) && /fiche/i.test(exn), `ARI's nonsense explanation (“force verticale… inertie”) is now hidden: “${exn.replace(/\s+/g, " ").slice(0, 120)}”`);
+  await page.evaluate(() => window.__schoolTest.configureLlm({ cardNonsense: false }));
+  // “Ask the AI anyway” never shows a one-word answer
+  const nf = await ask("Quelle est la capitale du Kazakhstan ?", ++n);
+  check(await nf.locator("button.ask-anyway").count() === 1, "unknown question → honest “not in my cards” + “ask the AI anyway”");
+  await page.evaluate(() => window.__schoolTest.configureLlm({ tiny: 2 }));
+  await nf.locator("button.ask-anyway").click();
+  await page.waitForFunction(() => document.querySelector(".bubble[data-gave-up='1']"), null, { timeout: 30000 });
+  const gu = await page.locator(".bubble[data-gave-up='1']").innerText();
+  check(!/POURQUOI/.test(gu) && /pas réussi|n'ai pas|couldn't|ne peux pas/i.test(gu), `AI answering “POURQUOI ?” twice → honest give-up instead: “${gu.replace(/\s+/g, " ").slice(0, 120)}”`);
+  await page.evaluate(() => window.__schoolTest.configureLlm({ tiny: 0 }));
+  await shot(page, "35-ai-gave-up.png");
+
+  // ---- book import (real public-domain PDF: Candide, 30 chapters + préface) ----
+  await tab(page, "lessons");
+  const t0 = Date.now();
+  await page.setInputFiles("#bookInput", fx("candide.pdf"));
+  await page.waitForFunction(() => /Book added|❌/.test(document.querySelector("#importMsg").textContent), null, { timeout: 120000 });
+  const bm = await page.textContent("#importMsg");
+  check(/Book added/.test(bm) && /31 chapters/.test(bm), `book PDF imported fully offline in ${((Date.now() - t0) / 1000).toFixed(1)}s: ${bm.replace(/\s+/g, " ").slice(0, 120)}`);
+  await page.click(".lesson-chapters");
+  await page.waitForSelector(".book-panel ol.chapters li");
+  const chN = await page.locator(".book-panel ol.chapters li").count();
+  check(chN === 31, `chapter list shows ${chN} entries (préface + 30 chapters)`);
+  await page.locator(".book-panel ol.chapters li").nth(2).locator(".ch-sum").click();
+  await page.waitForSelector(".book-panel .ch-out blockquote, .book-panel .ch-out ol");
+  const sumT = (await page.locator(".book-panel .ch-out").nth(2).innerText()).replace(/\s+/g, " ");
+  check(/\(p\. \d+\)/.test(sumT) && /Personnages/.test(sumT) && /rien n'est inventé/.test(sumT), `chapter summary with page references, characters and key terms: “${sumT.slice(0, 140)}…”`);
+  await page.evaluate(() => document.querySelector(".book-panel").scrollIntoView());
+  await shot(page, "36-book-chapters.png");
+  // manual fix: mark a chapter start and remove it again
+  await page.locator(".ch-tools summary").click();
+  await page.fill('.ch-tools [data-f="page"]', "5");
+  await page.fill('.ch-tools [data-f="title"]', "Mon repère");
+  await page.click('.ch-tools [data-a="add"]');
+  await page.waitForFunction(() => document.querySelectorAll(".book-panel ol.chapters li").length === 32);
+  check(true, "“Mark a chapter start” → a 32nd entry appears (manual fallback works)");
+  await page.locator(".book-panel ol.chapters li", { hasText: "Mon repère" }).locator(".ch-del").click();
+  await page.waitForFunction(() => document.querySelectorAll(".book-panel ol.chapters li").length === 31);
+  await tab(page, "ask");
+  const nq = await page.locator(".bubble.ai .answer-meta").count();
+  const rq0 = await reqs();
+  const b1 = await ask("Résume le chapitre 3", nq + 1);
+  const b1t = await txt(b1);
+  check(/Chapitre (3|III)/i.test(b1t) && /\(p\. \d+\)/.test(b1t) && /sans IA/.test(b1t), `“Résume le chapitre 3” → extracted summary of chapter 3 with pages, no AI: “${b1t.slice(0, 130)}…”`);
+  const b2 = await ask("Qui est Pangloss ?", nq + 2);
+  const b2t = await txt(b2);
+  check(/Pangloss/.test(b2t) && /mentions/.test(b2t) && /\(p\. \d+\)/.test(b2t), `“Qui est Pangloss ?” → sentences of the book that mention him: “${b2t.slice(0, 130)}…”`);
+  const b3 = await ask("Quels sont les chapitres du livre ?", nq + 3);
+  check(/31/.test(await txt(b3)) && /Préface/i.test(await txt(b3)), "“Quels sont les chapitres du livre ?” → the list");
+  const b4 = await ask("Qui est Einstein ?", nq + 4);
+  check(!(await b4.evaluate((el) => el.classList.contains("book"))), "a name that is not in the book is not answered from the book");
+  check(await reqs() === rq0, "book questions needed no AI");
+  await shot(page, "37-book-answers.png");
+  // optional AI rewording: only from the extracted sentences; invented names/numbers are hidden
+  await b1.locator("button.book-rewrite").click();
+  await page.waitForFunction(() => document.querySelector(".bubble.book .ai-explain .meta"), null, { timeout: 20000 });
+  const rw = await b1.locator(".ai-explain").innerText();
+  check(/Reformulation/.test(rw) && !/Napoléon/.test(rw), "AI rewording from the sentences only (labelled “Reformulation de l'IA”)");
+  const reqW = await page.evaluate(() => window.__lastRequest);
+  check(/PHRASES SOURCES/.test(reqW.messages[0].content) && /UNIQUEMENT/.test(reqW.messages[0].content), "…the AI is given only the extracted sentences and told to add nothing");
+  await page.evaluate(() => window.__schoolTest.configureLlm({ bookWrong: true }));
+  await b2.locator("button.book-rewrite").click();
+  await page.waitForFunction(() => document.querySelectorAll(".bubble.book .ai-explain .meta").length >= 2, null, { timeout: 20000 });
+  const rw2 = await b2.locator(".ai-explain").innerText();
+  check(!/Napoléon|Tokyo|1492/.test(rw2) && /pas réussi|couldn't/.test(rw2), "AI rewording with invented names/dates (Napoléon, 1492, Tokyo) → hidden, with an honest note");
+  await page.evaluate(() => window.__schoolTest.configureLlm({ bookWrong: false }));
+  // deleting the book removes its pages too
+  await tab(page, "lessons");
+  const dbl = await page.evaluate(async () => { const s = await import("./js/store.js"); const l = (await s.listLessons()).find((x) => x.source === "book"); await s.deleteLesson(l.id); return (await s.listBooks()).length; });
+  check(dbl === 0, "deleting the book lesson also deletes the book and its pages");
+
+  // ---- a scanned PDF (no text layer): slow-OCR warning, read with OCR ----
+  const dialogsSeen = [];
+  page.on("dialog", (d) => dialogsSeen.push(d.message()));
+  await page.selectOption("#ocrLangSel", "fra+eng");
+  const t1 = Date.now();
+  await page.evaluate(() => { document.querySelector("#importMsg").textContent = ""; });
+  await page.setInputFiles("#bookInput", fx("scan.pdf"));
+  await page.waitForFunction(() => /Book added|❌/.test(document.querySelector("#importMsg").textContent), null, { timeout: 240000 });
+  const sm = await page.textContent("#importMsg");
+  check(dialogsSeen.some((m) => /scan/i.test(m) && /OCR/.test(m)), `scanned PDF → warns that OCR is slow before starting: “${(dialogsSeen.find((m) => /scan/i.test(m)) || "").slice(0, 90)}…”`);
+  check(/Book added/.test(sm) && /OCR/.test(sm), `scanned PDF read with OCR in ${((Date.now() - t1) / 1000).toFixed(1)}s: ${sm.replace(/\s+/g, " ").slice(0, 110)}`);
+  const ocrBook = await page.evaluate(async () => { const s = await import("./js/store.js"); const b = (await s.listBooks())[0]; const p = await s.getBookPages(b.id); return p.map((x) => x.text).join(" "); });
+  check(/Pythagore/i.test(ocrBook), "…and the OCR text is right (Pythagore)");
+  await ctx.close();
+  await browser.close();
+}
+
 // ---------- 2c. Installed OLD clients (v0.1.x, v0.2.0) update themselves to this release ----------
 // OLD_BUILD_DIRS=dir1:dir2 (or OLD_BUILD_DIR) = extracted mobile/ folders of older releases.
 {
@@ -517,7 +650,7 @@ const shot = (page, name) => page.screenshot({ path: join(shots, name) });
       await page.evaluate(() => navigator.serviceWorker.ready);
       await page.reload(); await page.waitForSelector("html[data-ready='1']");
       const oldVer = await badge(page);
-      check(await page.evaluate(() => !!navigator.serviceWorker.controller) && /^v?0\.(1|2|3)\./.test(oldVer), `[${oldVer} · ${scenario}] old build installed and controlling the page`);
+      check(await page.evaluate(() => !!navigator.serviceWorker.controller) && /^v?0\.(1|2|3|4)\./.test(oldVer), `[${oldVer} · ${scenario}] old build installed and controlling the page`);
       await tab(page, "lessons");
       await page.setInputFiles("#fileInput", [join(examples, "maths-linear-equations.md")]);
       await page.waitForFunction(() => document.querySelectorAll("#lessons li .t").length === 1);

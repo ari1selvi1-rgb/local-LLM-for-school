@@ -62,3 +62,9 @@ test("pronoun / connector detection", () => {
 test("a fresh pronoun-free question with no previous card is not forced onto a card", () => {
   assert.equal(findCard("Du coup elle est égal à quoi?"), null);
 });
+
+test("pointsBack: pronoun follow-ups point back, questions that name their topic again do not", async () => {
+  const { pointsBack } = await import("../js/knowledge.js");
+  for (const q of ["Du coup elle est égal à quoi?", "And what is it equal to?", "Et ça sert à quoi ?", "Du coup ?", "Und was ist es gleich?"]) assert.ok(pointsBack(q), q);
+  for (const q of ["Mais quelle temps on utilise pour un récit?", "Explique la photosynthèse", "Quelle est la capitale de la France ?"]) assert.ok(!pointsBack(q), q);
+});

@@ -34,6 +34,7 @@ const hooks = {
   parrot: params.has("mock-parrot"), // test: the fake AI copies its previous answer, like the real 0.5B did
   cardWrong: params.has("mock-card-wrong"), // test: the fake AI gives the wrong relative-clause rule seen on ARI's phone
   tiny: 0, // test: the next N free-form fake answers are the 0.5B's non-answer "POURQUOI ?"
+  bookWrong: false, // test: the fake AI rewords a book summary with invented names and numbers
   cardNonsense: false, // test: the fake AI explains a card with invented physics (seen on ARI's phone)
   mathWrong: params.has("mock-math-wrong"), // test: the fake AI contradicts the verified maths
   firstTokenMs: 120000, // no first token for this long = the engine is dead
@@ -233,6 +234,10 @@ function mockText(req, id) {
   const prevAnswer = [...msgs].reverse().find((m) => m.role === "assistant")?.content;
   // The real 0.5B model copied its previous answer word for word at temperature 0.3. Reproduce that (unless the request is a retry).
   if (hooks.parrot && prevAnswer && (req.temperature ?? 1) < 0.75) return prevAnswer;
+  if (/SOURCE SENTENCES|PHRASES SOURCES/.test(sys)) {
+    if (hooks.bookWrong) return "Le héros Napoléon traverse l'Atlantique en 1492 avec trois cents soldats vers la ville de Tokyo.";
+    return q.split("\n").slice(0, 3).map((l) => l.replace(/^\d+\.\s*/, "")).join(" ");
+  }
   if (hooks.tiny > 0 && !/CALCUL VÉRIFIÉ|GEPRÜFTE RECHNUNG|VERIFIED CALCULATION|LESSON CARD|FICHE DE COURS|LERNKARTE/.test(sys)) { hooks.tiny -= 1; return "POURQUOI ?"; }
   if (hooks.cardNonsense && /LESSON CARD|FICHE DE COURS|LERNKARTE/.test(sys)) return "La gravité se décompose en deux parties : la force verticale et l'inertie (force horizontale). Le poids total de la Terre est donc égal à la force verticale du sol au centre de la Terre et à la force horizontale due à l'inertie.";
   if (/CALCUL VÉRIFIÉ|GEPRÜFTE RECHNUNG|VERIFIED CALCULATION/.test(sys)) {
@@ -245,7 +250,15 @@ function mockText(req, id) {
     const ex = (sys.split("\n").find((l) => /^- .+ — /.test(l)) || "").slice(2).split(" — ")[0].trim();
     return `Think of it like this: you add information about a noun, and the card's rule tells you exactly how. Example from the card: "${ex}"`;
   }
-  return `**Mock answer** (test mode, model ${id}).\n\nYou asked: ${q}\n\nAbout “${q}”: $$x = \\frac{8}{2} = 4$$ See [1].`;
+  const POOL = [
+    "Think of it as a recipe: first you name the parts, then you connect them one by one, and finally you check the result against what you started with.",
+    "A good way to remember this is to picture a simple everyday situation, follow what happens at each step, and then write the rule in your own words.",
+    "The key idea is a cause and an effect: when one thing changes, the other follows in a predictable way that you can describe with a short sentence.",
+    "Start from what you already know, add one new fact at a time, and stop when the chain of reasons reaches the thing the question asks about.",
+    "Compare two cases side by side, notice what stays the same and what differs, and the general principle becomes much easier to see clearly.",
+  ];
+  hooks.mockN = (hooks.mockN || 0) + 1;
+  return `**Mock answer** (test mode, model ${id}).\n\nYou asked: ${q}\n\n${POOL[hooks.mockN % POOL.length]} ${POOL[(hooks.mockN + 2) % POOL.length]} $$x = \\frac{8}{2} = 4$$ See [1].`;
 }
 
 function mockEngine(id) {

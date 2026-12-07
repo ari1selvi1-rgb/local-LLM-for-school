@@ -2,18 +2,21 @@
 // release 0.2.0: maths checked by the app, no AI at startup, safe mode, rescue page (?safe=1), guarded updates.
 // The file lists below are written by `npm run precache` (scripts/precache.mjs). Do not edit them by hand.
 /* PRECACHE-START */
-const VERSION = "157d88b5666f";
+const VERSION = "44382b4f0bd0";
 const LAZY_VERSION = "ec46770cf9de";
 const PRECACHE = [
   "./",
   "css/app.css",
   "icons/apple-touch-icon.png",
+  "icons/favicon-48.png",
   "icons/icon-192.png",
   "icons/icon-512.png",
   "icons/icon-maskable-512.png",
   "index.html",
   "js/aicheck.js",
   "js/app.js",
+  "js/book.js",
+  "js/bookui.js",
   "js/boot.js",
   "js/build.js",
   "js/chunking.js",

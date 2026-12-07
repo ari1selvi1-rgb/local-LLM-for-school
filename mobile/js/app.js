@@ -2,10 +2,11 @@
 import { chunkPages } from "./chunking.js";
 import { search, matchedTerms, fold } from "./retrieval.js";
 import { buildMessages, quizMessages, GEN, GEN_RETRY, GEN_MATH, GEN_CARD, isRepeat, isLooping } from "./prompts.js";
-import { findCard, nearestCards, nextSection, focusedPart, isAnaphoric, ASKS_VALUE, renderCard, cardMeta, cardFacts, cardHistoryText, groundedCheck, cardsBySubject, cardTitle, searchCards, SUBJECTS, CARDS } from "./knowledge.js";
+import { findCard, nearestCards, nextSection, focusedPart, isAnaphoric, pointsBack, ASKS_VALUE, renderCard, cardMeta, cardFacts, cardHistoryText, groundedCheck, cardsBySubject, cardTitle, searchCards, SUBJECTS, CARDS } from "./knowledge.js";
 import { solveMath, renderSolution, factsFor, contradicts } from "./mathengine.js";
 import { solvePhysics, renderPhysics } from "./physics.js";
 import { checkAi } from "./aicheck.js";
+import { createBooks, MAX_BOOK_BYTES } from "./bookui.js";
 import { BUILD } from "./build.js";
 import { cleanQuiz, offlineCards, parseJsonLoose } from "./quiz.js";
 import { kindOf, titleFromName, decodeText, docxText, pdfPages, UserError, MAX_FILE_BYTES } from "./importers.js";
@@ -15,7 +16,7 @@ import * as llm from "./llm.js";
 import { tr, langFrom, errorKey, errorDetail } from "./errors.js";
 import { detectLanguage } from "./lang.js";
 
-export const APP_VERSION = "0.4.0";
+export const APP_VERSION = "0.5.0";
 const $ = (id) => document.getElementById(id);
 const base = new URL("..", import.meta.url); // the app folder, works under any path (GitHub Pages)
 const asset = (p) => new URL(p, base).href;
@@ -349,6 +350,9 @@ function renderPack() {
 // ---------- lessons ----------
 async function refreshLessons() {
   state.lessons = await store.listLessons();
+  const bookList = await store.listBooks();
+  state.hasBooks = bookList.length > 0;
+  const bookOf = new Map(bookList.map((b) => [b.lessonId, b]));
   for (const id of [...state.selected]) if (!state.lessons.some((l) => l.id === id)) state.selected.delete(id);
   const ul = $("lessons");
   ul.innerHTML = "";
@@ -357,6 +361,7 @@ async function refreshLessons() {
     const li = document.createElement("li");
     li.innerHTML = `<label class="switch" title="Ask only about selected lessons"><input type="checkbox" ${state.selected.has(l.id) ? "checked" : ""}><span></span></label>
       <div class="info"><div class="t">${esc(l.title)}</div><div class="s">${esc([l.subject, l.source, `${l.pages} page${l.pages === 1 ? "" : "s"}`, `${l.chunkCount} passages`].filter(Boolean).join(" · "))}</div></div>
+      ${bookOf.has(l.id) ? '<button type="button" class="lesson-chapters ghost">📖 Chapters</button>' : ""}
       <button type="button" class="lesson-del" aria-label="Delete ${esc(l.title)}">🗑️</button>`;
     li.querySelector("input").onchange = (e) => { e.target.checked ? state.selected.add(l.id) : state.selected.delete(l.id); };
     li.querySelector(".lesson-del").onclick = async () => {
@@ -366,6 +371,16 @@ async function refreshLessons() {
       refreshLessons();
     };
     ul.append(li);
+    if (bookOf.has(l.id)) {
+      const host = document.createElement("li");
+      host.className = "book-host hidden";
+      ul.append(host);
+      li.querySelector(".lesson-chapters").onclick = async () => {
+        if (!host.classList.contains("hidden")) { host.classList.add("hidden"); return; }
+        host.classList.remove("hidden");
+        await books.renderPanel(host, bookOf.get(l.id), l.title);
+      };
+    }
   }
   updateStatus();
 }
@@ -460,6 +475,55 @@ async function saveLesson(title, source, pages) {
   if (!chunks.length) throw new UserError(`${title}: no readable text found.`);
   return store.addLesson({ title, subject: $("subject").value.trim(), source, pages, chunks });
 }
+
+// ---------- books (v0.5) ----------
+/** One OCR worker for a whole scanned book (created once, one page at a time, canvases freed straight away: no memory pile-up). */
+async function bookOcrWorker() {
+  const Tesseract = await getTesseract();
+  const langs = $("ocrLangSel").value;
+  const worker = await Tesseract.createWorker(langs.split("+"), 1, {
+    workerPath: asset("vendor/tesseract/worker.min.js"), corePath: asset("vendor/tesseract/core/"), langPath: asset("vendor/tesseract/lang"),
+    workerBlobURL: false, gzip: true, cacheMethod: "none",
+  });
+  return {
+    async recognize(pdfPage) {
+      const v1 = pdfPage.getViewport({ scale: 1 });
+      const scale = Math.min(2, 1800 / Math.max(v1.width, v1.height));
+      const vp = pdfPage.getViewport({ scale });
+      const c = document.createElement("canvas");
+      c.width = Math.round(vp.width); c.height = Math.round(vp.height);
+      try {
+        await pdfPage.render({ canvasContext: c.getContext("2d"), viewport: vp }).promise;
+        const { data } = await worker.recognize(c);
+        return data.text || "";
+      } finally { c.width = 0; c.height = 0; }
+    },
+    close: () => worker.terminate(),
+  };
+}
+const books = createBooks({
+  $, esc, markdown, store, setMsg, state,
+  addRewriteButton: (out, s, chapterTitle) => addRewriteButton(out, s, chapterTitle),
+});
+async function importBooks(files) {
+  const msg = $("importMsg");
+  for (const file of files) {
+    try {
+      const { book } = await books.importBook(file, msg, {
+        getPdfjs, ocrWorker: bookOcrWorker,
+        confirmOcr: async (pages) => confirm(`This PDF is a scan (no text). Reading it needs OCR, about 10 seconds per page: ${pages} pages ≈ ${Math.ceil(pages * 10 / 60)} min. Keep the app open and the phone plugged in. Continue? (You can stop at any time; the pages read so far are kept.)`),
+      });
+      setMsg(msg, `✅ Book added: ${book.title} — ${book.readPages} pages, ${book.chapters.length} chapters${book.note ? `\n⚠️ ${book.note}` : ""}${book.scanned ? "\n(scanned book, read with OCR)" : ""}`, "ok");
+    } catch (e) { console.error(e); setMsg(msg, `❌ ${e instanceof UserError ? e.message : `${file.name}: ${e.message || e}`}`, "bad"); }
+  }
+  await refreshLessons();
+}
+$("bookInput").onchange = async (e) => {
+  const files = [...e.target.files]; e.target.value = "";
+  const f = files[0];
+  if (!f) return;
+  importBooks(files);
+};
 
 async function importFiles(files) {
   const msg = $("importMsg");
@@ -656,7 +720,7 @@ function answerCard(question, hit, lang, passages = []) {
   let part = null;
   if (state.lastCard?.id === card.id) {
     // "Du coup elle est égale à quoi ?": show the part of the card that answers it, if there is one.
-    if (hit.followUp && (isAnaphoric(question) || ASKS_VALUE.test(fold(question)))) part = focusedPart(card, question, lang, prevQuestionText);
+    if (hit.followUp && (pointsBack(question) || ASKS_VALUE.test(fold(question)))) part = focusedPart(card, question, lang, prevQuestionText);
     if (!part) {
       const n = nextSection(card, state.lastCard.shown, question);
       section = n >= 0 ? n : "done";
@@ -714,6 +778,63 @@ async function explainCard(question, card, lang, shown, box, button) {
     button.remove();
   } catch (e) {
     cancelAnimationFrame(frame);
+    box.innerHTML = errorBubbleHtml(e, lang, "x").replace(/<button[\s\S]*<\/button>/, "");
+    button.disabled = false;
+  } finally {
+    state.engine = llm.isLoaded() ? llm.getSession().engine : null; state.engineId = llm.currentEngineId();
+    state.loading = llm.isLoading(); updateStatus(); renderAi();
+  }
+}
+
+/** An answer taken from an imported book: quoted sentences with pages, nothing invented. */
+function answerBook(question, b, lang) {
+  const bubble = addBubble("ai card book", markdown(b.markdown));
+  bubble.dataset.book = b.book?.id || "";
+  if (b.sentences?.length) addRewriteButton(bubble, b, b.book?.title || "");
+  bubble.insertAdjacentHTML("beforeend", `<div class="meta answer-meta">${esc(lang === "en" ? "📖 From your imported book, no AI" : "📖 Extrait de ton livre importé, sans IA")}</div>`);
+  state.lastCard = null; state.lastMath = null; state.lastPhys = null;
+  state.history.push({ role: "user", content: question }, { role: "assistant", content: `[${b.book?.title || "livre"}] ${(b.sentences || []).slice(0, 2).map((s) => s.text).join(" ").slice(0, 400)}` });
+}
+
+const BOOK_AI = {
+  fr: { btn: "💬 Reformuler avec l'IA (facultatif, peut se tromper)", title: "Reformulation par l'IA (à partir des phrases ci-dessus seulement)", hidden: "Le petit modèle d'IA n'a pas réussi à reformuler de façon fiable (trop court, ou il ajoutait des noms/chiffres absents du texte), je ne montre pas sa réponse. Les phrases extraites ci-dessus sont la bonne référence.", meta: "Reformulation de l'IA : à vérifier avec les phrases du livre ci-dessus." },
+  en: { btn: "💬 Reword with the AI (optional, may be wrong)", title: "AI rewording (from the sentences above only)", hidden: "The small AI couldn't reword this reliably (too short, or it added names/numbers that aren't in the text), so I'm not showing its answer. The extracted sentences above are the reliable part.", meta: "AI rewording: check it against the book sentences above." },
+};
+function addRewriteButton(host, s, title) {
+  if (!(state.gpu?.ok && cached()) || !s.sentences?.length) return;
+  const lang = state.lang === "en" ? "en" : "fr";
+  const t = BOOK_AI[lang];
+  const b = document.createElement("button");
+  b.type = "button"; b.className = "explain book-rewrite"; b.textContent = t.btn;
+  b.onclick = () => {
+    b.disabled = true;
+    const box = document.createElement("div"); box.className = "ai-explain"; host.append(box);
+    queue.push({ question: title, userBubble: null, note: null, run: () => rewriteBook(s, title, lang, box, b) });
+    updateComposer(); pump();
+  };
+  host.append(b);
+}
+async function rewriteBook(s, title, lang, box, button) {
+  const t = BOOK_AI[lang];
+  box.innerHTML = `<p class="loading-note">⏳ ${esc(tr("ui.loadingAi", lang))}</p>`;
+  const source = s.sentences.map((x, i) => `${i + 1}. ${x.text}`).join("\n");
+  const sys = lang === "en"
+    ? "SOURCE SENTENCES from a book. Write a short summary (3 to 5 sentences) using ONLY the numbered sentences below. Do not add any name, place, date, number or fact that is not in them. Answer in the same language as the sentences."
+    : "PHRASES SOURCES d'un livre. Écris un court résumé (3 à 5 phrases) en utilisant UNIQUEMENT les phrases numérotées ci-dessous. N'ajoute aucun nom, lieu, date, chiffre ou fait qui n'y figure pas. Réponds dans la langue des phrases.";
+  const messages = [{ role: "system", content: sys }, { role: "user", content: source }];
+  let text = "", frame = 0;
+  try {
+    const id = await llm.resolveModelId(state.modelKey, state.f16);
+    for (let attempt = 0; attempt < 2; attempt++) {
+      text = await llm.streamChat(messages, (full) => { text = full; }, { id, gen: attempt ? GEN_RETRY : GEN_CARD, onProgress: () => {}, onRetry: () => {} });
+      if (checkAi(text, { question: title, kind: "source", source }).ok) break;
+      text = attempt ? "" : text;
+    }
+    const verdict = text ? checkAi(text, { question: title, kind: "source", source }) : { ok: false, reason: "empty" };
+    if (!verdict.ok) { box.innerHTML = `<p class="meta warn">⚠️ ${esc(t.hidden)}</p>`; box.dataset.hidden = verdict.reason; }
+    else box.innerHTML = `<h4>${esc(t.title)}</h4>${markdown(text)}<div class="meta">${esc(t.meta)}</div>`;
+    button.remove();
+  } catch (e) {
     box.innerHTML = errorBubbleHtml(e, lang, "x").replace(/<button[\s\S]*<\/button>/, "");
     button.disabled = false;
   } finally {
@@ -780,6 +901,13 @@ async function answer(question, { forceAi = false } = {}) {
   const prevQ = state.lastQuestion || "";
   prevQuestionText = prevQ;
   state.lastQuestion = question;
+
+  // 0a. Questions about an imported book ("résume le chapitre 3", "qui est Pangloss ?").
+  if (state.hasBooks && !forceAi) {
+    let b = null;
+    try { b = await books.answer(question, lang); } catch (e) { console.warn("book", e); }
+    if (b) { answerBook(question, b, lang); return; }
+  }
 
   // 0. Physics the app can check (weight, gravitation, mass of a planet, speed…), also follow-ups on it ("et sur la Lune ?").
   let phys = null;

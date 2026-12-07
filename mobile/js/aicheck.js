@@ -38,10 +38,10 @@ function assignments(text) {
  * kind: "free" (answer to a question, no card), "card" (explanation of a lesson card), "math" (explanation of a checked calculation).
  * Returns { ok, reason } — reason is one of: empty, short, question, echo, concepts, numbers, contradiction.
  */
-export function checkAi(text, { question = "", card = null, kind = "free", prevQuestion = "", minWords } = {}) {
+export function checkAi(text, { question = "", card = null, kind = "free", prevQuestion = "", minWords, source = "" } = {}) {
   const t = String(text ?? "").trim();
   if (!t) return { ok: false, reason: "empty" };
-  const min = minWords ?? (kind === "card" ? 12 : kind === "math" ? 8 : 4);
+  const min = minWords ?? (kind === "card" || kind === "source" ? 12 : kind === "math" ? 8 : 4);
   if (wc(t) < min) return { ok: false, reason: "short" };
   if (wc(t) < 12 && /^(je ne sais pas|je sais pas|i don t know|i do not know|i dont know|i am not sure|ich weiss nicht|non lo so|desole|sorry)/.test(fold(t).replace(/[^a-z ]+/g, " ").replace(/\s+/g, " ").trim())) return { ok: false, reason: "short" };
   // only questions ("POURQUOI ?", "Que veux-tu savoir ?")
@@ -55,6 +55,19 @@ export function checkAi(text, { question = "", card = null, kind = "free", prevQ
     const extra = [...tt].filter((w) => !qt.has(w)).length;
     const inter = [...tt].filter((w) => qt.has(w)).length;
     if ((tn.includes(qn) && extra < 4) || (qt.size >= 3 && inter / Math.max(tt.size, 1) > 0.75 && extra < 4)) return { ok: false, reason: "echo" };
+  }
+  if (kind === "source" && source) {
+    // A reword of extracted sentences: no name, number or distinctive word may appear that is not in the source.
+    const src = fold(source);
+    const srcWords = new Set((src.match(/[a-z0-9]+/g) || []).map((w) => w.slice(0, 5)));
+    const names = [...new Set((String(t).match(/(?<![.!?:]\s|^|\n)\b\p{Lu}[\p{Ll}]{2,}/gu) || []))].filter((w) => !srcWords.has(fold(w).slice(0, 5)));
+    if (names.length) return { ok: false, reason: "concepts", detail: names.slice(0, 3).join(", ") };
+    const pool = numbersIn(`${source} ${question}`);
+    const bad = numbersIn(t).filter((n) => !justified(n, pool));
+    if (bad.length) return { ok: false, reason: "numbers", detail: bad.slice(0, 3).join(", ") };
+    const content = (fold(t).match(/[a-z]{6,}/g) || []);
+    const novel = content.filter((w) => !srcWords.has(w.slice(0, 5)));
+    if (content.length >= 6 && novel.length / content.length > 0.45) return { ok: false, reason: "concepts", detail: novel.slice(0, 3).join(", ") };
   }
   if (kind === "card" && card) {
     const cardText = cardPlainText(card);

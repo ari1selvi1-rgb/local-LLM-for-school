@@ -67,9 +67,25 @@ them in the browser cache. You can delete them in the **AI** tab.
 - Phone answers are slower than on a computer: expect a few seconds before the first word and then reading-speed text on a recent iPhone; older ones are slower.
 - iOS can close the app in the background, and then the AI has to be reloaded into memory (a few seconds, no new download).
 - iOS may delete website data if the phone runs very low on storage or if the home-screen app is not opened for a long time; then the AI must be downloaded again. The app asks iOS to keep its data (“persistent storage”) but iOS decides.
-- Scanned PDFs (pictures of pages, no text inside) can't be read: take photos and use *Photo of notes*.
+- Scanned *lesson* PDFs (pictures of pages) can't be read: take photos and use *Photo of notes*. (Scanned *books* are read with OCR, slowly: see 0.5.0.)
 - Photo reading (OCR) works best on clear, printed or neat handwriting; messy handwriting gives poor text.
 - The phone models are small: they are fine for explanations and simple maths, weaker at long calculations.
+
+## Version 0.5.0 — the app checks physics itself, honest AI, book PDFs, new icon
+
+- **Physics solver with no AI** (`js/physics.js`): weight P = m·g on Earth, Moon and the planets, universal gravitation, planet mass from g and R
+  (Earth ≈ 5,97·10²⁴ kg), g at altitude, density, speed, MRUA / free fall, F = m·a. French/English steps, labelled “checked by the app, no AI”.
+  “Le poids de la Terre” explains that a planet's weight isn't defined on its own, then computes its mass (and the Sun's pull on Earth ≈ 3,5·10²² N).
+  New card *Masse de la Terre / des planètes* (now 404 cards).
+- **Follow-ups stay on the topic**: “Du coup elle est égal à quoi ?” stays on the previous card/answer and shows the part that answers it.
+- **AI quality filter** (`js/aicheck.js`): too short, only a question, an echo, concepts that aren't on the card, wrong numbers → hidden, with an honest sentence.
+  “Ask the AI anyway” retries once and then says it couldn't answer (never shows “POURQUOI ?”).
+- **Book PDF import** (`js/book.js`, `js/bookui.js`, fully offline): chapters from the PDF bookmarks, else from headings (Chapitre/Chapter/Kapitel, roman numerals, numbered, big fonts),
+  chapter list you can fix by hand (mark a start, remove, split every 10 pages), per-chapter extractive summary quoted from the book with page numbers,
+  characters, places and key terms, optional labelled AI rewording from those sentences only, questions in the chat (“résume le chapitre 3”, “qui est Pangloss ?”, “quels sont les chapitres ?”).
+  Pages are stored page by page in IndexedDB (big books don't sit in memory). Scanned books use the OCR (slow, warned first, stoppable).
+  Tested on real public-domain PDFs (Candide: 30 chapters + préface; Alice: 12; Effi Briest in German: 36).
+- **New icon** (`scripts/make-icon.py`): white M on blue crossed out in red crayon, “School can't reach this”. iPhone keeps the old Home Screen icon until the app is removed and added again.
 
 ## Version 0.4.0 — M1 maturité level, all subjects
 

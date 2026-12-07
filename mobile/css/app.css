@@ -214,3 +214,25 @@ progress { width: 100%; height: 10px; accent-color: var(--accent); }
 .pack-chips .chip { font: inherit; font-size: .85em; padding: .3em .7em; border-radius: 999px; border: 1px solid rgba(127,127,127,.4); background: transparent; color: inherit; cursor: pointer; min-height: 32px; }
 .pack-chips .chip.on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 .pack-sub { opacity: .6; font-size: .8em; }
+
+/* v0.5 books */
+.book-progress { display: flex; align-items: center; gap: 8px; margin: 6px 0; font-size: 13px; }
+.book-progress progress { flex: 1; min-width: 80px; height: 10px; }
+.book-progress span { flex: 2; }
+.book-panel { margin: 4px 0 10px; padding: 8px 10px; background: var(--card, #fff); border: 1px solid var(--line, #dde2f0); border-radius: 12px; }
+.book-panel ol.chapters { list-style: none; padding: 0; margin: 6px 0; max-height: 60vh; overflow: auto; }
+.book-panel .ch-row { display: flex; align-items: center; gap: 6px; padding: 4px 0; border-bottom: 1px solid var(--line, #eceff7); }
+.book-panel .ch-t { flex: 1; font-size: 14px; }
+.book-panel .ch-t small { color: #667; }
+.book-panel .ch-sum, .book-panel .ch-del { padding: 4px 8px; font-size: 13px; }
+.book-panel .ch-out { font-size: 14px; }
+.book-panel .ch-out blockquote, .book-panel .ch-out p { margin: 6px 0; }
+.book-panel .ch-form { display: grid; gap: 6px; margin: 8px 0; }
+.lesson-chapters { padding: 4px 8px; font-size: 13px; }
+.book-rewrite { margin-top: 6px; }
+.lessons li.book-host { display: block; background: none; border: 0; padding: 0; margin-top: -4px; }
+.lessons li.book-host.hidden { display: none; }
+.lessons li .lesson-chapters { padding: 6px 10px; font-size: 13px; white-space: nowrap; }
+.book-panel .ch-row .ch-t { min-width: 0; overflow-wrap: anywhere; }
+.book-panel ol.chapters li { display: block; background: none; border: 0; padding: 0; margin: 0; }
+.book-panel .ch-form .field.small { max-width: 110px; }

@@ -170,6 +170,13 @@ export function isAnaphoric(question) {
   return wordCount(f) <= 10 && (ANAPHORA.test(f) || CONNECTOR_START.test(f));
 }
 
+/** Does it really point back with a pronoun ("elle est égale à quoi ?") or is it just a short connector question ("et le poids ?")? A question that names its topic again is not a pointer. */
+export function pointsBack(question) {
+  const f = fold(question).replace(/\s+/g, " ").trim();
+  const w = wordCount(f);
+  return w <= 10 && (ANAPHORA.test(f) || (CONNECTOR_START.test(f) && w <= 4));
+}
+
 /** Is this question a follow-up ("explain more", "don't you need a comma?", "and why?", "so what is it equal to?")? */
 export function isFollowUp(question) {
   const f = fold(question).replace(/\s+/g, " ").trim();
