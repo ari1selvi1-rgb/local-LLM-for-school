@@ -1,5 +1,6 @@
 // Built-in lesson pack: offline search over hand-written lesson cards for every M1 (maturité) branch.
 // A good match is shown directly (instant, no AI, labelled with its source); follow-up questions stay on the same card.
+import { estimateTokens, trimToTokens, MAX_CARD_FACT_TOKENS } from "./budget.js";
 import { DE } from "./pack/de.js";
 import { FR } from "./pack/fr.js";
 import { MATHS } from "./pack/maths.js";
@@ -360,10 +361,16 @@ export function renderCard(card, lang, section = -1, part = null) {
 export const cardMeta = (lang) => lt(lang).meta;
 
 /** The text given to the AI (what it must stick to). */
-export function cardFacts(card, lang, shown = new Set()) {
-  const parts = [`${cardTitle(card, lang)}\n${pick(card, lang)}`];
-  for (const i of shown) if (card.more?.[i]) parts.push(pick(card.more[i], lang));
-  return parts.join("\n\n").replace(/\*\*/g, "");
+export function cardFacts(card, lang, shown = new Set(), maxTokens = MAX_CARD_FACT_TOKENS) {
+  // v0.5.2: the card's rule first, then at most the LAST section shown (not every method and worked example),
+  // all within a small token budget: a long prompt made the iPhone GPU stop the small AI.
+  const main = `${cardTitle(card, lang)}\n${pick(card, lang)}`.replace(/\*\*/g, "");
+  const last = [...shown].filter((i) => card.more?.[i]).pop();
+  const base = trimToTokens(main, last === undefined ? maxTokens : Math.ceil(maxTokens * 0.6));
+  if (last === undefined) return base;
+  const left = maxTokens - estimateTokens(base);
+  if (left < 60) return base;
+  return `${base}\n\n${trimToTokens(pick(card.more[last], lang).replace(/\*\*/g, ""), left)}`;
 }
 
 /** Short history text for a card answer (the facts, never AI words). */
@@ -386,7 +393,8 @@ export function groundedCheck(text, card) {
   for (const d of card.deny || []) if (new RegExp(d, "i").test(f)) return { ok: false, reason: `contradicts the card (${d})` };
   if (card.s === "de" || card.s === "fr") {
     const quoted = [...String(text).matchAll(/[„"“«]([^"”“«»]{8,160})[”"“»]|\*([^*\n]{12,160})\*/g)].map((m) => m[1] || m[2]);
-    const lines = String(text).split("\n").map((l) => l.replace(/^\s*(\d+\.|[-*•])\s*/, "").trim());
+    // v0.5.2: "**Main clause**: Das ist der Mann, der in Genf wohnt." is the card's example with a label in front
+    const lines = String(text).split("\n").map((l) => l.replace(/^\s*(\d+\.|[-*•])\s*/, "").replace(/^\*\*[^*]{1,40}\*\*\s*:?\s*|^[\p{L} ]{1,30}:\s+(?=\p{Lu})/u, "").trim());
     const candidates = [...quoted, ...lines.filter((l) => card.s === "de" && GERMAN_WORDS.test(l) && /[.!?]$/.test(l) && l.split(/\s+/).length <= 14 && !/[a-z]{3,}ing\b|\bthe\b|\ble\b|\bla\b/i.test(l))];
     const hay = cardText(card);
     for (const c of candidates) {
@@ -403,8 +411,20 @@ export function groundedCheck(text, card) {
  * Subject words in an AI text that belong to OTHER cards (a rare key word of the pack, e.g. "inertie" in a gravitation explanation)
  * and are neither on this card nor in the question: the small model dragged in a concept the card doesn't have.
  */
-// Ordinary words of any explanation ("réponse", "résultat", "because"…): never a sign of a foreign concept, even if some card uses them as a key word.
-const EXPLAIN_WORDS = "reponse reponses resultat resultats exercice exercices demande demander question questions phrase phrases entier entiere exemple exemples methode etape etapes regle regles verifier verification controle controler calcul calculer donnee donnees formule simple simplement important attention piege erreur erreurs retenir answer answers result results exercise because sound sounds sentence sentences whole example examples method step steps rule rules check checking mistake mistakes remember important problem antwort ergebnis aufgabe beispiel regel schritt schritte satz fehler weil".split(" ");
+// v0.5.2: ordinary school / explanation words are never a "foreign concept", even if some card has them as a key word.
+// Real Qwen2.5-0.5B explanations were hidden 18 times out of 30 only because of words like these (valeur, méthode,
+// opération, solution, résultat, expression…). Wrong facts are still caught by the number, contradiction and example checks.
+const EXPLAIN_WORDS = ("reponse reponses resultat resultats exercice exercices demande demander question questions phrase phrases entier entiere " +
+  "exemple exemples methode methodes etape etapes regle regles verifier verification controle controler calcul calculer donnee donnees formule " +
+  "simple simplement simplifier important attention piege erreur erreurs retenir valeur valeurs inferieur inferieure superieur superieure nul nulle " +
+  "resolution resoudre complexe complexes exister existe lorsque lorsqu resume resumer savoir signe signes oppose opposee operation operations " +
+  "general generale generalement expression expressions clair claire claires inverse inverser relation relations variable variables quadratique " +
+  "constant constante constantes condition conditions probleme problemes produit produits compose composer composant composants multiplication " +
+  "million millions solution solutions element elements intervalle intervalles evenement evenements travail travailler grand grande quantite " +
+  "quantites particulier particuliere particulierement quotidien quotidienne petit petite fraction appeler appele appelle conclusion " +
+  "answer answers result results exercise because sound sounds sentence sentences whole example examples method step steps rule rules check " +
+  "checking mistake mistakes remember problem value values solution solutions expression operation general simple simplify variable constant " +
+  "antwort ergebnis aufgabe beispiel regel schritt schritte satz fehler weil wert loesung").split(" ");
 let EXPLAIN_STEMS = null;
 export function foreignTerms(text, card, extraText = "") {
   EXPLAIN_STEMS ||= new Set(EXPLAIN_WORDS.map((w) => norm(w)));

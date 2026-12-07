@@ -290,14 +290,14 @@ const shot = (page, name) => page.screenshot({ path: join(shots, name) });
   await shot(page, "19-maths-follow-up.png");
   // AI explanation of verified maths (mock); a contradicting explanation is hidden
   await b1.locator("button.explain").click();
-  await page.waitForFunction(() => document.querySelector(".ai-explain h4, .ai-explain .warn"), null, { timeout: 20000 });
+  await page.waitForFunction(() => document.querySelector(".ai-explain h4, .ai-explain .ai-off"), null, { timeout: 20000 });
   check(/Explication de l'IA/.test(await b1.innerText()), "“Explique-moi la méthode (IA)” → short AI explanation under the verified steps");
   const sys = await page.evaluate(() => window.__lastMessages[0].content);
   check(/CALCUL VÉRIFIÉ/.test(sys) && /25 - 30 \+ 9 = 4/.test(sys), "the AI is given the verified result and told not to change it");
   await page.evaluate(() => window.__schoolTest.configureLlm({ mathWrong: true }));
   await b2.locator("button.explain").click();
-  await page.waitForFunction(() => document.querySelectorAll(".ai-explain").length === 2 && /trompée/.test(document.querySelectorAll(".ai-explain")[1].textContent), null, { timeout: 20000 });
-  check(true, "an AI explanation that contradicts the verified maths is hidden (“L'IA s'est trompée…”)");
+  await page.waitForFunction(() => document.querySelectorAll(".ai-explain").length === 2 && document.querySelectorAll(".ai-explain")[1].querySelector(".ai-off"), null, { timeout: 20000 });
+  check(true, "an AI explanation that contradicts the verified maths is not shown: small grey “IA indisponible pour cette question” instead");
   await page.evaluate(() => window.__schoolTest.configureLlm({ mathWrong: false }));
   await shot(page, "20-maths-ai-explanation.png");
 
@@ -361,7 +361,7 @@ const shot = (page, name) => page.screenshot({ path: join(shots, name) });
   await c3.locator("button.explain").click();
   await page.waitForFunction(() => document.querySelectorAll(".bubble.ai.card .ai-explain .meta").length >= 2, null, { timeout: 20000 });
   const ex3 = await c3.locator(".ai-explain").innerText();
-  check(/drifted away from the card/.test(ex3) && !/direct object/.test(ex3), "the AI repeating the wrong rule from ARI's phone (“verb after its direct object”) → hidden, card stays");
+  check(/AI not available for this question/.test(ex3) && !/direct object/.test(ex3), "the AI repeating the wrong rule from ARI's phone (“verb after its direct object”) → hidden, card stays");
   await page.evaluate(() => window.__schoolTest.configureLlm({ cardWrong: false }));
   await shot(page, "27-card-ai-explanation.png");
   // ARI's French questions from the 0.2.0 recording (Dec 6): all three must hit the "temps du récit" card, no AI
@@ -524,7 +524,7 @@ const shot = (page, name) => page.screenshot({ path: join(shots, name) });
   await cn.locator("button.explain").click();
   await page.waitForFunction(() => document.querySelector(".bubble.ai.card[data-card='ph-poids-masse'] .ai-explain .meta"), null, { timeout: 20000 });
   const exn = await cn.locator(".ai-explain").innerText();
-  check(!/force verticale/.test(exn) && /fiche/i.test(exn), `ARI's nonsense explanation (“force verticale… inertie”) is now hidden: “${exn.replace(/\s+/g, " ").slice(0, 120)}”`);
+  check(!/force verticale/.test(exn) && /IA indisponible/.test(exn), `ARI's nonsense explanation (“force verticale… inertie”) is now hidden: “${exn.replace(/\s+/g, " ").slice(0, 120)}”`);
   await page.evaluate(() => window.__schoolTest.configureLlm({ cardNonsense: false }));
   // “Ask the AI anyway” never shows a one-word answer
   const nf = await ask("Quelle est la capitale du Kazakhstan ?", ++n);
@@ -670,11 +670,32 @@ const shot = (page, name) => page.screenshot({ path: join(shots, name) });
   // The AI explanation of the method still works (fake AI) and gets the method as its facts
   await page.check("input[name=mode][value=explain]", { force: true });
   await b1.locator("button.explain").click();
-  await page.waitForFunction(() => document.querySelector(".bubble.ai .ai-explain .meta, .bubble.ai .ai-explain .warn"), null, { timeout: 20000 });
+  await page.waitForFunction(() => document.querySelector(".bubble.ai .ai-explain .meta, .bubble.ai .ai-explain .ai-off"), null, { timeout: 20000 });
   const sysM = await page.evaluate(() => window.__lastMessages[0].content);
   check(/à l'envers/.test(sysM) || /Reverse|backwards/.test(sysM), "“Explique-moi autrement (IA)” gives the AI the method too, not only the rule");
   const boxT = (await b1.locator(".ai-explain").innerText()).replace(/\s+/g, " ");
-  check(await b1.locator(".ai-explain .warn").count() === 0 && boxT.length > 40, `…and the (fake) AI explanation is shown, not hidden: “${boxT.slice(0, 120)}…”`);
+  check(await b1.locator(".ai-explain .ai-off").count() === 0 && boxT.length > 40, `…and the (fake) AI explanation is shown, not hidden: “${boxT.slice(0, 120)}…”`);
+  // v0.5.2: ARI's iPhone — the GPU stops the 0.5B ("device lost"). A double tap → one request; device lost twice →
+  // ONE light-mode reload, then ONE error that does not say "use the 0.5B", and no button to tap into it again.
+  const loads0 = await page.evaluate(() => window.__schoolTest.hooks.loadCount);
+  const b9 = await ask("C'est quoi les identités remarquables ?");
+  await page.evaluate(() => window.__schoolTest.configureLlm({ disposedNext: 2 }));
+  await b9.locator("button.explain").evaluate((el) => { el.click(); el.click(); });
+  await page.waitForFunction((el) => el.querySelector(".ai-explain [data-retry], .ai-explain p"), await b9.elementHandle(), { timeout: 20000 });
+  await page.waitForFunction(() => { const b = [...document.querySelectorAll(".bubble.ai.card")].pop(); return b.querySelector(".ai-explain")?.dataset.error; }, null, { timeout: 20000 });
+  const lost = await b9.evaluate((el) => ({ boxes: el.querySelectorAll(".ai-explain").length, err: el.querySelector(".ai-explain").dataset.error, text: el.querySelector(".ai-explain").innerText, button: !!el.querySelector("button.explain") }));
+  const st = await page.evaluate(() => ({ lite: window.__schoolTest.isLite(), opts: window.__schoolTest.hooks.lastChatOpts, n: window.__schoolTest.hooks.loadCount }));
+  check(lost.boxes === 1 && (lost.text.match(/⚠️/g) || []).length === 1, `double tap + device lost twice → ONE explanation box with ONE error (${lost.boxes} box)`);
+  check(lost.err === "err.devicelostSmall" && !/0[.,]5B/.test(lost.text) && /mode léger/.test(lost.text), `…the error is right for the small model (no “use the 0.5B”): “${lost.text.replace(/\s+/g, " ").slice(0, 110)}…”`);
+  check(!lost.button, "…and no button to tap straight into the same crash again");
+  check(st.lite && st.opts?.context_window_size === 2048 && st.opts?.prefill_chunk_size === 256 && st.n - loads0 === 1, `…after the first device lost the AI was reloaded ONCE in light mode (context ${st.opts?.context_window_size}, prefill ${st.opts?.prefill_chunk_size}); ${st.n - loads0} reload`);
+  await page.evaluate(() => { window.__schoolTest.configureLlm({ disposedNext: 0 }); window.__schoolTest.setLite(false); });
+  // The explanation prompt for ARI's card is capped (it was ~1380 tokens in v0.5.1)
+  const b10 = await ask("Comment factoriser avec une identité remarquable?");
+  await b10.locator("button.explain").click();
+  await page.waitForFunction(() => { const b = [...document.querySelectorAll(".bubble.ai.card")].pop(); return b.querySelector(".ai-explain .meta, .ai-explain .ai-off"); }, null, { timeout: 20000 });
+  const pt = await page.evaluate(() => window.__schoolTest.hooks.lastPromptTokens);
+  check(pt > 100 && pt <= 900, `explain prompt after the factorising method: ~${pt} tokens (cap 900)`);
   await ctx.close(); await browser.close();
 }
 
@@ -744,6 +765,13 @@ const shot = (page, name) => page.screenshot({ path: join(shots, name) });
   check(/EXPLICATION DÉTAILLÉE/.test(sys1) && /CALCUL VÉRIFIÉ/.test(sys1) && /x = 4|x=4/.test(sys1.replace(/\s/g, " ")), "…the AI gets the app's verified steps and result (x = 4) to explain");
   check(/simulée/.test(await box1.innerText()), "…(this is the fake AI: the real model is not tested here)");
   await shot(page, "63-explain-mode.png");
+  // Explain mode does NOT start the AI after a complete lesson card (v0.5.2 lesson from ARI's iPhone): only on tap
+  const reqBefore = await page.evaluate(() => window.__schoolTest.hooks.requests.length);
+  await page.fill("#question", "C'est quoi les identités remarquables ?");
+  await page.click("#send");
+  const c0 = await waitAnswer();
+  await page.waitForTimeout(400);
+  check(await c0.getAttribute("data-card") === "ma-identites" && await c0.locator(".ai-explain").count() === 0 && await page.evaluate(() => window.__schoolTest.hooks.requests.length) === reqBefore && await c0.locator("button.explain").count() === 1, "Explain mode + a lesson card → the card only, no automatic AI (the button is there)");
   // A one-liner from the AI → asked again for a real explanation
   await page.evaluate(() => window.__schoolTest.configureLlm({ explainShort: 1 }));
   await page.fill("#question", "Résous 5x - 7 = 3x + 9");
@@ -756,8 +784,8 @@ const shot = (page, name) => page.screenshot({ path: join(shots, name) });
   await page.fill("#question", "Calcule (5-3)^2");
   await page.click("#send");
   const e3 = await waitAnswer();
-  await page.waitForFunction(() => { const b = [...document.querySelectorAll(".bubble.ai")].pop(); return b?.querySelector(".ai-explain .warn, .ai-explain .meta"); }, null, { timeout: 30000 });
-  check(await e3.locator(".ai-explain .warn").count() === 1 && /= 4|=4/.test((await e3.innerText()).replace(/\s/g, "")), "AI explanation with a wrong result (0 instead of 4) → hidden, the app's checked answer stays");
+  await page.waitForFunction(() => { const b = [...document.querySelectorAll(".bubble.ai")].pop(); return b?.querySelector(".ai-explain .ai-off, .ai-explain .meta"); }, null, { timeout: 30000 });
+  check(await e3.locator(".ai-explain .ai-off").count() === 1 && /= 4|=4/.test((await e3.innerText()).replace(/\s/g, "")), "AI explanation with a wrong result (0 instead of 4) → not shown (small grey “IA indisponible”), the app's checked answer stays");
   await page.evaluate(() => window.__schoolTest.configureLlm({ mathWrong: false }));
   // 📎 a PDF worksheet (text PDF) with Explain mode on → the physics engine + explanation
   await page.setInputFiles("#chatFile", fx("exercice-physique.pdf"));
@@ -767,7 +795,7 @@ const shot = (page, name) => page.screenshot({ path: join(shots, name) });
   const p1 = await waitAnswer();
   const p1t = (await p1.innerText()).replace(/\s+/g, " ");
   check(await p1.getAttribute("data-attachment") === "pdf" && /49[0-9]/.test(p1t), `PDF “poids d'une masse de 50 kg” → physics engine: P ≈ 491 N: “${p1t.slice(0, 100)}…”`);
-  await page.waitForFunction(() => { const b = [...document.querySelectorAll(".bubble.ai")].pop(); return b?.querySelector(".ai-explain .meta, .ai-explain .warn"); }, null, { timeout: 30000 });
+  await page.waitForFunction(() => { const b = [...document.querySelectorAll(".bubble.ai")].pop(); return b?.querySelector(".ai-explain .meta, .ai-explain .ai-off"); }, null, { timeout: 30000 });
   check(await p1.locator(".ai-explain .meta").count() === 1, "…and Explain mode explains it");
   await shot(page, "64-attach-pdf-physics.png");
   // A file type that is not supported → clear message, nothing attached

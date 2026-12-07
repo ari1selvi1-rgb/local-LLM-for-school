@@ -257,3 +257,6 @@ progress { width: 100%; height: 10px; accent-color: var(--accent); }
 #deviceSel { width: 100%; font-size: 15px; padding: 8px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); }
 .model .hidden-why { font-size: 13px; color: var(--muted); }
 .model.unavailable { opacity: .6; }
+/* v0.5.2: quiet note when the AI's explanation is not shown */
+.ai-explain .ai-off { color: var(--muted); font-size: 12px; margin: 6px 0 0; }
+.ai-explain .ai-off-why { font-size: 11px; color: var(--muted); }

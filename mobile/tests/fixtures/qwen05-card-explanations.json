@@ -1,0 +1,455 @@
+{
+"note": "Real answers of Qwen/Qwen2.5-0.5B-Instruct (full precision on CPU, transformers; the iPhone runs the q4f16 MLC build, so wording differs a little) to the app's 'Explain it differently' card prompts, temperature 0.3, top_p 0.9, repetition_penalty 1.1, max 320 tokens. Generated 2026-12-07.",
+"outputs": [
+{
+"set": "capped-0.5.2-prompts",
+"id": "m1-inequations",
+"lang": "fr",
+"q": "Explique moi les inéquations",
+"k": 0,
+"prompt_tokens": 650,
+"text": "Les inéquations sont des expressions qui indiquent quand une valeur est inférieure à une autre. Elles peuvent être des inéquations du 1er degré ou du 2e degré. Voici comment expliquer ces types d'inéquations :\n\n1. **Inéquations du 1er degré** : Ces inéquations sont des expressions de la forme \\( ax + b \\geq 0 \\) ou \\( ax + b \\leq 0 \\), où \\( a \\neq 0 \\). Par exemple, \\( 3x + 4 \\geq 0 \\) ou \\( 2x - 5 \\leq 0 \\).\n\n   - **Exemple 1**: Pour \\( 3x + 4 \\geq 0 \\), on trouve \\( x \\geq -\\frac{4}{3} \\).\n   - **Exemple 2**: Pour \\( 2x - 5 \\leq 0 \\), on trouve \\( x \\leq \\frac{5}{2} \\).\n\n2. **Inéquations du 2e degré** : Ces inéquations sont des expressions de la forme \\( ax^2 + bx + c > 0 \\) ou \\( ax^2 + bx + c < 0 \\), où \\( a \\neq 0 \\). Par exemple, \\( x^2 - 5x + 6 > 0 \\) ou \\( x^2 - 5x"
+},
+{
+"set": "capped-0.5.2-prompts",
+"id": "m1-inequations",
+"lang": "fr",
+"q": "Explique moi les inéquations",
+"k": 1,
+"prompt_tokens": 650,
+"text": "Les inéquations sont des expressions qui indiquent si une valeur est inférieure à une autre. Elles peuvent être classées en deux types principaux :\n\n1. Inéquations du 1er degré : \n   - Exemples : $-3x + 1 \\geq 7$\n   - Solution : $x \\leq -2$\n\n2. Inéquations du 2e degré :\n   - Exemples : $ax^2 + bx + c > 0$\n   - Solution : $S = \\,]-\\infty ; 2[\\ \\cup\\ \\]3 ; +\\infty[$\n\nPour résoudre ces inéquations, vous devez trouver les valeurs de $x$ qui rendent les expressions positives ou nulles. Cela peut être réalisé en utilisant des méthodes de résolution par partie ou en utilisant des tables de signes."
+},
+{
+"set": "capped-0.5.2-prompts",
+"id": "m1-inequations",
+"lang": "fr",
+"q": "Explique moi les inéquations",
+"k": 2,
+"prompt_tokens": 650,
+"text": "Les inéquations sont des expressions qui indiquent quand certaines valeurs sont inférieures aux autres. Voici comment expliquer ces inéquations :\n\n1. **Inéquation du 1er degré** : Parfois appelée \"une équation sans signe\", cela signifie qu'une expression est égale à zéro. Par exemple, $x^2 - 4 = 0$. On trouve les solutions lorsque $x^2 = 4$, donc $x = \\pm 2$. \n\n2. **Inéquation du 2e degré** : C'est plus complexe, mais il existe des méthodes pour trouver les solutions. Par exemple, $x^2 - 5x + 6 > 0$ peut être facteurisé comme $(x - 2)(x - 3) > 0$. Le signe de $a$ dépend de l'intervalle où $x$ se situe. Si $a > 0$, alors $S = \\mathbb{R}$. Si $a < 0$, alors $S = [-\\infty; 2] \\cup [3; +\\infty)$.\n\nEn résumé, les inéquations nous permettent de savoir quand certaines valeurs sont inférieures aux autres. Ils sont essentiels dans notre compréhension des expressions mathématiques."
+},
+{
+"set": "capped-0.5.2-prompts",
+"id": "ma-inequations",
+"lang": "fr",
+"q": "Comment résoudre une inéquation ?",
+"k": 0,
+"prompt_tokens": 476,
+"text": "Pour résoudre une inéquation, il faut suivre ces étapes :\n\n1. **Remplacer tous les signes opposés** : Si vous avez une inéquation telle que \\(a > b\\) ou \\(a < b\\), remplissez chaque partie de l'inéquation par des signes positifs ou négatifs respectifs.\n\n2. **Éliminer les signes opposés** : Pour chaque partie de l'inéquation, changer le signe de l'inéquation si vous devez. Par exemple, si \\(a > b\\), alors \\(a-b > 0\\).\n\n3. **Réduire l'inéquation** : Si vous êtes parti du côté où les deux côtés sont positifs ou négatifs, réduisez l'inéquation à une seule part qui est strictement positive ou strictement négative.\n\n4. **Trouvez la solution** : La solution est la partie de l'inéquation qui reste strictement positive ou strictement négative après avoir effectué les opérations précédentes.\n\nVoici comment résoudre une inéquation générale :\n\n- **Remplacer tous les signes opposés** : \n  \\[\n  a > b \\quad \\rightarrow \\quad a - b > 0\n  \\]\n  \n- **Éliminer les signes opposés** : \n  \\[\n  a - b > 0 \\quad \\rightarrow \\quad a > b\n "
+},
+{
+"set": "capped-0.5.2-prompts",
+"id": "ma-inequations",
+"lang": "fr",
+"q": "Comment résoudre une inéquation ?",
+"k": 1,
+"prompt_tokens": 476,
+"text": "Pour résoudre une inéquation, vous devez effectuer des opérations sur chaque partie de l'inéquation pour obtenir une expression claire qui indique où le signe de l'inégalité est positif ou négatif. Par exemple, pour résoudre $3x - 2 < 7$, vous devrez ajouter 2 au côté inverse de l'inéquation pour obtenir $3x < 9$. De plus, si vous multipliez ou divisez par un nombre négatif, le signe de l'inégalité peut changer."
+},
+{
+"set": "capped-0.5.2-prompts",
+"id": "ma-inequations",
+"lang": "fr",
+"q": "Comment résoudre une inéquation ?",
+"k": 2,
+"prompt_tokens": 476,
+"text": "Une inéquation est résolue par des méthodes similaires aux équations, y compris les opérations de multiplication et de division par des nombres négatifs. Si vous devez faire cela, commencez par résoudre l'équation partagée entre les deux côtés de l'inéquation. Une fois que vous avez trouvé les solutions, appliquez ces solutions au cas particulier du signe opposé de l'inéquation."
+},
+{
+"set": "capped-0.5.2-prompts",
+"id": "ma-identites",
+"lang": "fr",
+"q": "Comment factoriser avec une identité remarquable?",
+"k": 0,
+"prompt_tokens": 704,
+"text": "Factoriser avec une identité remarquable implique trouver un terme qui se multiplicate à partir des termes restants après avoir pris l'autre identité remarquable."
+},
+{
+"set": "capped-0.5.2-prompts",
+"id": "ma-identites",
+"lang": "fr",
+"q": "Comment factoriser avec une identité remarquable?",
+"k": 1,
+"prompt_tokens": 704,
+"text": "Factoriser avec une identité remarquable consiste à utiliser une autre équation qui est égale à celle dont vous voulez factoriser. Par exemple, factoriser $x^2 - 16$ peut être fait en utilisant $(x+4)(x-4)$, car $(x+4)^2 = x^2 + 8x + 16$ et $(x-4)^2 = x^2 - 8x + 16$."
+},
+{
+"set": "capped-0.5.2-prompts",
+"id": "ma-identites",
+"lang": "fr",
+"q": "Comment factoriser avec une identité remarquable?",
+"k": 2,
+"prompt_tokens": 704,
+"text": "Découvrons une idée remarquable qui nous aide à factoriser. L'idée est de trouver deux expressions qui sont égales au produit de deux expressions dont la somme est donnée."
+},
+{
+"set": "capped-0.5.2-prompts",
+"id": "ma-identites",
+"lang": "fr",
+"q": "C'est quoi les identités remarquables ?",
+"k": 0,
+"prompt_tokens": 565,
+"text": "Les identités remarquables sont des relations mathématiques qui se réfèrent à des formes aléatoires de nombres. Elles permettent de simplifier certaines expressions complexes. Par exemple, $(a+b)^2 = a^2 + 2ab + b^2$ est une idée remarquable car elle utilise simplement deux termes pour obtenir une expression plus simple."
+},
+{
+"set": "capped-0.5.2-prompts",
+"id": "ma-identites",
+"lang": "fr",
+"q": "C'est quoi les identités remarquables ?",
+"k": 1,
+"prompt_tokens": 565,
+"text": "Les identités remarquables sont des formules mathématiques qui peuvent être utilisées pour simplifier certaines expressions algébriques. Elles sont généralement des formules qui se réfèrent à deux nombres ou variables, souvent des carrés, et leur somme est égale à la somme du produit de ces deux nombres. Par exemple, $(a+b)^2 = a^2 + 2ab + b^2$ est une idée remarquable car elle permet de factoriser rapidement les expressions quadratiques."
+},
+{
+"set": "capped-0.5.2-prompts",
+"id": "ma-identites",
+"lang": "fr",
+"q": "C'est quoi les identités remarquables ?",
+"k": 2,
+"prompt_tokens": 565,
+"text": "Les identités remarquables sont des relations mathématiques qui restent constantes sous certaines conditions spécifiques. Elles permettent de simplifier et de résoudre des problèmes plus complexes. Par exemple, $(a+b)^2 = a^2 + 2ab + b^2$ est une idée remarquable car elle reste vraie même si on change la valeur de $b$."
+},
+{
+"set": "capped-0.5.2-prompts",
+"id": "ph-poids-masse",
+"lang": "fr",
+"q": "Et comment on calcule le poids de la terre?",
+"k": 0,
+"prompt_tokens": 555,
+"text": "Le poids de la Terre est calculé en utilisant la loi de Newton sur Terre. Il s'agit du produit de la masse de Terre et de la gravité. La gravité est constante sur Terre, donc le poids de la Terre est égal à la productivité de la masse de Terre."
+},
+{
+"set": "capped-0.5.2-prompts",
+"id": "ph-poids-masse",
+"lang": "fr",
+"q": "Et comment on calcule le poids de la terre?",
+"k": 1,
+"prompt_tokens": 555,
+"text": "La terre a une masse de environ 5.97 × 10²⁴ kg. Le poids de la terre est égal à la force de gravité entre elle et la Terre, qui est de 9,81 m/s² sur Terre. La distance entre la Terre et la terre est de 149,6 million de kilomètres. Donc, le poids de la terre est calculé par la multiplication des masses respectives et de la distance entre elles, soit 5.97 × 10²⁴ kg × 9,81 m/s² × (149,6 × 10³ km)²."
+},
+{
+"set": "capped-0.5.2-prompts",
+"id": "ph-poids-masse",
+"lang": "fr",
+"q": "Et comment on calcule le poids de la terre?",
+"k": 2,
+"prompt_tokens": 555,
+"text": "La masse de la Terre est égale à la masse de chaque objet qui la compose. Pour calculer le poids de la Terre, on utilise la formule P = m·g, où m est la masse de chaque objet et g est la force de gravité. La force de gravité est constante et dépend de la masse de l'objet et de la distance entre eux."
+},
+{
+"set": "capped-0.5.2-prompts",
+"id": "ma-equation1",
+"lang": "fr",
+"q": "Comment résoudre une équation du premier degré ?",
+"k": 0,
+"prompt_tokens": 660,
+"text": "La solution d'une équation du premier degré consiste à isoler la variable $x$. On développe les termes, regroupe les termes dont la variable est seule sur un côté, puis divise par le coefficient de $x$. En vérifiant, on trouve la valeur de $x$ qui satisfait la condition initiale."
+},
+{
+"set": "capped-0.5.2-prompts",
+"id": "ma-equation1",
+"lang": "fr",
+"q": "Comment résoudre une équation du premier degré ?",
+"k": 1,
+"prompt_tokens": 660,
+"text": "La solution d'une équation du premier degré consiste à isoler $x$ en multipliant tous les termes par une constante et en réduisant les expressions à coefficients. Ensuite, on regarde si le résultat est égal à zéro, puis on divise par celui-ci."
+},
+{
+"set": "capped-0.5.2-prompts",
+"id": "ma-equation1",
+"lang": "fr",
+"q": "Comment résoudre une équation du premier degré ?",
+"k": 2,
+"prompt_tokens": 660,
+"text": "Découvrir la solution d'une équation du premier degré implique de faire une opération similaire aux termes opposés de l'équation. La même méthode est utilisée pour résoudre tout type d'équation du premier degré."
+},
+{
+"set": "capped-0.5.2-prompts",
+"id": "ma-pythagore",
+"lang": "fr",
+"q": "Explique le théorème de Pythagore",
+"k": 0,
+"prompt_tokens": 512,
+"text": "Le théorème de Pythagore dit que dans un triangle rectangle, le carré du côté opposé au plus grand angle est égal à la somme des carrés des deux autres côtés."
+},
+{
+"set": "capped-0.5.2-prompts",
+"id": "ma-pythagore",
+"lang": "fr",
+"q": "Explique le théorème de Pythagore",
+"k": 1,
+"prompt_tokens": 512,
+"text": "Le théorème de Pythagore définit que le carré du côté opposé au sommet d'un triangle rectangle est égal à la somme des carrés des côtés opposés."
+},
+{
+"set": "capped-0.5.2-prompts",
+"id": "ma-pythagore",
+"lang": "fr",
+"q": "Explique le théorème de Pythagore",
+"k": 2,
+"prompt_tokens": 512,
+"text": "Le théorème de Pythagore explique que dans un triangle rectangle, le carré de l'hypoténuse est égal au sum of carrés des deux autres côtés."
+},
+{
+"set": "capped-0.5.2-prompts",
+"id": "de-relativsatz",
+"lang": "en",
+"q": "How do you form a relative sentence in German?",
+"k": 0,
+"prompt_tokens": 460,
+"text": "To form a relative sentence in German, you need to use a relative clause that provides additional information about the main noun. In German, you can use either the definite or indefinite article before the relative pronoun. For example:\n\n1. **Main clause**: Das ist der Mann, der in Genf wohnt.\n   - **Relative clause**: Der Mann ist der Mann, der in Genf wohnt.\n\n2. **Main clause**: Das ist die Frau, die ich gestern gesehen habe.\n   - **Relative clause**: Die Frau ist die Frau, die ich gestern gesehen habe.\n\n3. **Main clause**: Das Kind, dem ich helfe, ist nett.\n   - **Relative clause**: Ich helfe den Kind, dem ich helfen kann.\n\nIn these examples, the relative clause introduces additional information about the person being referred to."
+},
+{
+"set": "capped-0.5.2-prompts",
+"id": "de-relativsatz",
+"lang": "en",
+"q": "How do you form a relative sentence in German?",
+"k": 1,
+"prompt_tokens": 460,
+"text": "To form a relative sentence in German, follow these steps:\n\n1. **Identify the main clause**: This is the part that tells us what the relative clause is referring to.\n2. **Add the relative pronoun**: It's the word that connects the main clause to the relative clause.\n3. **Form the relative clause**: Add the relative pronoun and its gender and number to the end of the main clause.\n\n**Example:**\n- **Main clause:** Das ist der Mann, der in Genf wohnt.\n- **Relative clause:** der Mann, der in Genf wohnt ist.\n\nIn this example, \"der\" is the relative pronoun, \"Mann\" is the noun being referred to, and \"in Genf wohnt\" is the relative clause connecting the two parts."
+},
+{
+"set": "capped-0.5.2-prompts",
+"id": "de-relativsatz",
+"lang": "en",
+"q": "How do you form a relative sentence in German?",
+"k": 2,
+"prompt_tokens": 460,
+"text": "To form a relative sentence in German, you use a relative clause that introduces a noun or pronoun that relates to the main clause. Here's how it works:\n\n1. **Main Clause**: This is the most important part of the sentence. It tells us what the relative clause is referring to.\n   - Example: \"Das ist der Mann, der in Genf wohnt.\"\n\n2. **Relative Pronoun**: This pronoun indicates which noun or person the relative clause is talking about.\n   - Example: \"Der Mann, der in Genf wohnt.\"\n\n3. **Conjugate Verb**: Followed by the infinitive form of the verb.\n   - Example: \"ist\" (is) + the relative pronoun\n\n4. **End of Relative Clause**: The relative clause ends with the definite article (the) followed by the relative pronoun.\n   - Example: \"das\" (that) + the relative pronoun\n\nSo, putting it all together, you can write something like this:\n**Das ist der Mann, der in Genf wohnt.**\n- Der Mann, der in Genf wohnt, ist das.\n\nThis structure helps clarify the relationship between the main clause and the relative clause, making the meaning clearer."
+},
+{
+"set": "capped-0.5.2-prompts",
+"id": "fr-temps-recit",
+"lang": "fr",
+"q": "Explique moi les temps du récit en français?",
+"k": 0,
+"prompt_tokens": 571,
+"text": "Les temps du récit sont des éléments qui définissent l'intervalle entre deux événements dans une histoire. Ils sont généralement divisés en trois catégories :\n\n1. **Passé simple** : Les actions principales qui font avancer l'histoire. Par exemple, \"il faisait nuit\" est un temps passé simple.\n\n2. **Imparfait** : Des descriptions ou des habitudes qui durent. Par exemple, \"il faisait beau\" est un temps imparti.\n\n3. **Plus-que-parfait** : Une action déjà terminée avant le moment raconté. Par exemple, \"il avait oublié ses clés\" est un temps plus-là.\n\n4. **Conditionnel présent** : Un futur dans le passé. Par exemple, \"Il savait qu'elle viendrait\" est un temps conditionnel présent.\n\nCes trois types de temps sont utilisés pour structurer l'historique, mais ils peuvent être combinés pour créer des situations complexes."
+},
+{
+"set": "capped-0.5.2-prompts",
+"id": "fr-temps-recit",
+"lang": "fr",
+"q": "Explique moi les temps du récit en français?",
+"k": 1,
+"prompt_tokens": 571,
+"text": "Les temps du récit sont des moments spécifiques dans un récit qui influencent la structure et la narration. Ils peuvent être :\n\n1. **Passé Simple** : Des actions principales qui se déroulent dans le passé. Par exemple, \"Hier, je suis allé au parc; il faisait beau.\"\n\n2. **Imparfait** : Des descriptions ou des habitudes qui se déroulent dans le passé. Par exemple, \"Il faisait beau hier.\"\n\n3. **Plus-que-parfait** : Une action déjà terminée avant le moment raconté. Par exemple, \"Je suis allé au parc hier.\"\n\n4. **Conditionnel présent** : Un futur dans le passé. Par exemple, \"Il savait qu'elle viendrait.\" \n\nCes temps sont essentiels pour structurer et enrichir le récit, rendant l'action plus vivante et réaliste."
+},
+{
+"set": "capped-0.5.2-prompts",
+"id": "fr-temps-recit",
+"lang": "fr",
+"q": "Explique moi les temps du récit en français?",
+"k": 2,
+"prompt_tokens": 571,
+"text": "Les temps du récit sont des moments spécifiques où l'on raconte quelque chose, généralement au début de la narration. Ils peuvent être :\n\n1. **Passé simple** : Les actions principales, les ponctuelles qui font avancer l'histoire.\n   - Exemple : \"Hier, je suis allé au parc.\"\n\n2. **Imparfait** : Des descriptions ou des habitudes qui durent.\n   - Exemple : \"Il faisait beau hier.\"\n\n3. **Plus-que-parfait** : Une action déjà terminée avant le moment raconté.\n   - Exemple : \"Je savais qu'elle viendrait hier.\"\n\n4. **Conditionnel présent** : Futur dans le passé.\n   - Exemple : \"Il savait qu'elle viendrait demain.\""
+},
+{
+"set": "capped-0.5.2-prompts",
+"id": "bi-mitose",
+"lang": "fr",
+"q": "Comment fonctionne la mitose ?",
+"k": 0,
+"prompt_tokens": 571,
+"text": "La mitose est une étape cruciale dans la croissance cellulaire, permettant aux cellules de se diviser en deux copies identiques de même taille. Elle se déroule sous trois phases distinctes :\n\n1. **Prophase** : Les chromosomes se condensent, formant des plaques équatoriales. Cette phase est particulièrement importante car elle permet aux cellules de se concentrer sur leur travail.\n\n2. **Métaphase** : Les chromosomes sont alignés sur la plaque équatoriale. Cela signifie qu'il y a une grande quantité de somptueuses particules appelées \"chromatides\" qui ont été fusionnée entre elles. Cette phase est aussi cruciale car elle permet aux cellules de se concentrer sur leurs fonctions quotidiennes.\n\n3. **Anaphase** : Les chromatides sœurs se séparent vers les pôles. Cela signifie que les cellules deviennent plus petites et plus fragiles. La mitose se termine ici.\n\n4. **Télophase** : Les cellules se réorganisent. Le cytoplasme se réduit en deux noyaux, chacun ayant une fraction égale de son total. Ce processus est appelé cytocinèse.\n\nEn conclusion, la mitose est une étape essentielle pour la croissance et la réparation cellulaire, permettant ainsi aux cellules de se diviser en deux copies identiques."
+},
+{
+"set": "capped-0.5.2-prompts",
+"id": "bi-mitose",
+"lang": "fr",
+"q": "Comment fonctionne la mitose ?",
+"k": 1,
+"prompt_tokens": 571,
+"text": "La mitose est une étape cruciale dans la croissance cellulaire. Elle consiste à diviser une cellule en deux cellules égales, chacune avec toujours le même nombre de chromosomes. Cette division permet aux cellules de se reproduire efficacement. Ensuite, après avoir divisé la cellule, elle entreprend la réparation du DNA, ce qui est essentiel pour maintenir la stabilité de l'organisme. De plus, la mitose aide à réguler la croissance et la réparation des cellules, tout en évitant les mutations causées par les mutations génétiques."
+},
+{
+"set": "capped-0.5.2-prompts",
+"id": "bi-mitose",
+"lang": "fr",
+"q": "Comment fonctionne la mitose ?",
+"k": 2,
+"prompt_tokens": 571,
+"text": "La mitose est la méthode de division d'un cellule en deux cellules égales, chacune avec toujours le même nombre de chromosomes. Cette division permet aux cellules de croître et de reproduire. La mitose est effectuée dans plusieurs phases : prophase, metaphase, anaphase et telophase. Enfin, après la mitose, le cytoplasme se divise en deux cellules, chacune ayant les mêmes propres composants qu'elle a initialement."
+},
+{
+"set": "0.5.1-prompts",
+"id": "m1-inequations",
+"lang": "fr",
+"q": "Explique moi les inéquations",
+"k": 0,
+"prompt_tokens": 650,
+"text": "Les inéquations sont des expressions qui indiquent quand une valeur est inférieure à une autre. Elles peuvent être des inéquations du 1er degré ou du 2e degré. Voici comment expliquer ces types d'inéquations :\n\n1. **Inéquations du 1er degré** : Ces inéquations sont des expressions de la forme \\( ax + b \\geq 0 \\) ou \\( ax + b \\leq 0 \\), où \\( a \\neq 0 \\). Par exemple, \\( 3x + 4 \\geq 0 \\) ou \\( 2x - 5 \\leq 0 \\).\n\n   - **Exemple 1**: Pour \\( 3x + 4 \\geq 0 \\), on trouve \\( x \\geq -\\frac{4}{3} \\).\n   - **Exemple 2**: Pour \\( 2x - 5 \\leq 0 \\), on trouve \\( x \\leq \\frac{5}{2} \\).\n\n2. **Inéquations du 2e degré** : Ces inéquations sont des expressions de la forme \\( ax^2 + bx + c > 0 \\) ou \\( ax^2 + bx + c < 0 \\), où \\( a \\neq 0 \\). Par exemple, \\( x^2 - 5x + 6 > 0 \\) ou \\( x^2 - 5x"
+},
+{
+"set": "0.5.1-prompts",
+"id": "m1-inequations",
+"lang": "fr",
+"q": "Explique moi les inéquations",
+"k": 1,
+"prompt_tokens": 650,
+"text": "Les inéquations sont des expressions qui indiquent si une valeur est inférieure à une autre. Elles peuvent être classées en deux types principaux :\n\n1. Inéquations du 1er degré : \n   - Exemples : $-3x + 1 \\geq 7$\n   - Solution : $x \\leq -2$\n\n2. Inéquations du 2e degré :\n   - Exemples : $ax^2 + bx + c > 0$\n   - Solution : $S = \\,]-\\infty ; 2[\\ \\cup\\ \\]3 ; +\\infty[$\n\nPour résoudre ces inéquations, vous devez trouver les valeurs de $x$ qui rendent les expressions positives ou nulles. Cela peut être réalisé en utilisant des méthodes de résolution par partie ou en utilisant des tables de signes."
+},
+{
+"set": "0.5.1-prompts",
+"id": "ma-inequations",
+"lang": "fr",
+"q": "Comment résoudre une inéquation ?",
+"k": 0,
+"prompt_tokens": 476,
+"text": "Pour résoudre une inéquation, on doit suivre ces étapes :\n\n1. **Remplacer tous les signes opposés par des signes positifs** : Cela permet de simplifier l'inéquation.\n\n2. **Diviser toutes les parties de l'inéquation par un nombre impair** : Cette opération peut changer le sens de l'inégalité.\n\n3. **Résoudre l'équation modifiée** : La solution est alors obtenue en divisant chaque partie par le même nombre.\n\n4. **Reconstruire la solution en utilisant les conditions initiales** : On remplace les valeurs de \\( x \\) qui ont été supprimées par leurs valeurs originales.\n\n5. **Écrire la solution sous forme stricte** : Si nécessaire, on peut ajouter des conditions initiales supplémentaires.\n\nExemple : Pour résoudre \\( 2x + 3 > 5 \\), on remplace les signes opposés par des signes positives : \n\n\\[ 2x + 3 > 5 \\]\n\nDivide tout le côté par 2 (ce qui est un nombre impair) :\n\n\\[ x + \\frac{3}{2} > \\frac{5}{2} \\]\n\nRésoudre l'équation modifiée :\n\n\\[ x > \\frac{5}{2} - \\frac{3}{2} \\]\n\\[ x > 1 \\]\n\nLa solution est donc \\( x > 1 \\).\n\nSi vous avez"
+},
+{
+"set": "0.5.1-prompts",
+"id": "ma-inequations",
+"lang": "fr",
+"q": "Comment résoudre une inéquation ?",
+"k": 1,
+"prompt_tokens": 476,
+"text": "Une inéquation est une expression qui indique quand certaines valeurs sont inférieures à d'autres. Pour résoudre une inéquation, vous devez trouver toutes les solutions qui respectent tous les membres des deux côtés de l'inéquation. Il existe plusieurs méthodes, mais elles commencent généralement par faire l'inverse de chaque côté de l'inéquation pour obtenir une équation plus facile à résoudre. Ensuite, vous pouvez appliquer les règles de multiplication et de division par des nombres positifs ou négatifs pour résoudre l'équation. Si vous avez besoin d'aide avec ces techniques, je peux vous aider avec mes instructions spécifiques."
+},
+{
+"set": "0.5.1-prompts",
+"id": "ma-identites",
+"lang": "fr",
+"q": "Comment factoriser avec une identité remarquable?",
+"k": 0,
+"prompt_tokens": 1128,
+"text": "Factoriser avec une identité remarquable consiste à utiliser une autre idée remarquable pour résoudre un problème. Par exemple, factoriser $x^2 + 6x + 9$ peut être done en utilisant $(a+b)^2 = a^2 + 2ab + b^2$. Ensuite, on trouve $a=3$ et $b=3$, ce qui donne $(x+3)^2$."
+},
+{
+"set": "0.5.1-prompts",
+"id": "ma-identites",
+"lang": "fr",
+"q": "Comment factoriser avec une identité remarquable?",
+"k": 1,
+"prompt_tokens": 1128,
+"text": "Factoriser avec une idée remarquable consiste à trouver deux expressions qui correspondent aux termes de votre expression originale. Pour chaque terme, vous devez chercher deux nombres (réels) qui, lorsque vous multiplient chacun par ces nombres, obtiendrezz le terme original. L'idée est de trouver un produit commun entre les termes."
+},
+{
+"set": "0.5.1-prompts",
+"id": "ma-identites",
+"lang": "fr",
+"q": "C'est quoi les identités remarquables ?",
+"k": 0,
+"prompt_tokens": 565,
+"text": "Les identités remarquables sont des formules mathématiques qui se réfèrent à deux nombres dont la somme est égale à leur produit. Par exemple, $(a+b)^2 = a^2 + 2ab + b^2$ est une idée remarquable car elle permet de factoriser rapidement les expressions quadratiques."
+},
+{
+"set": "0.5.1-prompts",
+"id": "ma-identites",
+"lang": "fr",
+"q": "C'est quoi les identités remarquables ?",
+"k": 1,
+"prompt_tokens": 565,
+"text": "Les identités remarquables sont des expressions mathématiques qui se réfèrent à des formules simplifiées ou remarquables pour certaines opérations algébriques. Elles permettent de simplifier les calculs et de résoudre des problèmes plus rapidement. Par exemple, $(a+b)^2 = a^2 + 2ab + b^2$ est une idée remarquable car elle utilise le double produit $2ab$."
+},
+{
+"set": "0.5.1-prompts",
+"id": "ph-poids-masse",
+"lang": "fr",
+"q": "Et comment on calcule le poids de la terre?",
+"k": 0,
+"prompt_tokens": 555,
+"text": "Le poids de la Terre est égal à la masse de l'univers, qui est constante selon la théorie de la relativité générale."
+},
+{
+"set": "0.5.1-prompts",
+"id": "ph-poids-masse",
+"lang": "fr",
+"q": "Et comment on calcule le poids de la terre?",
+"k": 1,
+"prompt_tokens": 555,
+"text": "La terre a une masse de environ 5.97 × 10²⁴ kg. Pour calculer sa masse centrale, on utilise la formule P = m·g, où m est la masse de la Terre et g est la gravité. La gravité sur Terre est de 9,81 m/s², donc P = 5.97 × 10²⁴ kg · 9,81 m/s² = 5.87 × 10²⁶ N."
+},
+{
+"set": "0.5.1-prompts",
+"id": "ma-equation1",
+"lang": "fr",
+"q": "Comment résoudre une équation du premier degré ?",
+"k": 0,
+"prompt_tokens": 692,
+"text": "Découvre la formule générale : $ax + b = 0$, où $a$ est le coefficient de $x$ et $b$ est le terme constant. Remplacez $a$ par $1$ et $b$ par $-7$ pour obtenir $x = 8$."
+},
+{
+"set": "0.5.1-prompts",
+"id": "ma-equation1",
+"lang": "fr",
+"q": "Comment résoudre une équation du premier degré ?",
+"k": 1,
+"prompt_tokens": 692,
+"text": "La résolution d'une équation du premier degré consiste à isoler $x$ en utilisant les mêmes opérations que dans les étapes précédentes. Ensuite, on vérifie si l'équation est correcte en remplissant les valeurs retenues."
+},
+{
+"set": "0.5.1-prompts",
+"id": "ma-pythagore",
+"lang": "fr",
+"q": "Explique le théorème de Pythagore",
+"k": 0,
+"prompt_tokens": 512,
+"text": "Le théorème de Pythagore dit que dans un triangle rectangle, le carré de l'hypoténuse est égal au sum of carrés des deux autres côtés."
+},
+{
+"set": "0.5.1-prompts",
+"id": "ma-pythagore",
+"lang": "fr",
+"q": "Explique le théorème de Pythagore",
+"k": 1,
+"prompt_tokens": 512,
+"text": "Le théorème de Pythagore dit que dans un triangle rectangle, le carré de l'hypoténuse est égal au sum of carrés des deux côtés opposés."
+},
+{
+"set": "0.5.1-prompts",
+"id": "de-relativsatz",
+"lang": "en",
+"q": "How do you form a relative sentence in German?",
+"k": 0,
+"prompt_tokens": 460,
+"text": "To form a relative sentence in German, you use a relative clause that introduces a noun that is being described in relation to another noun. This involves using a relative pronoun (der, die, das, etc.), which specifies the noun being compared. The verb typically follows the relative clause. For example, \"Das ist der Mann, der in Genf wohnt.\" translates to \"That is the man who lives in Geneva.\""
+},
+{
+"set": "0.5.1-prompts",
+"id": "de-relativsatz",
+"lang": "en",
+"q": "How do you form a relative sentence in German?",
+"k": 1,
+"prompt_tokens": 460,
+"text": "To form a relative sentence in German, you use a relative clause that introduces a noun or pronoun as a member of a group. The main clause tells where the relative pronoun belongs, followed by the relative clause."
+},
+{
+"set": "0.5.1-prompts",
+"id": "fr-temps-recit",
+"lang": "fr",
+"q": "Explique moi les temps du récit en français?",
+"k": 0,
+"prompt_tokens": 597,
+"text": "Les temps du récit sont des moments spécifiques dans lequel une histoire se déroule. Ils sont généralement divisés en trois catégories :\n\n1. **Passé Simple** : Ces temps prennent place lorsqu'une action principale est réalisée. Par exemple, \"Je m'étais levé tôt\" est un exemple de passé simple.\n\n2. **Imparfait** : Ce temps est utilisé lorsque nous avons déjà fait quelque chose et que nous parlons de cela. Par exemple, \"J'ai mangé du pain\" est un exemple de imparfait.\n\n3. **Plus-que-parfait** : Cette catégorie est utilisée quand nous parlons de choses déjà faites mais dont nous avons besoin de vérifier. Par exemple, \"J'avais fini mon livre\" est un exemple de plus-que-parfait.\n\n4. **Conditionnel Present** : C'est une situation où nous parlons de quelque chose que nous savons qu'il va arriver. Par exemple, \"Je serai là demain\" est un exemple de conditionnel présent.\n\n5. **Imperatif** : Dans certains cas, nous parlons directement de quelque chose que nous devons faire. Par exemple, \"Vous devez être là demain\" est un exemple de imperatif.\n\n6. **Futur** : C'est une situation où nous parlons de quelque chose qui pourrait arriver dans le futur. Par exemple, \"Nous aurons été ici demain\" est un exemple de futur.\n\n7"
+},
+{
+"set": "0.5.1-prompts",
+"id": "fr-temps-recit",
+"lang": "fr",
+"q": "Explique moi les temps du récit en français?",
+"k": 1,
+"prompt_tokens": 597,
+"text": "Les temps du récit sont des périodes temporaires où les événements se déroulent. Ils peuvent être :\n\n1. **Passé simple** : Les actions principales qui ont commencé mais n'ont pas fini. Par exemple, \"Je me levai vers 8h.\"\n\n2. **Imparfait** : Des descriptions ou des habitudes qui ont débuté mais n'ont pas fini. Par exemple, \"Le vent soufflait quand je sortais.\"\n\n3. **Plus-que-parfait** : Une action déjà terminée avant le moment raconté. Par exemple, \"Je m'étais endormi quand il commença à pleuvoir.\"\n\n4. **Conditionnel présent** : Un futur dans le passé. Par exemple, \"Je serai parti demain.\""
+},
+{
+"set": "0.5.1-prompts",
+"id": "bi-mitose",
+"lang": "fr",
+"q": "Comment fonctionne la mitose ?",
+"k": 0,
+"prompt_tokens": 571,
+"text": "La mitose est la méthode d'évolution de la cellule en deux cellules égales, chacune ayant exactement la même composante génétique. Elle est essentielle pour la croissance, la réparation et la reproduction asexuée."
+},
+{
+"set": "0.5.1-prompts",
+"id": "bi-mitose",
+"lang": "fr",
+"q": "Comment fonctionne la mitose ?",
+"k": 1,
+"prompt_tokens": 571,
+"text": "La mitose est une procédure génétique qui permet aux cellules d'évoluer. Elle consiste à diviser une cellule en deux cellules qui sont toutes identiques et ont les mêmes nombre de chromosomes. Cette division permet également à la cellule de réparer les dégâts causés par les mutations. Enfin, elle permet de reproduire les cellules à partir de nouvelles cellules."
+}
+]
+}
