@@ -2,8 +2,10 @@
 import { chunkPages } from "./chunking.js";
 import { search, matchedTerms, fold } from "./retrieval.js";
 import { buildMessages, quizMessages, GEN, GEN_RETRY, GEN_MATH, GEN_CARD, isRepeat, isLooping } from "./prompts.js";
-import { findCard, nearestCards, nextSection, renderCard, cardMeta, cardFacts, cardHistoryText, groundedCheck, cardsBySubject, cardTitle, searchCards, SUBJECTS, CARDS } from "./knowledge.js";
+import { findCard, nearestCards, nextSection, focusedPart, isAnaphoric, ASKS_VALUE, renderCard, cardMeta, cardFacts, cardHistoryText, groundedCheck, cardsBySubject, cardTitle, searchCards, SUBJECTS, CARDS } from "./knowledge.js";
 import { solveMath, renderSolution, factsFor, contradicts } from "./mathengine.js";
+import { solvePhysics, renderPhysics } from "./physics.js";
+import { checkAi } from "./aicheck.js";
 import { BUILD } from "./build.js";
 import { cleanQuiz, offlineCards, parseJsonLoose } from "./quiz.js";
 import { kindOf, titleFromName, decodeText, docxText, pdfPages, UserError, MAX_FILE_BYTES } from "./importers.js";
@@ -22,7 +24,7 @@ const state = {
   gpu: null, f16: true, modelKey: "small", engine: null, engineId: null, loading: false,
   downloaded: {}, lessons: [], selected: new Set(), history: [], busy: false,
   lang: langFrom(typeof navigator !== "undefined" ? navigator.language : "en"), // language of error messages
-  autoReloads: 0, lastMath: null, swBuild: null, reloadWhenIdle: false, convLang: null, lastCard: null,
+  autoReloads: 0, lastMath: null, lastPhys: null, swBuild: null, reloadWhenIdle: false, convLang: null, lastCard: null,
 };
 
 // ---------- small helpers ----------
@@ -267,7 +269,7 @@ $("deleteModel").onclick = async () => {
 $("wipeAll").onclick = async () => {
   if (!confirm("Delete ALL lessons and settings from this device? This cannot be undone.")) return;
   await store.wipeEverything();
-  state.selected.clear(); state.history = []; state.lastMath = null; state.lastCard = null;
+  state.selected.clear(); state.history = []; state.lastMath = null; state.lastPhys = null; state.lastCard = null;
   await refreshLessons();
   alert("Your lessons and settings were deleted. (The downloaded AI is kept; use “Delete downloaded AI” to remove it too.)");
 };
@@ -587,6 +589,7 @@ const EXPLAIN = {
   en: { btn: "💬 Explain the method (AI)", title: "AI explanation", hidden: "The AI got its explanation wrong (it contradicted the checked calculation), so I hid it. The calculation above is right.", meta: "The calculation is checked by the app; the explanation comes from the AI." },
 };
 
+let prevQuestionText = "";
 function answerMath(question, math, lang) {
   const bubble = addBubble("ai math", markdown(renderSolution(math, lang)));
   if (math.value) state.lastMath = { inputTex: math.inputTex, value: math.value };
@@ -627,7 +630,7 @@ async function explainMath(question, math, lang, box, button) {
       onRetry: () => { if (!text) box.innerHTML = `<p class="loading-note">⏳ ${esc(tr("ui.reloading", lang))}</p>`; },
     });
     cancelAnimationFrame(frame);
-    if (!text.trim() || contradicts(text, math) || isLooping(text)) box.innerHTML = `<p class="meta warn">⚠️ ${esc(t.hidden)}</p>`;
+    if (!text.trim() || contradicts(text, math) || isLooping(text) || !checkAi(text, { question, kind: "math" }).ok) box.innerHTML = `<p class="meta warn">⚠️ ${esc(t.hidden)}</p>`;
     else box.innerHTML = `<h4>${esc(t.title)}</h4>${markdown(text)}<div class="meta">${esc(t.meta)}</div>`;
     button.remove();
   } catch (e) {
@@ -641,8 +644,8 @@ async function explainMath(question, math, lang, box, button) {
 }
 
 const CARD_EXPLAIN = {
-  fr: { btn: "💬 Explique-moi autrement (IA)", title: "Explication de l'IA (d'après la fiche)", hidden: "L'IA s'est éloignée de la fiche (règle fausse ou exemple inventé), je l'ai cachée. La fiche ci-dessus est juste.", meta: "La fiche est vérifiée ; l'explication vient de l'IA." },
-  en: { btn: "💬 Explain it differently (AI)", title: "AI explanation (based on the card)", hidden: "The AI drifted away from the card (a wrong rule or a made-up example), so I hid it. The card above is right.", meta: "The card is checked; the explanation comes from the AI." },
+  fr: { btn: "💬 Explique-moi autrement (IA, peut se tromper)", title: "Explication de l'IA (d'après la fiche)", hidden: "L'IA s'est éloignée de la fiche (règle fausse ou exemple inventé), je l'ai cachée. La fiche ci-dessus est juste.", hiddenSmall: "Le petit modèle d'IA n'a pas réussi à expliquer ça de façon fiable (réponse trop courte, hors fiche ou fausse), je ne montre pas sa réponse. Relis la fiche juste au-dessus : c'est elle qui est vérifiée.", meta: "La fiche est vérifiée ; l'explication vient de l'IA (petit modèle : à vérifier avec la fiche)." },
+  en: { btn: "💬 Explain it differently (AI, may be wrong)", title: "AI explanation (based on the card)", hidden: "The AI drifted away from the card (a wrong rule or a made-up example), so I hid it. The card above is right.", hiddenSmall: "The small AI couldn't explain this reliably (too short, off the card or wrong), so I'm not showing its answer. Read the card just above: that is the checked part.", meta: "The card is checked; the explanation comes from the AI (small model: check it against the card)." },
 };
 const cardLang = (lang) => (lang === "fr" || lang === "de" ? "fr" : "en");
 
@@ -650,15 +653,20 @@ const cardLang = (lang) => (lang === "fr" || lang === "de" ? "fr" : "en");
 function answerCard(question, hit, lang, passages = []) {
   const { card } = hit;
   let section = -1;
+  let part = null;
   if (state.lastCard?.id === card.id) {
-    const n = nextSection(card, state.lastCard.shown, question);
-    section = n >= 0 ? n : "done";
+    // "Du coup elle est égale à quoi ?": show the part of the card that answers it, if there is one.
+    if (hit.followUp && (isAnaphoric(question) || ASKS_VALUE.test(fold(question)))) part = focusedPart(card, question, lang, prevQuestionText);
+    if (!part) {
+      const n = nextSection(card, state.lastCard.shown, question);
+      section = n >= 0 ? n : "done";
+    }
   } else {
     state.lastCard = { id: card.id, shown: new Set() };
   }
   if (typeof section === "number" && section >= 0) state.lastCard.shown.add(section);
-  state.lastMath = null;
-  const bubble = addBubble("ai card", markdown(renderCard(card, lang, section)) + (section === -1 ? sourcesHtml(passages.slice(0, 2)).replace(/<button[^>]*class="cite"[^>]*>(\d+)<\/button>/g, "[$1]") : ""));
+  state.lastMath = null; state.lastPhys = null;
+  const bubble = addBubble("ai card", markdown(renderCard(card, lang, section, part)) + (section === -1 && !part ? sourcesHtml(passages.slice(0, 2)).replace(/<button[^>]*class="cite"[^>]*>(\d+)<\/button>/g, "[$1]") : ""));
   bubble.dataset.card = card.id;
   state.history.push({ role: "user", content: question }, { role: "assistant", content: cardHistoryText(card, lang) });
   const t = CARD_EXPLAIN[cardLang(lang)];
@@ -698,8 +706,10 @@ async function explainCard(question, card, lang, shown, box, button) {
       onRetry: () => { if (!text) box.innerHTML = `<p class="loading-note">⏳ ${esc(tr("ui.reloading", lang))}</p>`; },
     });
     cancelAnimationFrame(frame);
-    const check = groundedCheck(text, card);
-    if (!text.trim() || !check.ok || isLooping(text)) { box.innerHTML = `<p class="meta warn">⚠️ ${esc(t.hidden)}</p>`; box.dataset.hidden = check.reason || "empty or looping"; }
+    let check = groundedCheck(text, card);
+    let sane = check.ok ? checkAi(text, { question, card, kind: "card", prevQuestion: prevQuestionText }) : { ok: true };
+    if (check.ok && !sane.ok) check = { ok: false, reason: `${sane.reason}${sane.detail ? ` (${sane.detail})` : ""}` };
+    if (!text.trim() || !check.ok || isLooping(text)) { box.innerHTML = `<p class="meta warn">⚠️ ${esc(sane.ok ? t.hidden : t.hiddenSmall)}</p>`; box.dataset.hidden = check.reason || "empty or looping"; }
     else box.innerHTML = `<h4>${esc(t.title)}</h4>${markdown(text)}<div class="meta">${esc(t.meta)}</div>`;
     button.remove();
   } catch (e) {
@@ -710,6 +720,19 @@ async function explainCard(question, card, lang, shown, box, button) {
     state.engine = llm.isLoaded() ? llm.getSession().engine : null; state.engineId = llm.currentEngineId();
     state.loading = llm.isLoading(); updateStatus(); renderAi();
   }
+}
+
+/** A physics calculation done by the app (weight, gravitation, mass of a planet, speed…): exact, with steps, no AI. */
+function answerPhysics(question, res, lang) {
+  const card = res.card ? CARDS.find((c) => c.id === res.card) : null;
+  const near = card ? `<p class="near-h">${esc(lang === "en" ? "Related lesson card:" : "Fiche liée :")}</p><div class="near"><button type="button" class="near-card" data-card="${esc(card.id)}">📘 ${esc(cardTitle(card, lang))}</button></div>` : "";
+  const bubble = addBubble("ai math physics", markdown(renderPhysics(res)) + near
+    + `<div class="meta answer-meta">✅ ${esc(lang === "fr" ? "Calculé par l'app, sans IA" : lang === "de" ? "Von der App gerechnet, ohne KI" : "Worked out by the app, no AI")}</div>`);
+  bubble.dataset.physics = res.intent || res.sub;
+  wireNearCards(bubble, lang);
+  state.lastCard = null; state.lastMath = null;
+  state.lastPhys = { intent: res.intent, params: res.params, recap: res.recap, value: res.value, card: res.card };
+  state.history.push({ role: "user", content: question }, { role: "assistant", content: `${lang === "fr" ? "Résultat vérifié par l'app" : "Result checked by the app"} : ${res.facts || res.recap}` });
 }
 
 const NF = {
@@ -754,18 +777,26 @@ function answerNotFound(question, lang, passages) {
 async function answer(question, { forceAi = false } = {}) {
   const lang = chatLang(question);
   state.lang = lang;
+  const prevQ = state.lastQuestion || "";
+  prevQuestionText = prevQ;
+  state.lastQuestion = question;
+
+  // 0. Physics the app can check (weight, gravitation, mass of a planet, speed…), also follow-ups on it ("et sur la Lune ?").
+  let phys = null;
+  try { phys = solvePhysics(question, { lang, prev: state.lastPhys }); } catch (e) { console.warn("physics engine", e); }
+  if (phys && !forceAi) { answerPhysics(question, phys, lang); return; }
 
   // 1. Maths the app can check: computed exactly, with steps, no AI involved (instant, never wrong).
   let math = null;
   try { math = solveMath(question, { lang, prev: state.lastMath }); } catch (e) { console.warn("maths engine", e); }
-  if (math) { state.lastCard = null; answerMath(question, math, lang); return; }
+  if (math) { state.lastCard = null; state.lastPhys = null; answerMath(question, math, lang); return; }
 
   // 2. The built-in lesson pack: a checked lesson card, shown at once (follow-ups stay on the same topic).
   let hit = null;
   if (!forceAi) { try { hit = findCard(question, { prev: state.lastCard?.id }); } catch (e) { console.warn("lesson pack", e); } }
   const passages = await relevantPassages(question);
   if (hit) { answerCard(question, hit, lang, passages); return; }
-  state.lastCard = null;
+  state.lastCard = null; state.lastPhys = null;
 
   // No AI possible or not downloaded yet: search-only answer.
   if (!state.gpu?.ok || !cached()) {
@@ -790,6 +821,7 @@ async function answer(question, { forceAi = false } = {}) {
   const t0 = performance.now();
   let failed = null;
   let repeated = false;
+  let gaveUp = false;
   const onToken = (full) => {
     text = full;
     if (!frame) frame = requestAnimationFrame(() => {
@@ -809,14 +841,21 @@ async function answer(question, { forceAi = false } = {}) {
       onRetry: () => { if (!text) bubble.innerHTML = `<p class="loading-note">⏳ ${esc(tr("ui.reloading", lang))}</p>`; },
     };
     text = await llm.streamChat(messages, onToken, opts);
-    // 2. Never show the same answer twice (or an answer stuck in a loop): try once more without earlier answers, more varied.
-    if (text && isStale(text)) {
+    // 2. Never show the same answer twice, an answer stuck in a loop, or a non-answer ("POURQUOI ?", 1-2 words, the question
+    //    repeated): try once more without earlier answers, more varied. If that is still bad, say so honestly (below).
+    const sane = (t) => checkAi(t, { question, kind: "free", minWords: small || forceAi ? 4 : 2 }).ok;
+    if (text && (isStale(text) || !sane(text)) || !text.trim()) {
       repeated = true;
+      const firstBad = !!text && !isStale(text) && !sane(text);
       text = "";
       bubble.innerHTML = `<p class="loading-note">⏳ ${esc(tr("ui.rethink", lang))}</p>`;
       const retry = buildMessages(question, passages, mode(), state.history, { lang, dropAnswers: true, noCard });
+      retry.push({ role: "user", content: lang === "fr" ? `${question}\n(Réponds par une explication complète en 2 à 4 phrases, pas par une question.)` : `${question}\n(Answer with a complete explanation in 2 to 4 sentences, not with a question.)` });
+      retry.splice(retry.length - 2, 1);
       text = await llm.streamChat(retry, onToken, { ...opts, gen: GEN_RETRY });
-      if (text && isStale(text)) text = tr("ui.stuck", lang);
+      if (text && isStale(text)) text = firstBad ? "" : tr("ui.stuck", lang);
+      else if (!sane(text)) { gaveUp = true; text = ""; }
+      if (!text.trim() && !gaveUp && firstBad) gaveUp = true;
     }
   } catch (e) {
     failed = e;
@@ -834,6 +873,16 @@ async function answer(question, { forceAi = false } = {}) {
       + (text ? "" : searchOnlyHtml(passages, question, "Meanwhile, here is").replace(/^<p>(.*?)<\/p>/, '<p class="meta">$1</p>'));
     bubble.querySelector(".retry").onclick = () => { bubble.querySelector(".retry").disabled = true; submitQuestion(retryTexts.get(rid)); };
     console.error(failed);
+    return;
+  }
+  if (gaveUp || !text.trim()) {
+    const t = NF[cardLang(lang)];
+    bubble.classList.add("notfound");
+    bubble.innerHTML = `<p><b>${esc(lang === "en" ? "🤷 I couldn't answer this one." : "🤷 Je n'ai pas réussi à répondre à ça.")}</b></p><p>${esc(lang === "en" ? "The small AI only gave a non-answer (too short, or just a question), twice. I'd rather show nothing than something wrong. Try asking it with other words, or look at these cards:" : "Le petit modèle d'IA n'a donné qu'une non-réponse (trop courte, ou juste une question), deux fois. Je préfère ne rien afficher plutôt qu'une erreur. Essaie avec d'autres mots, ou regarde ces fiches :")}</p>`
+      + nearCardsHtml(question, lang) + `<p class="hint">${esc(t.tip)}</p><div class="meta answer-meta warn">${esc(lang === "en" ? "AI couldn't answer · nothing shown" : "L'IA n'a pas su répondre · rien d'affiché")}</div>`;
+    wireNearCards(bubble, lang);
+    bubble.dataset.gaveUp = "1";
+    state.history.push({ role: "user", content: question });
     return;
   }
   bubble.innerHTML = markdown(text || "(no answer)") + sourcesHtml(passages)

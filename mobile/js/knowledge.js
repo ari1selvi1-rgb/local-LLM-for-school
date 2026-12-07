@@ -55,6 +55,7 @@ calculate calculer calcul compute rechnen berechnen find trouver show montrer wr
 quoi quel cest est-ce qu-est-ce
 quand wann quando utiliser utilise utilisent emploie employer verwenden benutzen usare uso
 spiegami spiegare spiega spiegazione che cosa come perche dimmi parlami racconta funziona funktioniert funktionieren bedeutet heisst erzahl erzahle raconte
+coup donc alors oui ca cela celle celui ceux elles ils egal egale egaux equal equals equalling vaut valent combien dann allora quindi
 wer who qui chi example examples exemple exemples beispiel beispiele esempio esempi another autre simplement simply simple einfach semplice semplicemente brievement briefly kurz
 `.split(/\s+/).filter(Boolean));
 // Words that pick a subject (they also count as search words).
@@ -158,10 +159,23 @@ export const byId = (id) => CARDS.find((c) => c.id === id) || null;
 export const MIN_SCORE = 5;
 const FOLLOW_UP = /\b(explain|explique|erklar\w*) (it |that |this |ca |das )?(more|plus|mehr|again|encore|better|mieux|differently|autrement)|\b(more|plus) (detail|detailed|precis|simple|simplement)|\bi (don t|do not|dont|still don t) (understand|get)|\b(je )?(ne )?comprends? pas|\bpas compris|\bverstehe? (das |es )?nicht|\bdon t (you|we|i) need|\bdo (you|we|i) need|\bisn t (it|there)|\bn est ce pas|\bil (ne )?faut (pas|il)|\bfaut il\b|\bpourquoi\b|\bwhy\b|\bwarum\b|\b(another|other|more) example|\bun autre exemple|\bd autres exemples|\bnoch ein beispiel|\bexamples?\b|\bexemples?\b|^(and|but|so|et|mais|alors|donc|und|aber|also)\b|\bwhat about\b|\bet (si|pour|avec)\b|\bthe same\b|\bpareil\b|\bc est (faux|juste|vrai)|\bare you sure|\bt es sur|\bwrong\b/;
 
-/** Is this question a follow-up ("explain more", "don't you need a comma?", "and why?")? */
+const CONNECTOR_START = /^(du coup|donc|alors|et|ok|ok et|mais|et alors|en fait|so|and|then|ok so|but|well|and so|so then|und|aber|dann|allora|quindi|e|ma)\b/;
+const ANAPHORA = /\b(elle|elles|il|ils|ca|cela|celle|celui|ceux|cette|ce dernier|son|sa|ses|leur|leurs|it|its|that|this|they|them|those|these|er|sie|es|das|dies)\b/;
+export const ASKS_VALUE = /\b(egal\w*|equals?|vaut|valent|combien|how much|how many|what is it|what s it|resultat|result|valeur|value|formule|formula|unite|unit|gleich|quanto)\b/;
+const wordCount = (f) => f.split(/\s+/).filter(Boolean).length;
+/** Does the question point back to the previous topic ("elle est égale à quoi ?", "du coup ?", "and what is it equal to?")? */
+export function isAnaphoric(question) {
+  const f = fold(question).replace(/\s+/g, " ").trim();
+  return wordCount(f) <= 10 && (ANAPHORA.test(f) || CONNECTOR_START.test(f));
+}
+
+/** Is this question a follow-up ("explain more", "don't you need a comma?", "and why?", "so what is it equal to?")? */
 export function isFollowUp(question) {
   const f = fold(question).replace(/\s+/g, " ").trim();
-  return FOLLOW_UP.test(f) || tokens(f).length === 0;
+  if (FOLLOW_UP.test(f) || tokens(f).length === 0) return true;
+  if (isAnaphoric(question)) return true;
+  // very short question about a value, with no topic word of its own ("égal à combien ?", "how much?")
+  return wordCount(f) <= 7 && ASKS_VALUE.test(f) && tokens(f, VOCAB).filter((t) => KW_VOCAB.has(t) && !subjectWords().has(t)).length <= 1;
 }
 
 /** Score every card for a question. Returns [{card, score, kwHits:[...]}] best first. */
@@ -202,7 +216,8 @@ export function findCard(question, { prev = null } = {}) {
   if (prevCard && isFollowUp(question)) {
     const prevKw = index.find((d) => d.card.id === prev).kw;
     // A different card wins only if it clearly brings a new topic (a key word the previous card doesn't have).
-    const other = ranked.find((r) => r.card.id !== prev && r.score >= MIN_SCORE && r.kwHits.some((t) => !prevKw.has(t) && idf(t) >= 2));
+    const anaphoric = isAnaphoric(question) || ASKS_VALUE.test(fold(question));
+    const other = ranked.find((r) => r.card.id !== prev && r.score >= (anaphoric ? 2 * MIN_SCORE : MIN_SCORE) && r.kwHits.some((t) => !prevKw.has(t) && idf(t) >= (anaphoric ? 2.5 : 2)));
     const own = ranked.find((r) => r.card.id === prev);
     if (!other || (own && own.score >= other.score)) return { card: prevCard, score: own?.score || 0, followUp: true };
     return { card: other.card, score: other.score, followUp: false };
@@ -233,13 +248,53 @@ export function nextSection(card, shown, question) {
   return best;
 }
 
+/** Split a card (main text and "more" sections) into its bullets / lines. */
+function cardChunks(card, lang) {
+  const texts = [pick(card, lang), ...(card.more || []).map((m) => pick(m, lang))];
+  const chunks = [];
+  for (const text of texts) {
+    let cur = null;
+    for (const line of text.split("\n")) {
+      if (/^\s{2,}\S/.test(line) && cur) cur += "\n" + line;
+      else { if (cur) chunks.push(cur); cur = line; }
+    }
+    if (cur) chunks.push(cur);
+  }
+  return chunks.filter((c) => c.trim().length > 12);
+}
+
+/**
+ * For a follow-up like "elle est égale à quoi ?": the part of the card that answers it (a bullet with the formula / value
+ * that is about the topic of the previous question). Returns the markdown chunk or null when nothing on the card clearly answers.
+ */
+export function focusedPart(card, question, lang, prevQuestion = "") {
+  const f = fold(question);
+  const wantsValue = ASKS_VALUE.test(f);
+  const q = new Set(tokens(question, VOCAB));
+  const pq = new Set(tokens(prevQuestion, VOCAB));
+  const title = new Set(tokens(`${card.t.fr} ${card.t.en}`));
+  let best = null, bestScore = 0, second = 0;
+  for (const c of cardChunks(card, lang)) {
+    const ct = new Set(tokens(c));
+    let sc = 0;
+    for (const w of q) if (ct.has(w)) sc += idf(w);
+    for (const w of pq) if (ct.has(w) && !q.has(w)) sc += 0.7 * idf(w);
+    if (!sc && !(wantsValue && !pq.size)) { /* no topical overlap at all */ }
+    const hasValue = /=|\d/.test(c);
+    if (wantsValue && hasValue && sc > 0) sc += 2.5;
+    else if (wantsValue && hasValue && title.size) { for (const w of title) if (ct.has(w)) { sc += 1; break; } }
+    if (sc > bestScore) { second = bestScore; bestScore = sc; best = c; } else if (sc > second) second = sc;
+  }
+  return bestScore >= 3 && best ? best.replace(/^\s*[-•]\s+/, "").trim() : null;
+}
+
 const pick = (obj, lang) => obj?.[lang === "fr" || lang === "de" ? "fr" : "en"] ?? obj?.fr ?? "";
 export const cardTitle = (card, lang) => pick(card.t, lang);
 export const subjectName = (card, lang) => SUBJECTS[card.s]?.[lang] || SUBJECTS[card.s]?.en || card.s;
 
 const L = {
-  fr: { head: "Fiche de cours", more: "Plus de détails", meta: "📘 Fiche de cours de l'app (vérifiée), sans IA", done: "J'ai déjà montré tout ce que ma fiche dit sur ce sujet. Rappel de la règle :", ask: "Si ce n'est toujours pas clair, demande à ton prof ou relis ton cours." },
-  en: { head: "Lesson card", more: "More detail", meta: "📘 From the app's lesson pack (checked), no AI", done: "I've already shown everything my card says about this. The rule again, in short:", ask: "If it's still not clear, ask your teacher or check your course." },
+  fr: { head: "Fiche de cours", more: "Plus de détails", part: "Ce que dit la fiche à ce sujet", meta: "📘 Fiche de cours de l'app (vérifiée), sans IA", done: "J'ai déjà montré tout ce que ma fiche dit sur ce sujet. Rappel de la règle :", ask: "Si ce n'est toujours pas clair, demande à ton prof ou relis ton cours." },
+  en: { head: "Lesson card", more: "More detail", part: "What the card says about this", meta: "📘 From the app's lesson pack (checked), no AI", done: "I've already shown everything my card says about this. The rule again, in short:", ask: "If it's still not clear, ask your teacher or check your course." },
 };
 const lt = (lang) => (lang === "fr" || lang === "de" ? L.fr : L.en);
 
@@ -251,8 +306,9 @@ function ruleSummary(card, lang) {
 }
 
 /** Markdown shown in the chat. section: -1 = main card, n = card.more[n], "done" = everything already shown. */
-export function renderCard(card, lang, section = -1) {
+export function renderCard(card, lang, section = -1, part = null) {
   const t = lt(lang);
+  if (part) return `📘 **${t.head} · ${subjectName(card, lang)} › ${cardTitle(card, lang)}** — *${t.part}*\n\n${part}`;
   const head = `📘 **${t.head} · ${subjectName(card, lang)} › ${cardTitle(card, lang)}**`;
   if (section === "done") return `${head}\n\n${t.done}\n\n${ruleSummary(card, lang)}\n\n${t.ask}`;
   if (section >= 0) return `${head} — *${t.more}*\n\n${pick(card.more[section], lang)}`;
@@ -299,6 +355,22 @@ export function groundedCheck(text, card) {
   }
   return { ok: true };
 }
+
+/**
+ * Subject words in an AI text that belong to OTHER cards (a rare key word of the pack, e.g. "inertie" in a gravitation explanation)
+ * and are neither on this card nor in the question: the small model dragged in a concept the card doesn't have.
+ */
+export function foreignTerms(text, card, extraText = "") {
+  const have = new Set((fold(`${card.t.fr} ${card.t.en} ${card.kw} ${cardText(card)} ${extraText}`).match(/[a-z0-9]+/g) || []).map((w) => w.slice(0, 5)));
+  const out = new Set();
+  for (const w of words(text)) {
+    if (w.length < 6 || have.has(w.slice(0, 5))) continue;
+    const t = norm(w);
+    if (KW_VOCAB.has(t) && idf(t) >= 2.5) out.add(t);
+  }
+  return [...out];
+}
+export const cardPlainText = (card) => `${card.fr} ${card.en} ${(card.more || []).map((m) => `${m.fr} ${m.en}`).join(" ")}`;
 
 /** Cards grouped by subject, for the Lessons tab. */
 /** Lessons-tab search: title substring matches first (works while typing), then ranked matches. */

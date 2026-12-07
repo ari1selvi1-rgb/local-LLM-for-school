@@ -152,6 +152,21 @@ F(Δl) graph: straight line through the origin, **slope k** (in the elastic rang
 Elastic energy: E = ½·k·Δl².
 Springs **in series**: 1/k = 1/k₁ + 1/k₂ (softer); **in parallel**: k = k₁ + k₂ (stiffer).`),
 
+c("ph-masse-planetes", "Masse de la Terre / des planètes (et leur « poids »)", "Mass of the Earth / of planets (and their \"weight\")",
+"masse de la terre poids de la terre combien pese la terre masse des planetes poids d une planete masse de la lune masse du soleil masse de mars jupiter planete astre g = g m / r2 5.97 10 24 kg weight of the earth mass of the earth how much does the earth weigh planet mass solar system attraction du soleil sur la terre",
+`**Le « poids » d'une planète n'a pas de sens seul** : le poids est la force d'attraction d'un astre sur un **objet** (P = m·g). Pour la Terre elle-même, on calcule sa **masse**.
+- **Masse de la Terre** : à la surface, m·g = G·m·M/R², donc **M = g·R² / G**. Avec g = 9,81 N/kg, R = 6,371·10⁶ m, G = 6,67·10⁻¹¹ N·m²/kg² : M ≈ **5,97·10²⁴ kg**.
+- Autres astres (masse, g à la surface) : Lune **7,34·10²² kg** (1,62 N/kg) ; Mars **6,42·10²³ kg** (3,71) ; Jupiter **1,90·10²⁷ kg** (24,8) ; Soleil **1,99·10³⁰ kg** (274).
+- **Force du Soleil sur la Terre** : F = G·M_S·M_T / d² avec d = 1,496·10¹¹ m → F ≈ **3,5·10²² N**. Terre–Lune (d = 3,84·10⁸ m) : F ≈ **2,0·10²⁰ N**.
+- La force est la même sur les deux corps (action-réaction), mais la Terre, bien plus massive, accélère beaucoup moins.`,
+`**A planet's "weight" isn't defined on its own**: weight is the pull of a body on an **object** (W = m·g). For the Earth itself we compute its **mass**.
+- **Mass of the Earth**: at the surface m·g = G·m·M/R², so **M = g·R² / G**. With g = 9.81 N/kg, R = 6.371·10⁶ m, G = 6.67·10⁻¹¹ N·m²/kg²: M ≈ **5.97·10²⁴ kg**.
+- Other bodies (mass, surface g): Moon **7.34·10²² kg** (1.62 N/kg); Mars **6.42·10²³ kg** (3.71); Jupiter **1.90·10²⁷ kg** (24.8); Sun **1.99·10³⁰ kg** (274).
+- **Sun's pull on the Earth**: F = G·M_S·M_E / d² with d = 1.496·10¹¹ m → F ≈ **3.5·10²² N**. Earth–Moon (d = 3.84·10⁸ m): F ≈ **2.0·10²⁰ N**.
+- The force is the same on both bodies (action–reaction), but the much heavier Earth accelerates far less.`,
+[[`**g change avec l'altitude** : g(h) = G·M / (R + h)² (distance depuis le **centre**). À 400 km (station spatiale) : g ≈ **8,69 N/kg**, soit environ 89 % de g à la surface. Les astronautes « flottent » car ils sont en **chute libre**, pas parce qu'il n'y a plus de gravité.`,
+`**g changes with altitude**: g(h) = G·M / (R + h)² (distance from the **centre**). At 400 km (space station): g ≈ **8.69 N/kg**, about 89% of surface g. Astronauts "float" because they are in **free fall**, not because gravity is gone.`]]),
+
 c("ph-masse-volumique", "Masse volumique (densité)", "Density",
 "masse volumique densite rho m/v kg/m3 g/cm3 flotte coule eau 1000 density mass volume",
 `**Masse volumique** : **ρ = m / V** (kg/m³ ou g/cm³ ; 1 g/cm³ = 1000 kg/m³).

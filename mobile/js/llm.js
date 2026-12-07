@@ -33,6 +33,8 @@ const hooks = {
   slowMs: Number(params.get("mock-token-ms")) || undefined,
   parrot: params.has("mock-parrot"), // test: the fake AI copies its previous answer, like the real 0.5B did
   cardWrong: params.has("mock-card-wrong"), // test: the fake AI gives the wrong relative-clause rule seen on ARI's phone
+  tiny: 0, // test: the next N free-form fake answers are the 0.5B's non-answer "POURQUOI ?"
+  cardNonsense: false, // test: the fake AI explains a card with invented physics (seen on ARI's phone)
   mathWrong: params.has("mock-math-wrong"), // test: the fake AI contradicts the verified maths
   firstTokenMs: 120000, // no first token for this long = the engine is dead
   tokenMs: 60000,       // no next token for this long = the engine is dead
@@ -231,6 +233,8 @@ function mockText(req, id) {
   const prevAnswer = [...msgs].reverse().find((m) => m.role === "assistant")?.content;
   // The real 0.5B model copied its previous answer word for word at temperature 0.3. Reproduce that (unless the request is a retry).
   if (hooks.parrot && prevAnswer && (req.temperature ?? 1) < 0.75) return prevAnswer;
+  if (hooks.tiny > 0 && !/CALCUL VÉRIFIÉ|GEPRÜFTE RECHNUNG|VERIFIED CALCULATION|LESSON CARD|FICHE DE COURS|LERNKARTE/.test(sys)) { hooks.tiny -= 1; return "POURQUOI ?"; }
+  if (hooks.cardNonsense && /LESSON CARD|FICHE DE COURS|LERNKARTE/.test(sys)) return "La gravité se décompose en deux parties : la force verticale et l'inertie (force horizontale). Le poids total de la Terre est donc égal à la force verticale du sol au centre de la Terre et à la force horizontale due à l'inertie.";
   if (/CALCUL VÉRIFIÉ|GEPRÜFTE RECHNUNG|VERIFIED CALCULATION/.test(sys)) {
     if (hooks.mathWrong) return "On applique la formule : donc $(5-3)^2 = 25 - 30 + 9 = 0$.";
     return "L'identité remarquable évite de calculer la parenthèse d'abord : on élève chaque terme au carré et on ajoute le double produit, avec le bon signe.";
