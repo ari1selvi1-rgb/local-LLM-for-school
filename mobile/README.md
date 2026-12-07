@@ -71,6 +71,23 @@ them in the browser cache. You can delete them in the **AI** tab.
 - Photo reading (OCR) works best on clear, printed or neat handwriting; messy handwriting gives poor text.
 - The phone models are small: they are fine for explanations and simple maths, weaker at long calculations.
 
+## Version 0.5.1 — hotfix: real methods instead of dead ends
+
+- **ARI's bug (iPhone, v0.5.0 · 44382b):** “Comment factoriser avec une identité remarquable ?” got the card's
+  “J'ai déjà montré tout ce que ma fiche dit…” plus a hidden AI explanation: a dead end. Now a *how* question
+  (comment, méthode, factoriser, développer, étapes… or the *Step by step* chip) shows the card's **step-by-step method**:
+  how to read the identities backwards, find $a$ and $b$, check the middle term $2ab$, check by expanding, 4 worked
+  examples ($x^2+6x+9$, $4x^2-12x+9$, $4x^2-9$, $25-x^2$) and the common mistakes.
+- **Factoriser with steps** (maths engine, no AI): “factorise 9x^2-16” → spot the two squares, $a = 3x$, $b = 4$, difference
+  of squares, result, check by expanding. $25 - x^2$ now gives $(5-x)(5+x)$.
+- **Never a dead end:** asking again after everything was shown gives a **new worked example solved by the app** (with every
+  step, “checked by the app”), or the card again point by point — never “J'ai déjà montré tout…”.
+- **Audit:** only 4 of the 404 cards had extra sections, so a follow-up on almost any card hit the dead end. Methods with worked
+  examples were added for the main maths cards (identités, développer/factoriser, équations 1er/2e degré, systèmes, fractions,
+  Pythagore, puissances) and physics cards (poids/masse, MRU, MRUA, masse volumique, lois de Newton), in `js/pack/methods.js`.
+  They are added after the search index is built, so they never change which card a question finds.
+- Still not tested with the real AI model on an iPhone: everything above is deterministic (no AI) and tested with the fake AI.
+
 ## Version 0.5.0 — the app checks physics itself, honest AI, book PDFs, new icon
 
 - **Physics solver with no AI** (`js/physics.js`): weight P = m·g on Earth, Moon and the planets, universal gravitation, planet mass from g and R

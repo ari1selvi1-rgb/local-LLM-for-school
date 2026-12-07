@@ -2,7 +2,7 @@
 import { chunkPages } from "./chunking.js";
 import { search, matchedTerms, fold } from "./retrieval.js";
 import { buildMessages, quizMessages, GEN, GEN_RETRY, GEN_MATH, GEN_CARD, isRepeat, isLooping } from "./prompts.js";
-import { findCard, nearestCards, nextSection, focusedPart, isAnaphoric, pointsBack, ASKS_VALUE, renderCard, cardMeta, cardFacts, cardHistoryText, groundedCheck, cardsBySubject, cardTitle, searchCards, SUBJECTS, CARDS } from "./knowledge.js";
+import { asksHow, bestHowSection, practiceHead, findCard, nearestCards, nextSection, focusedPart, isAnaphoric, pointsBack, ASKS_VALUE, renderCard, cardMeta, cardFacts, cardHistoryText, groundedCheck, cardsBySubject, cardTitle, searchCards, SUBJECTS, CARDS } from "./knowledge.js";
 import { solveMath, renderSolution, factsFor, contradicts } from "./mathengine.js";
 import { solvePhysics, renderPhysics } from "./physics.js";
 import { checkAi } from "./aicheck.js";
@@ -16,7 +16,7 @@ import * as llm from "./llm.js";
 import { tr, langFrom, errorKey, errorDetail } from "./errors.js";
 import { detectLanguage } from "./lang.js";
 
-export const APP_VERSION = "0.5.0";
+export const APP_VERSION = "0.5.1";
 const $ = (id) => document.getElementById(id);
 const base = new URL("..", import.meta.url); // the app folder, works under any path (GitHub Pages)
 const asset = (p) => new URL(p, base).href;
@@ -713,24 +713,54 @@ const CARD_EXPLAIN = {
 };
 const cardLang = (lang) => (lang === "fr" || lang === "de" ? "fr" : "en");
 
+/** A worked example for a card, solved by the app's maths/physics engines (a different one each time). */
+function practiceExample(card, lang, st) {
+  const list = card.practice || [];
+  for (let k = 0; k < list.length; k++) {
+    const i = st.practice || 0;
+    st.practice = i + 1;
+    const q = list[i % list.length];
+    let body = "";
+    try { const m = solveMath(q, { lang }); if (m && m.kind !== "error") body = renderSolution(m, lang); } catch { /* next */ }
+    if (!body) { try { const p = solvePhysics(q, { lang }); if (p) body = renderPhysics(p); } catch { /* next */ } }
+    if (body) {
+      const tip = lang === "en" ? "Try it yourself: type a similar exercise and the app solves it with every step." : "À toi : écris un exercice du même genre et l'app le résout avec toutes les étapes.";
+      return `${practiceHead(card, lang)}\n\n${lang === "en" ? "Example" : "Exemple"} : *${q}*\n\n${body}\n\n👉 ${tip}`;
+    }
+  }
+  return "";
+}
+
 /** Answer from a built-in lesson card: instant, no AI. Follow-ups show the card's next section instead of repeating it. */
 function answerCard(question, hit, lang, passages = []) {
   const { card } = hit;
   let section = -1;
   let part = null;
+  let practice = "";
+  // v0.5.1: "Comment factoriser… ?" (or the "Step by step" chip) shows the card's step-by-step method with examples.
+  const wantsHow = asksHow(question) || mode() === "steps";
   if (state.lastCard?.id === card.id) {
     // "Du coup elle est égale à quoi ?": show the part of the card that answers it, if there is one.
     if (hit.followUp && (pointsBack(question) || ASKS_VALUE.test(fold(question)))) part = focusedPart(card, question, lang, prevQuestionText);
     if (!part) {
-      const n = nextSection(card, state.lastCard.shown, question);
-      section = n >= 0 ? n : "done";
+      const shown = state.lastCard.shown;
+      let n = nextSection(card, shown, question);
+      if (wantsHow) { const h = bestHowSection(card, question, shown); if (h >= 0 && !shown.has(h)) n = h; }
+      if (n >= 0) section = n;
+      else {
+        // Everything on the card was shown: never a dead end. Next level = a new worked example done by the app's
+        // engines (checked, with every step), else the card again point by point.
+        practice = practiceExample(card, lang, state.lastCard);
+        section = practice ? -2 : "review";
+      }
     }
   } else {
-    state.lastCard = { id: card.id, shown: new Set() };
+    state.lastCard = { id: card.id, shown: new Set(), practice: 0 };
+    if (wantsHow) { const h = bestHowSection(card, question); if (h >= 0) section = h; }
   }
   if (typeof section === "number" && section >= 0) state.lastCard.shown.add(section);
   state.lastMath = null; state.lastPhys = null;
-  const bubble = addBubble("ai card", markdown(renderCard(card, lang, section, part)) + (section === -1 && !part ? sourcesHtml(passages.slice(0, 2)).replace(/<button[^>]*class="cite"[^>]*>(\d+)<\/button>/g, "[$1]") : ""));
+  const bubble = addBubble("ai card", practice ? markdown(practice) : markdown(renderCard(card, lang, section, part)) + (section === -1 && !part ? sourcesHtml(passages.slice(0, 2)).replace(/<button[^>]*class="cite"[^>]*>(\d+)<\/button>/g, "[$1]") : ""));
   bubble.dataset.card = card.id;
   state.history.push({ role: "user", content: question }, { role: "assistant", content: cardHistoryText(card, lang) });
   const t = CARD_EXPLAIN[cardLang(lang)];

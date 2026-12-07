@@ -387,9 +387,13 @@ const T = {
     dist: "On développe avec la double distributivité (chaque terme de la 1re parenthèse multiplie chaque terme de la 2e) :",
     distSimple: "On développe (distributivité) :", expand: "On développe et on réduit :",
     factorCommon: "On met le facteur commun ${F}$ en évidence :",
-    factorDiff: "C'est la forme $a^2 - b^2 = (a-b)(a+b)$ avec $a = {A}$ et $b = {B}$ :",
-    factorSqPlus: "C'est la forme $a^2 + 2ab + b^2 = (a+b)^2$ avec $a = {A}$ et $b = {B}$ :",
-    factorSqMinus: "C'est la forme $a^2 - 2ab + b^2 = (a-b)^2$ avec $a = {A}$ et $b = {B}$ :",
+    factorDiff: "3. C'est la forme $a^2 - b^2 = (a-b)(a+b)$ avec $a = {A}$ et $b = {B}$ :",
+    factorSqPlus: "3. C'est la forme $a^2 + 2ab + b^2 = (a+b)^2$ avec $a = {A}$ et $b = {B}$ :",
+    factorSqMinus: "3. C'est la forme $a^2 - 2ab + b^2 = (a-b)^2$ avec $a = {A}$ et $b = {B}$ :",
+    recogSquares: "1. On repère deux carrés : ${A2} = ({A})^2$ et ${B2} = ({B})^2$. Donc $a = {A}$ et $b = {B}$.",
+    recogMid: "2. On contrôle le terme du milieu (le double produit) : $2 \\cdot {A} \\cdot {B} = {M}$. C'est bien le terme du milieu, avec le signe {S} : on utilise $(a {S} b)^2$.",
+    recogDiff: "2. Il n'y a que deux termes séparés par un « moins » : c'est une différence de deux carrés, $a^2 - b^2 = (a-b)(a+b)$.",
+    checkExpand: "Vérification en redéveloppant :",
     factorRoots: "On cherche deux nombres dont la somme vaut ${S}$ et le produit ${P}$ : ce sont ${R1}$ et ${R2}$.",
     noFactor: "Cette expression ne se factorise pas avec des nombres rationnels.",
     moveSides: "On met les termes en ${X}$ à gauche et les nombres à droite :",
@@ -416,9 +420,13 @@ const T = {
     dist: "Ausmultiplizieren (jeder Term der 1. Klammer mal jeden Term der 2.):",
     distSimple: "Ausmultiplizieren:", expand: "Ausmultiplizieren und zusammenfassen:",
     factorCommon: "Gemeinsamen Faktor ${F}$ ausklammern:",
-    factorDiff: "Das ist $a^2 - b^2 = (a-b)(a+b)$ mit $a = {A}$ und $b = {B}$:",
-    factorSqPlus: "Das ist $a^2 + 2ab + b^2 = (a+b)^2$ mit $a = {A}$ und $b = {B}$:",
-    factorSqMinus: "Das ist $a^2 - 2ab + b^2 = (a-b)^2$ mit $a = {A}$ und $b = {B}$:",
+    factorDiff: "3. Das ist $a^2 - b^2 = (a-b)(a+b)$ mit $a = {A}$ und $b = {B}$:",
+    factorSqPlus: "3. Das ist $a^2 + 2ab + b^2 = (a+b)^2$ mit $a = {A}$ und $b = {B}$:",
+    factorSqMinus: "3. Das ist $a^2 - 2ab + b^2 = (a-b)^2$ mit $a = {A}$ und $b = {B}$:",
+    recogSquares: "1. Wir finden zwei Quadrate: ${A2} = ({A})^2$ und ${B2} = ({B})^2$. Also $a = {A}$ und $b = {B}$.",
+    recogMid: "2. Wir prüfen den mittleren Term (das doppelte Produkt): $2 \\cdot {A} \\cdot {B} = {M}$. Das ist der mittlere Term, mit dem Zeichen {S}: also $(a {S} b)^2$.",
+    recogDiff: "2. Nur zwei Terme mit einem Minus dazwischen: eine Differenz von zwei Quadraten, $a^2 - b^2 = (a-b)(a+b)$.",
+    checkExpand: "Kontrolle durch Ausmultiplizieren:",
     factorRoots: "Zwei Zahlen mit Summe ${S}$ und Produkt ${P}$: ${R1}$ und ${R2}$.",
     noFactor: "Dieser Ausdruck lässt sich mit rationalen Zahlen nicht faktorisieren.",
     moveSides: "Terme mit ${X}$ nach links, Zahlen nach rechts:",
@@ -445,9 +453,13 @@ const T = {
     dist: "Expand: multiply each term of the 1st bracket by each term of the 2nd:",
     distSimple: "Expand (distribute):", expand: "Expand and simplify:",
     factorCommon: "Take out the common factor ${F}$:",
-    factorDiff: "This is $a^2 - b^2 = (a-b)(a+b)$ with $a = {A}$ and $b = {B}$:",
-    factorSqPlus: "This is $a^2 + 2ab + b^2 = (a+b)^2$ with $a = {A}$ and $b = {B}$:",
-    factorSqMinus: "This is $a^2 - 2ab + b^2 = (a-b)^2$ with $a = {A}$ and $b = {B}$:",
+    factorDiff: "3. This is $a^2 - b^2 = (a-b)(a+b)$ with $a = {A}$ and $b = {B}$:",
+    factorSqPlus: "3. This is $a^2 + 2ab + b^2 = (a+b)^2$ with $a = {A}$ and $b = {B}$:",
+    factorSqMinus: "3. This is $a^2 - 2ab + b^2 = (a-b)^2$ with $a = {A}$ and $b = {B}$:",
+    recogSquares: "1. Spot two squares: ${A2} = ({A})^2$ and ${B2} = ({B})^2$. So $a = {A}$ and $b = {B}$.",
+    recogMid: "2. Check the middle term (twice the product): $2 \\cdot {A} \\cdot {B} = {M}$. That is the middle term, with the sign {S}: so it is $(a {S} b)^2$.",
+    recogDiff: "2. Only two terms with a minus between them: a difference of two squares, $a^2 - b^2 = (a-b)(a+b)$.",
+    checkExpand: "Check by expanding again:",
     factorRoots: "Find two numbers that add to ${S}$ and multiply to ${P}$: ${R1}$ and ${R2}$.",
     noFactor: "This expression does not factor with rational numbers.",
     moveSides: "Put the ${X}$ terms on the left and the numbers on the right:",
@@ -609,12 +621,14 @@ const isTrivial = (f) => { const [t] = f.terms.values(); return f.termCount() ==
 function factorCore(p, lang) {
   const ts = p.sorted();
   if (ts.length === 2) {
-    const [a, b] = ts;
+    let [a, b] = ts;
+    if (a.c.sign() < 0 && b.c.sign() > 0) [a, b] = [b, a]; // 25 - x^2 = (5 - x)(5 + x)
     if (a.c.sign() > 0 && b.c.sign() < 0) {
       const ra = monoSqrt(a), rb = monoSqrt({ m: b.m, c: b.c.neg() });
       if (ra && rb) {
         const A = termLatex(ra.m, ra.c), B = termLatex(rb.m, rb.c);
-        return { tex: `(${A} - ${B})(${A} + ${B})`, steps: [w(lang, "factorDiff", { A, B })] };
+        const A2 = termLatex(a.m, a.c), B2 = termLatex(b.m, b.c.neg());
+        return { tex: `(${A} - ${B})(${A} + ${B})`, steps: [w(lang, "recogSquares", { A, B, A2, B2 }), w(lang, "recogDiff"), w(lang, "factorDiff", { A, B })] };
       }
     }
   }
@@ -625,8 +639,9 @@ function factorCore(p, lang) {
       const mid = termPoly(ts[k]);
       const twoAB = termPoly({ m: ra.m, c: ra.c }).mul(termPoly({ m: rb.m, c: rb.c })).scale(new R(2n));
       const A = termLatex(ra.m, ra.c), B = termLatex(rb.m, rb.c);
-      if (mid.eq(twoAB)) return { tex: `(${A} + ${B})^2`, steps: [w(lang, "factorSqPlus", { A, B })] };
-      if (mid.eq(twoAB.neg())) return { tex: `(${A} - ${B})^2`, steps: [w(lang, "factorSqMinus", { A, B })] };
+      const A2 = termLatex(ts[i].m, ts[i].c), B2 = termLatex(ts[j].m, ts[j].c), M = twoAB.toLatex();
+      if (mid.eq(twoAB)) return { tex: `(${A} + ${B})^2`, steps: [w(lang, "recogSquares", { A, B, A2, B2 }), w(lang, "recogMid", { A, B, M, S: "+" }), w(lang, "factorSqPlus", { A, B })] };
+      if (mid.eq(twoAB.neg())) return { tex: `(${A} - ${B})^2`, steps: [w(lang, "recogSquares", { A, B, A2, B2 }), w(lang, "recogMid", { A, B, M, S: "-" }), w(lang, "factorSqMinus", { A, B })] };
     }
   }
   const vars = p.vars();
@@ -666,6 +681,7 @@ function factor(tree, lang) {
   let f = commonFactor(p);
   let rest = p;
   let pre = "";
+  if (f.toLatex() === "-1" && p.termCount() === 2 && factorCore(p, lang)) f = commonFactor(toPoly({ type: "num", v: new R(1n) }));
   if (!isTrivial(f)) {
     rest = divideByMonomial(p, f);
     pre = f.toLatex() === "-1" ? "-" : f.toLatex();
@@ -677,6 +693,7 @@ function factor(tree, lang) {
     steps.push(...core.steps);
     result = `${pre}${core.tex}`;
     steps.push(disp(`${p.toLatex()} = ${result}`));
+    if (/recog/.test(JSON.stringify(core.steps)) || core.steps.some((x) => /\(a-b\)\(a\+b\)|\(a[+-]b\)\^2/.test(x))) steps.push(w(lang, "checkExpand"), disp(`${result} = ${p.toLatex()} \\; \\checkmark`));
   } else if (pre) {
     result = `${pre}(${rest.toLatex()})`;
   } else {

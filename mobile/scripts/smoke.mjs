@@ -183,7 +183,7 @@ const shot = (page, name) => page.screenshot({ path: join(shots, name) });
   await page.waitForTimeout(1200);
   check(/AI downloaded/.test(await page.textContent("#status")), `cached model + new session → pill says “AI downloaded”, not Ready (“${(await page.textContent("#status")).trim()}”)`);
   check(await page.evaluate(() => window.__schoolTest.hooks.loadCount) === 0, "the AI is NOT loaded at startup (no crash loop if iOS kills it)");
-  check(/^v0\.5\.0 · [0-9a-f]{6}/.test((await page.textContent("#verBadge")).trim()), `app version + build shown in the header: ${(await page.textContent("#verBadge")).trim()}`);
+  check(/^v0\.5\.1 · [0-9a-f]{6}/.test((await page.textContent("#verBadge")).trim()), `app version + build shown in the header: ${(await page.textContent("#verBadge")).trim()}`);
   // a question sent while the AI is still loading must wait for it, then be answered
   await tab(page, "lessons");
   await page.setInputFiles("#fileInput", [join(examples, "maths-linear-equations.md")]);
@@ -612,6 +612,71 @@ const shot = (page, name) => page.screenshot({ path: join(shots, name) });
   await browser.close();
 }
 
+// ---------- 2h. v0.5.1 hotfix: "Comment factoriser avec une identité remarquable ?" is never a dead end ----------
+{
+  const browser = await chromium.launch({ executablePath: CHROME });
+  const { ctx, page } = await newContext(browser, { locale: "fr-CH" });
+  page.on("dialog", (d) => d.accept());
+  const small16 = "Qwen2.5-0.5B-Instruct-q4f16_1-MLC";
+  await page.addInitScript((id) => { try { if (!localStorage.getItem("mock-ai-downloaded")) localStorage.setItem("mock-ai-downloaded", id); } catch { /* ignore */ } }, small16);
+  await page.goto(`${url}?mock-ai&no-sw&mock-token-ms=4&mock-load-ms=20`);
+  await ready(page);
+  let n = 0;
+  const ask = async (q) => {
+    n += 1;
+    await page.fill("#question", q);
+    await page.click("#send");
+    await page.waitForFunction((k) => document.querySelectorAll(".bubble.ai .answer-meta").length >= k, n, { timeout: 20000 });
+    return page.locator(".bubble.ai").nth(n - 1);
+  };
+  const txt = async (b) => (await b.innerText()).replace(/\s+/g, " ");
+  const DEAD = /déjà montré tout|already shown everything/;
+  // ARI's exact sequence: the identities card first, then his question (a follow-up on the same card)
+  const a1 = await ask("C'est quoi les identités remarquables ?");
+  check(await a1.evaluate((el) => el.dataset.card === "ma-identites"), "“C'est quoi les identités remarquables ?” → identities card");
+  const a2 = await ask("Comment factoriser avec une identité remarquable?");
+  const t2 = await txt(a2);
+  check(!DEAD.test(t2) && /Méthode pas à pas/.test(t2) && /à l'envers/.test(t2) && /redéveloppant/.test(t2) && /Erreurs fréquentes/.test(t2), `ARI's question after the card → the factorising METHOD, not the dead end: “${t2.slice(0, 120)}…”`);
+  check(/x2\+6x\+9|x\^2 \+ 6x \+ 9|x2 \+ 6x \+ 9/.test(t2.replace(/\s/g, " ")) || /6x/.test(t2), "…with worked examples (x²+6x+9, 4x²−12x+9, 4x²−9, 25−x²)");
+  await shot(page, "51-hotfix-factoriser-methode.png");
+  // Asking again and again: always the next level of detail, never "J'ai déjà montré tout…"
+  const a3 = await ask("Comment factoriser avec une identité remarquable?");
+  const a4 = await ask("Comment factoriser avec une identité remarquable?");
+  const a5 = await ask("Je comprends pas, explique encore");
+  const t3 = await txt(a3), t4 = await txt(a4), t5 = await txt(a5);
+  check(![t3, t4, t5].some((t) => DEAD.test(t)), "asking the same thing 3 more times → never “J'ai déjà montré tout…”");
+  check([t3, t4, t5].some((t) => /Exemple détaillé, vérifié par l'app/.test(t) && /Calcul vérifié par l'app/.test(t)), `…once the card is used up → a new worked example done by the app with every step: “${(t4 || "").slice(0, 120)}…”`);
+  check(new Set([t2, t3, t4, t5]).size === 4, "…and each answer is different");
+  await shot(page, "52-hotfix-exemple-detaille.png");
+  // ARI's question in a fresh chat (first question) → the method straight away
+  await page.reload(); await ready(page); n = 0;
+  const b1 = await ask("Comment factoriser avec une identité remarquable?");
+  check(/Méthode pas à pas/.test(await txt(b1)) && /factoriser avec une identité/.test(await txt(b1)), "ARI's question as the first question → the method straight away");
+  // The factoriser of the maths engine, checked by the app
+  const f1 = await ask("factorise 9x^2-16");
+  const f1t = (await f1.innerText()).replace(/[−–]/g, "-");
+  check(/deux carrés/.test(f1t) && /différence de deux carrés/.test(f1t) && /Vérification en redéveloppant/.test(f1t) && /Calcul vérifié par l'app/.test(f1t), "“factorise 9x^2-16” → recognises a²−b², finds a = 3x, b = 4, checks by expanding (no AI)");
+  const f2 = await ask("factoriser 4x²−12x+9");
+  check(/terme du milieu/.test(await f2.innerText()), "“factoriser 4x²−12x+9” → checks the middle term 2ab = 12x");
+  // The chips: Step by step on a "how" question about another maths topic, and a physics card
+  await page.check("input[name=mode][value=steps]", { force: true });
+  const e1 = await ask("Comment résoudre une équation du premier degré ?");
+  check(/Exemple résolu pas à pas/.test(await txt(e1)) && /5x - 7 = 3x \+ 9|5x−7=3x\+9|5x - 7/.test(await txt(e1)), "“Step by step” + how to solve a linear equation → worked example 5x − 7 = 3x + 9");
+  await page.check("input[name=mode][value=simple]", { force: true });
+  const p1 = await ask("Comment calculer le poids à partir de la masse ?");
+  check(/Méthode pas à pas/.test(await txt(p1)) && /P\s*=\s*m/.test(await txt(p1)), `“Simply” + how to calculate weight → the physics method with an example: “${(await txt(p1)).slice(0, 160)}…”`);
+  check(await page.evaluate(() => window.__schoolTest.hooks.loadCount) === 0, "none of this needed the AI");
+  // The AI explanation of the method still works (fake AI) and gets the method as its facts
+  await page.check("input[name=mode][value=explain]", { force: true });
+  await b1.locator("button.explain").click();
+  await page.waitForFunction(() => document.querySelector(".bubble.ai .ai-explain .meta, .bubble.ai .ai-explain .warn"), null, { timeout: 20000 });
+  const sysM = await page.evaluate(() => window.__lastMessages[0].content);
+  check(/à l'envers/.test(sysM) || /Reverse|backwards/.test(sysM), "“Explique-moi autrement (IA)” gives the AI the method too, not only the rule");
+  const boxT = (await b1.locator(".ai-explain").innerText()).replace(/\s+/g, " ");
+  check(await b1.locator(".ai-explain .warn").count() === 0 && boxT.length > 40, `…and the (fake) AI explanation is shown, not hidden: “${boxT.slice(0, 120)}…”`);
+  await ctx.close(); await browser.close();
+}
+
 // ---------- 2c. Installed OLD clients (v0.1.x, v0.2.0) update themselves to this release ----------
 // OLD_BUILD_DIRS=dir1:dir2 (or OLD_BUILD_DIR) = extracted mobile/ folders of older releases.
 {
@@ -650,7 +715,7 @@ const shot = (page, name) => page.screenshot({ path: join(shots, name) });
       await page.evaluate(() => navigator.serviceWorker.ready);
       await page.reload(); await page.waitForSelector("html[data-ready='1']");
       const oldVer = await badge(page);
-      check(await page.evaluate(() => !!navigator.serviceWorker.controller) && /^v?0\.(1|2|3|4)\./.test(oldVer), `[${oldVer} · ${scenario}] old build installed and controlling the page`);
+      check(await page.evaluate(() => !!navigator.serviceWorker.controller) && /^v?0\.(1|2|3|4|5)\./.test(oldVer), `[${oldVer} · ${scenario}] old build installed and controlling the page`);
       await tab(page, "lessons");
       await page.setInputFiles("#fileInput", [join(examples, "maths-linear-equations.md")]);
       await page.waitForFunction(() => document.querySelectorAll("#lessons li .t").length === 1);

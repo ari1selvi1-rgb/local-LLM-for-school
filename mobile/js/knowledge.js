@@ -21,6 +21,7 @@ import { GE } from "./pack/ge.js";
 import { IN } from "./pack/in.js";
 import { EC } from "./pack/ec.js";
 import { PL } from "./pack/pl.js";
+import { withMethods } from "./pack/methods.js";
 
 export const CARDS = [...DE, ...DE_M1, ...FR, ...FR_M1, ...MATHS, ...MATHS_M1A, ...MATHS_M1B, ...MATHS_M1C, ...MATHS_M1D,
   ...CHEM, ...CH2, ...AN, ...IT, ...LA, ...PH, ...BI, ...HI, ...GE, ...IN, ...EC, ...PL];
@@ -156,6 +157,29 @@ for (const d of index) {
 const N = index.length;
 const idf = (t) => Math.log(1 + N / (DF.get(t) || N));
 export const byId = (id) => CARDS.find((c) => c.id === id) || null;
+// v0.5.1: the step-by-step methods are added AFTER the search index is built, so they never change which card a
+// question finds; they are what the card shows for "how" questions and follow-ups.
+withMethods(CARDS);
+
+/** "Comment factoriser…", "how do I…", "explique la méthode": the student wants the method, not just the rule. */
+const HOW = /\b(comment|methode|methodes|marche a suivre|etape|etapes|how|steps?|method|explique\w*|explain\w*|wie|schritt\w*|erklar\w*|factoris\w*|develop\w*|expand\w*|resoudre|resous|solve|calculer)\b/;
+export const asksHow = (question) => HOW.test(fold(question));
+export const howSections = (card) => (card.more || []).map((m, i) => (m.how ? i : -1)).filter((i) => i >= 0);
+/** The method section that fits the question best (unseen first). -1 when the card has no method. */
+export function bestHowSection(card, question, shown = new Set()) {
+  const how = howSections(card);
+  if (!how.length) return -1;
+  const q = new Set(tokens(question, VOCAB));
+  const order = [...how.filter((i) => !shown.has(i)), ...how.filter((i) => shown.has(i))];
+  let best = order[0], bestScore = -1;
+  for (const i of order) {
+    const t = new Set(tokens(`${card.more[i].fr} ${card.more[i].en}`.slice(0, 160)));
+    let sc = 0;
+    for (const w of q) if (t.has(w)) sc += idf(w);
+    if (sc > bestScore + 1e-9) { best = i; bestScore = sc; }
+  }
+  return best;
+}
 
 export const MIN_SCORE = 5;
 const FOLLOW_UP = /\b(explain|explique|erklar\w*) (it |that |this |ca |das )?(more|plus|mehr|again|encore|better|mieux|differently|autrement)|\b(more|plus) (detail|detailed|precis|simple|simplement)|\bi (don t|do not|dont|still don t) (understand|get)|\b(je )?(ne )?comprends? pas|\bpas compris|\bverstehe? (das |es )?nicht|\bdon t (you|we|i) need|\bdo (you|we|i) need|\bisn t (it|there)|\bn est ce pas|\bil (ne )?faut (pas|il)|\bfaut il\b|\bpourquoi\b|\bwhy\b|\bwarum\b|\b(another|other|more) example|\bun autre exemple|\bd autres exemples|\bnoch ein beispiel|\bexamples?\b|\bexemples?\b|^(and|but|so|et|mais|alors|donc|und|aber|also)\b|\bwhat about\b|\bet (si|pour|avec)\b|\bthe same\b|\bpareil\b|\bc est (faux|juste|vrai)|\bare you sure|\bt es sur|\bwrong\b/;
@@ -258,7 +282,7 @@ export function nextSection(card, shown, question) {
 
 /** Split a card (main text and "more" sections) into its bullets / lines. */
 function cardChunks(card, lang) {
-  const texts = [pick(card, lang), ...(card.more || []).map((m) => pick(m, lang))];
+  const texts = [pick(card, lang), ...(card.more || []).filter((m) => !m.how).map((m) => pick(m, lang))]; // methods are for "how" questions
   const chunks = [];
   for (const text of texts) {
     let cur = null;
@@ -301,8 +325,8 @@ export const cardTitle = (card, lang) => pick(card.t, lang);
 export const subjectName = (card, lang) => SUBJECTS[card.s]?.[lang] || SUBJECTS[card.s]?.en || card.s;
 
 const L = {
-  fr: { head: "Fiche de cours", more: "Plus de détails", part: "Ce que dit la fiche à ce sujet", meta: "📘 Fiche de cours de l'app (vérifiée), sans IA", done: "J'ai déjà montré tout ce que ma fiche dit sur ce sujet. Rappel de la règle :", ask: "Si ce n'est toujours pas clair, demande à ton prof ou relis ton cours." },
-  en: { head: "Lesson card", more: "More detail", part: "What the card says about this", meta: "📘 From the app's lesson pack (checked), no AI", done: "I've already shown everything my card says about this. The rule again, in short:", ask: "If it's still not clear, ask your teacher or check your course." },
+  fr: { head: "Fiche de cours", more: "Plus de détails", part: "Ce que dit la fiche à ce sujet", meta: "📘 Fiche de cours de l'app (vérifiée), sans IA", review: "Je reprends la fiche autrement, point par point :", reviewTip: "Pour aller plus loin : écris un exemple précis (par ex. ton exercice) et je le fais avec toi, ou appuie sur « Explique-moi autrement ».", practice: "Exemple détaillé, vérifié par l'app", method: "Méthode pas à pas" },
+  en: { head: "Lesson card", more: "More detail", part: "What the card says about this", meta: "📘 From the app's lesson pack (checked), no AI", review: "Here is the card again, point by point:", reviewTip: "To go further: type a precise example (e.g. your exercise) and I'll work through it with you, or tap “Explain it differently”.", practice: "Worked example, checked by the app", method: "Method step by step" },
 };
 const lt = (lang) => (lang === "fr" || lang === "de" ? L.fr : L.en);
 
@@ -313,13 +337,24 @@ function ruleSummary(card, lang) {
   return (list.length ? list : text.split("\n").slice(0, 3)).join("\n");
 }
 
+/** The card's lines as a numbered list (a different view of it when everything was already shown). */
+function pointByPoint(card, lang) {
+  const lines = pick(card, lang).split("\n").map((l) => l.replace(/^\s*(\d+\.|[-•])\s+/, "").trim()).filter((l) => l && !/^👉/.test(l));
+  return lines.map((l, i) => `${i + 1}. ${l}`).join("\n");
+}
+/** Header for a worked example from the app's engines. */
+export function practiceHead(card, lang) {
+  const t = lt(lang);
+  return `📘 **${t.head} · ${subjectName(card, lang)} › ${cardTitle(card, lang)}** — *${t.practice}*`;
+}
+
 /** Markdown shown in the chat. section: -1 = main card, n = card.more[n], "done" = everything already shown. */
 export function renderCard(card, lang, section = -1, part = null) {
   const t = lt(lang);
   if (part) return `📘 **${t.head} · ${subjectName(card, lang)} › ${cardTitle(card, lang)}** — *${t.part}*\n\n${part}`;
   const head = `📘 **${t.head} · ${subjectName(card, lang)} › ${cardTitle(card, lang)}**`;
-  if (section === "done") return `${head}\n\n${t.done}\n\n${ruleSummary(card, lang)}\n\n${t.ask}`;
-  if (section >= 0) return `${head} — *${t.more}*\n\n${pick(card.more[section], lang)}`;
+  if (section === "done" || section === "review") return `${head} — *${t.review}*\n\n${pointByPoint(card, lang)}\n\n👉 ${t.reviewTip}`;
+  if (section >= 0) return `${head} — *${card.more[section].how ? t.method : t.more}*\n\n${pick(card.more[section], lang)}`;
   return `${head}\n\n${pick(card, lang)}`;
 }
 export const cardMeta = (lang) => lt(lang).meta;
