@@ -1,11 +1,13 @@
 // Local LLM for school, phone version. Everything runs on the device.
 import { chunkPages } from "./chunking.js";
 import { search, matchedTerms, fold } from "./retrieval.js";
-import { buildMessages, quizMessages, GEN, GEN_RETRY, GEN_MATH, GEN_CARD, isRepeat, isLooping } from "./prompts.js";
+import { buildMessages, quizMessages, GEN, GEN_RETRY, GEN_CARD, isRepeat, isLooping, explainMessages, explainOk, GEN_EXPLAIN, GEN_EXPLAIN_RETRY } from "./prompts.js";
 import { findCard, nearestCards, nextSection, focusedPart, isAnaphoric, pointsBack, ASKS_VALUE, renderCard, cardMeta, cardFacts, cardHistoryText, groundedCheck, cardsBySubject, cardTitle, searchCards, SUBJECTS, CARDS } from "./knowledge.js";
 import { solveMath, renderSolution, factsFor, contradicts } from "./mathengine.js";
 import { solvePhysics, renderPhysics } from "./physics.js";
-import { checkAi } from "./aicheck.js";
+import { checkAi, numbersOk } from "./aicheck.js";
+import { DEVICES, TIERS, deviceById, guessDevice, tierOf, modelsForTier, guardModel, mustUnloadForOcr, migrateSettings } from "./devices.js";
+import { attachKind, attachError, cleanOcr, solveFromText, combinedQuestion, ocrLangsFor, MAX_PDF_PAGES, MAX_OCR_PDF_PAGES } from "./attach.js";
 import { createBooks, MAX_BOOK_BYTES } from "./bookui.js";
 import { BUILD } from "./build.js";
 import { cleanQuiz, offlineCards, parseJsonLoose } from "./quiz.js";
@@ -16,7 +18,7 @@ import * as llm from "./llm.js";
 import { tr, langFrom, errorKey, errorDetail } from "./errors.js";
 import { detectLanguage } from "./lang.js";
 
-export const APP_VERSION = "0.5.0";
+export const APP_VERSION = "0.6.0";
 const $ = (id) => document.getElementById(id);
 const base = new URL("..", import.meta.url); // the app folder, works under any path (GitHub Pages)
 const asset = (p) => new URL(p, base).href;
@@ -26,7 +28,9 @@ const state = {
   downloaded: {}, lessons: [], selected: new Set(), history: [], busy: false,
   lang: langFrom(typeof navigator !== "undefined" ? navigator.language : "en"), // language of error messages
   autoReloads: 0, lastMath: null, lastPhys: null, swBuild: null, reloadWhenIdle: false, convLang: null, lastCard: null,
+  deviceId: null, explainMode: false,
 };
+const isFree = (key = state.modelKey) => !!llm.MODELS[key]?.free; // models trusted to answer without a lesson card
 
 // ---------- small helpers ----------
 const isStandalone = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
@@ -97,16 +101,21 @@ function renderAi() {
   $("gpuBox").className = `card ${state.gpu && !state.gpu.ok ? "bad" : ""}`;
   const list = $("modelList");
   list.innerHTML = "";
+  renderDevice();
   if (!state.gpu?.ok) { renderStorage(); return; }
-  for (const m of Object.values(llm.MODELS)) {
+  const tier = currentTier();
+  const { shown, hidden } = modelsForTier(tier, llm.MODELS);
+  for (const key of shown) {
+    const m = llm.MODELS[key];
     const selected = state.modelKey === m.key;
     const running = !!state.engine && llm.keyFromId(state.engineId) === m.key;
     const have = cached(m.key);
     const div = document.createElement("div");
     div.className = `model ${selected ? "selected" : ""}`;
-    div.innerHTML = `<div class="head"><h3>${esc(m.label)}${running ? '<span class="badge">running</span>' : have ? '<span class="badge">downloaded</span>' : ""}</h3>
+    div.dataset.key = m.key;
+    div.innerHTML = `<div class="head"><h3>${esc(m.label)}${running ? '<span class="badge">running</span>' : have ? '<span class="badge">downloaded</span>' : ""}${m.experimental ? '<span class="badge">experimental</span>' : ""}</h3>
       <span class="size">${fmtMB(m.downloadMB)} download</span></div>
-      <p>${esc(m.detail)} Needs about ${fmtMB(m.memoryMB)} of memory while running.</p>`;
+      <p>${esc(m.detail)} ${esc(m.params)} parameters. Needs about ${fmtMB(m.memoryMB)} of memory while running.</p>`;
     const btn = document.createElement("button");
     btn.type = "button";
     btn.textContent = running ? "In use" : have ? "Use this AI" : `Download (${fmtMB(m.downloadMB)})`;
@@ -115,7 +124,58 @@ function renderAi() {
     div.append(btn);
     list.append(div);
   }
+  for (const { key, why } of hidden) {
+    const m = llm.MODELS[key];
+    const div = document.createElement("div");
+    div.className = "model unavailable";
+    div.dataset.key = key;
+    div.innerHTML = `<div class="head"><h3>${esc(m.label)}</h3><span class="size">${esc(m.params)}</span></div><p class="hidden-why">🚫 ${esc(why)}</p>`;
+    list.append(div);
+  }
   renderStorage();
+}
+
+// ---------- device picker (v0.6): which AI sizes fit this device ----------
+const screenGuess = () => guessDevice({ width: screen.width, height: screen.height, ios: isIOS(), touch: navigator.maxTouchPoints || 0 });
+function currentTier() {
+  if (state.deviceId) return tierOf(state.deviceId, { ios: isIOS() });
+  if (!isIOS()) return TIERS.computer;
+  const g = screenGuess();
+  return g.tier ? TIERS[g.tier] : TIERS.unknown;
+}
+function renderDevice() {
+  const sel = $("deviceSel");
+  if (!sel) return;
+  if (!sel.options.length) {
+    const groups = { iPhone: DEVICES.filter((d) => d.id.startsWith("iphone")), iPad: DEVICES.filter((d) => d.id.startsWith("ipad")), Other: DEVICES.filter((d) => d.id === "computer") };
+    sel.innerHTML = `<option value="">Choose your device…</option>` + Object.entries(groups).map(([g, list]) => `<optgroup label="${g}">${list.map((d) => `<option value="${d.id}">${esc(d.name)}${d.ramGB ? ` (${d.ramGB} GB)` : ""}</option>`).join("")}</optgroup>`).join("");
+    sel.onchange = () => chooseDevice(sel.value || null);
+  }
+  sel.value = state.deviceId || "";
+  const tier = currentTier();
+  const d = deviceById(state.deviceId);
+  let note;
+  if (d) note = `${d.name}${d.ramGB ? ` · ${d.ramGB} GB of RAM` : ""}. ${tier.note}`;
+  else {
+    const g = screenGuess();
+    const names = g.candidates.map((c) => deviceById(c)?.name).filter(Boolean);
+    note = names.length ? `From the screen size this could be: ${names.join(", ")}.${g.tier ? ` They all get the same AI sizes. ${tier.note}` : " Please choose."}` : tier.note;
+  }
+  $("deviceNote").textContent = note;
+  $("deviceBox").dataset.tier = tier.key;
+}
+async function chooseDevice(id) {
+  state.deviceId = deviceById(id) ? id : null;
+  store.setSetting("deviceId", state.deviceId).catch(() => {});
+  const tier = currentTier();
+  if (!tier.models.includes(state.modelKey)) {
+    // The model in use is too big for this device: back to the small one (and free its memory now).
+    if (state.engine) await llm.unloadSession();
+    state.modelKey = "small";
+    store.setSetting("modelKey", "small").catch(() => {});
+    setMsg($("aiMsg"), "This device can't run the AI you had chosen, so the app switched to the small one.", "");
+  }
+  updateStatus(); renderAi();
 }
 
 async function renderStorage() {
@@ -194,6 +254,8 @@ function showLoadProgress(r) {
 async function userStartModel(key, isDownload) {
   if (state.loading) return;
   const m = llm.MODELS[key];
+  const guard = guardModel(currentTier(), m);
+  if (!guard.ok) { alert(`${m.label}: too big for this device. iOS would close the app.`); return; }
   if (m.risky && !confirm(`${tr("model.bigWarn", state.lang)}\n\n(${fmtMB(m.memoryMB)})`)) return;
   if (isDownload) {
     const conn = navigator.connection;
@@ -223,10 +285,11 @@ function watchLifecycle() {
 // ---------- safe mode after a crash ----------
 function showSafeMode(crashed) {
   llm.clearCrash(); // shown once; the next open is normal (the AI still waits for you)
-  if (crashed.id && llm.keyFromId(crashed.id) === "better") { state.modelKey = "small"; store.setSetting("modelKey", "small").catch(() => {}); }
+  const bigCrash = !!crashed.id && !!llm.keyFromId(crashed.id) && llm.keyFromId(crashed.id) !== "small";
+  if (bigCrash) { state.modelKey = "small"; store.setSetting("modelKey", "small").catch(() => {}); }
   const L = state.lang;
   $("safeTitle").textContent = tr("safe.title", L);
-  $("safeText").textContent = tr(crashed.id && llm.keyFromId(crashed.id) === "better" ? "safe.textBig" : "safe.text", L);
+  $("safeText").textContent = tr(bigCrash ? "safe.textBig" : "safe.text", L);
   $("safeRetry").textContent = tr("safe.retry", L);
   $("safeDelete").textContent = tr("safe.delete", L);
   $("safeRescue").textContent = tr("safe.rescue", L);
@@ -405,9 +468,8 @@ const getMammoth = () => (mammothP ||= loadScript(asset("vendor/mammoth/mammoth.
 const getTesseract = () => (tesseractP ||= loadScript(asset("vendor/tesseract/tesseract.min.js"), "Tesseract"));
 
 /** Read a photo of notes with OCR (Tesseract), fully on the device. */
-async function ocrImage(file, onProgress) {
+async function ocrImage(file, onProgress, langs = $("ocrLangSel").value) {
   const Tesseract = await getTesseract();
-  const langs = $("ocrLangSel").value;
   const worker = await Tesseract.createWorker(langs.split("+"), 1, {
     workerPath: asset("vendor/tesseract/worker.min.js"),
     corePath: asset("vendor/tesseract/core/"),
@@ -419,8 +481,12 @@ async function ocrImage(file, onProgress) {
   });
   try {
     const bitmap = await downscale(file);
-    const { data } = await worker.recognize(bitmap);
-    return data.text || "";
+    try {
+      const { data } = await worker.recognize(bitmap);
+      return data.text || "";
+    } finally {
+      if (bitmap && "width" in bitmap && bitmap !== file) { bitmap.width = 0; bitmap.height = 0; } // free the canvas memory now
+    }
   } finally {
     await worker.terminate();
   }
@@ -654,57 +720,119 @@ const EXPLAIN = {
 };
 
 let prevQuestionText = "";
-function answerMath(question, math, lang) {
+
+/** A "💬 explain" button under an answer. Explain mode (🧠) presses it by itself. */
+function addExplainButton(bubble, label, run, lang) {
+  const b = document.createElement("button");
+  b.type = "button"; b.className = "explain"; b.textContent = label;
+  b.onclick = () => {
+    b.disabled = true;
+    const box = document.createElement("div");
+    box.className = "ai-explain";
+    bubble.insertBefore(box, bubble.querySelector(".answer-meta"));
+    const item = { question: "", userBubble: null, note: null, run: () => run(box, b) };
+    if (running || queue.length) box.innerHTML = `<p class="loading-note">⏳ ${esc(tr("ui.queued", lang))}</p>`;
+    queue.push(item); updateComposer(); pump();
+  };
+  bubble.insertBefore(b, bubble.querySelector(".answer-meta"));
+  if (state.explainMode) b.click();
+  return b;
+}
+
+function answerMath(question, math, lang, { problem = "" } = {}) {
   const bubble = addBubble("ai math", markdown(renderSolution(math, lang)));
   if (math.value) state.lastMath = { inputTex: math.inputTex, value: math.value };
   state.history.push({ role: "user", content: question }, { role: "assistant", content: mathHistoryText(math, lang) });
   const t = EXPLAIN[lang] || EXPLAIN.en;
-  if (state.gpu?.ok && cached() && math.kind !== "error") {
-    const b = document.createElement("button");
-    b.type = "button"; b.className = "explain"; b.textContent = t.btn;
-    b.onclick = () => {
-      b.disabled = true;
-      const box = document.createElement("div");
-      box.className = "ai-explain";
-      bubble.append(box);
-      const item = { question, userBubble: null, note: null, run: () => explainMath(question, math, lang, box, b) };
-      if (running || queue.length) box.innerHTML = `<p class="loading-note">⏳ ${esc(tr("ui.queued", lang))}</p>`;
-      queue.push(item); updateComposer(); pump();
-    };
-    bubble.append(b);
-  }
   bubble.insertAdjacentHTML("beforeend", `<div class="meta answer-meta">✅ ${esc(lang === "fr" ? "Calculé par l'app, sans IA" : lang === "de" ? "Von der App gerechnet, ohne KI" : "Worked out by the app, no AI")}</div>`);
+  if (state.gpu?.ok && cached() && math.kind !== "error") addExplainButton(bubble, t.btn, (box, b) => explainMath(question, math, lang, box, b, problem), lang);
+  return bubble;
 }
 
-/** Ask the AI to explain verified maths in 2–3 sentences. Hidden if it contradicts the verified result. */
-async function explainMath(question, math, lang, box, button) {
-  const t = EXPLAIN[lang] || EXPLAIN.en;
+const stepsText = (md) => String(md || "").replace(/\*\*/g, "").replace(/\n{2,}/g, "\n").trim();
+function mathResultText(math) {
+  if (math.finalTex) return `$${math.finalTex}$`;
+  if (!math.resultTex) return "";
+  return math.kind === "solve" ? `$${math.resultTex}$` : `$${math.inputTex} = ${math.resultTex}$`;
+}
+
+const EXPLAIN_MORE = {
+  fr: "(Suis le plan : plusieurs étapes numérotées avec le pourquoi, pas une seule phrase.)",
+  de: "(Halte dich an den Plan: mehrere nummerierte Schritte mit dem Warum, nicht nur ein Satz.)",
+  en: "(Follow the plan: several numbered steps with the why, not a single sentence.)",
+};
+const EXPLAIN_SHORT = { fr: "explication courte (le petit modèle n'a pas fait mieux)", de: "kurze Erklärung (das kleine Modell konnte es nicht besser)", en: "short explanation (the small model couldn't do better)" };
+
+/**
+ * v0.6 Explain mode: a detailed, multi-step AI explanation in `box`. validate(text) → {ok, reason}: a text that fails is
+ * hidden (hiddenText(v)). A one-liner is asked again once with the plan repeated.
+ */
+async function runExplain({ box, button, messages, lang, title, meta, validate, hiddenText }) {
   box.innerHTML = `<p class="loading-note">⏳ ${esc(tr("ui.loadingAi", lang))}</p>`;
-  const messages = buildMessages(question, [], mode(), [], { math: factsFor(math), lang });
   let text = "";
   let frame = 0;
+  const onTok = (full) => {
+    text = full;
+    if (!frame) frame = requestAnimationFrame(() => { frame = 0; box.innerHTML = `<h4>${esc(title)}</h4>${markdown(text)}`; });
+  };
   try {
     const id = await llm.resolveModelId(state.modelKey, state.f16);
-    text = await llm.streamChat(messages, (full) => {
-      text = full;
-      if (!frame) frame = requestAnimationFrame(() => { frame = 0; box.innerHTML = `<h4>${esc(t.title)}</h4>${markdown(text)}`; });
-    }, {
-      id, gen: GEN_MATH,
+    const opts = {
+      id, gen: GEN_EXPLAIN,
       onProgress: (r) => { if (!text) box.innerHTML = `<p class="loading-note">⏳ ${esc(tr("ui.loadingAi", lang))} ${Math.round((r.progress || 0) * 100)}%</p>`; },
       onRetry: () => { if (!text) box.innerHTML = `<p class="loading-note">⏳ ${esc(tr("ui.reloading", lang))}</p>`; },
-    });
-    cancelAnimationFrame(frame);
-    if (!text.trim() || contradicts(text, math) || isLooping(text) || !checkAi(text, { question, kind: "math" }).ok) box.innerHTML = `<p class="meta warn">⚠️ ${esc(t.hidden)}</p>`;
-    else box.innerHTML = `<h4>${esc(t.title)}</h4>${markdown(text)}<div class="meta">${esc(t.meta)}</div>`;
-    button.remove();
+    };
+    text = await llm.streamChat(messages, onTok, opts);
+    cancelAnimationFrame(frame); frame = 0;
+    let v = text.trim() ? validate(text) : { ok: false, reason: "empty" };
+    let shallow = v.ok && !explainOk(text).ok;
+    if (shallow) {
+      box.innerHTML = `<p class="loading-note">⏳ ${esc(tr("ui.rethink", lang))}</p>`;
+      const last = messages[messages.length - 1];
+      const again = [...messages.slice(0, -1), { role: "user", content: `${last.content}\n${EXPLAIN_MORE[lang] || EXPLAIN_MORE.en}` }];
+      const first = text;
+      text = await llm.streamChat(again, onTok, { ...opts, gen: GEN_EXPLAIN_RETRY });
+      cancelAnimationFrame(frame); frame = 0;
+      const v2 = text.trim() ? validate(text) : { ok: false, reason: "empty" };
+      if (!v2.ok || (!explainOk(text).ok && first.length > text.length)) text = first;
+      else v = v2;
+      shallow = !explainOk(text).ok;
+    }
+    box.dataset.steps = String(explainOk(text).ok);
+    if (!text.trim() || !v.ok || isLooping(text)) { box.innerHTML = `<p class="meta warn">⚠️ ${esc(hiddenText(v))}</p>`; box.dataset.hidden = v.reason || "empty or looping"; }
+    else box.innerHTML = `<h4>${esc(title)}</h4>${markdown(text)}<div class="meta">${esc(meta)}${shallow ? ` · ${esc(EXPLAIN_SHORT[lang] || EXPLAIN_SHORT.en)}` : ""}</div>`;
+    button?.remove();
   } catch (e) {
     cancelAnimationFrame(frame);
     box.innerHTML = errorBubbleHtml(e, lang, "x").replace(/<button[\s\S]*<\/button>/, "");
-    button.disabled = false;
+    if (button) button.disabled = false;
   } finally {
     state.engine = llm.isLoaded() ? llm.getSession().engine : null; state.engineId = llm.currentEngineId();
     state.loading = llm.isLoading(); updateStatus(); renderAi();
   }
+}
+
+/** The AI explains verified maths step by step (why each step). Hidden if it contradicts the verified result. */
+function explainMath(question, math, lang, box, button, problem = "") {
+  const t = EXPLAIN[lang] || EXPLAIN.en;
+  const messages = explainMessages({ kind: "calc", question, lang, facts: factsFor(math), steps: stepsText(renderSolution(math, lang)), result: mathResultText(math), problem });
+  return runExplain({
+    box, button, messages, lang, title: t.title, meta: t.meta,
+    validate: (text) => (contradicts(text, math) ? { ok: false, reason: "contradiction" } : checkAi(text, { question, kind: "math" })),
+    hiddenText: () => t.hidden,
+  });
+}
+
+/** The AI explains a physics calculation of the app step by step. Every number must come from the app's calculation. */
+function explainPhysics(question, res, lang, box, button, problem = "") {
+  const t = EXPLAIN[lang] || EXPLAIN.en;
+  const steps = stepsText(renderPhysics(res));
+  const messages = explainMessages({ kind: "calc", question, lang, facts: res.facts || res.recap || "", steps, result: res.recap || "", problem });
+  return runExplain({
+    box, button, messages, lang, title: t.title, meta: t.meta,
+    validate: (text) => { const n = numbersOk(text, `${steps} ${res.facts || ""} ${res.recap || ""} ${question} ${problem}`); return n.ok ? checkAi(text, { question, kind: "math" }) : n; },
+    hiddenText: () => t.hidden,
+  });
 }
 
 const CARD_EXPLAIN = {
@@ -734,56 +862,29 @@ function answerCard(question, hit, lang, passages = []) {
   bubble.dataset.card = card.id;
   state.history.push({ role: "user", content: question }, { role: "assistant", content: cardHistoryText(card, lang) });
   const t = CARD_EXPLAIN[cardLang(lang)];
-  if (state.gpu?.ok && cached()) {
-    const b = document.createElement("button");
-    b.type = "button"; b.className = "explain"; b.textContent = t.btn;
-    const shown = new Set(state.lastCard.shown);
-    b.onclick = () => {
-      b.disabled = true;
-      const box = document.createElement("div");
-      box.className = "ai-explain";
-      bubble.append(box);
-      const item = { question, userBubble: null, note: null, run: () => explainCard(question, card, lang, shown, box, b) };
-      if (running || queue.length) box.innerHTML = `<p class="loading-note">⏳ ${esc(tr("ui.queued", lang))}</p>`;
-      queue.push(item); updateComposer(); pump();
-    };
-    bubble.append(b);
-  }
   bubble.insertAdjacentHTML("beforeend", `<div class="meta answer-meta">${esc(cardMeta(lang))}</div>`);
+  if (state.gpu?.ok && cached()) {
+    const shown = new Set(state.lastCard.shown);
+    addExplainButton(bubble, t.btn, (box, b) => explainCard(question, card, lang, shown, box, b), lang);
+  }
+  return bubble;
 }
 
-/** The AI explains a card in its own words, grounded only on the card. Hidden if it contradicts it or invents examples. */
-async function explainCard(question, card, lang, shown, box, button) {
+/** The AI explains a card step by step, grounded only on the card. Hidden if it contradicts it or invents examples. */
+function explainCard(question, card, lang, shown, box, button) {
   const t = CARD_EXPLAIN[cardLang(lang)];
-  box.innerHTML = `<p class="loading-note">⏳ ${esc(tr("ui.loadingAi", lang))}</p>`;
-  const messages = buildMessages(question, [], mode(), [], { card: cardFacts(card, lang, shown), lang });
-  let text = "";
-  let frame = 0;
-  try {
-    const id = await llm.resolveModelId(state.modelKey, state.f16);
-    text = await llm.streamChat(messages, (full) => {
-      text = full;
-      if (!frame) frame = requestAnimationFrame(() => { frame = 0; box.innerHTML = `<h4>${esc(t.title)}</h4>${markdown(text)}`; });
-    }, {
-      id, gen: GEN_CARD,
-      onProgress: (r) => { if (!text) box.innerHTML = `<p class="loading-note">⏳ ${esc(tr("ui.loadingAi", lang))} ${Math.round((r.progress || 0) * 100)}%</p>`; },
-      onRetry: () => { if (!text) box.innerHTML = `<p class="loading-note">⏳ ${esc(tr("ui.reloading", lang))}</p>`; },
-    });
-    cancelAnimationFrame(frame);
-    let check = groundedCheck(text, card);
-    let sane = check.ok ? checkAi(text, { question, card, kind: "card", prevQuestion: prevQuestionText }) : { ok: true };
-    if (check.ok && !sane.ok) check = { ok: false, reason: `${sane.reason}${sane.detail ? ` (${sane.detail})` : ""}` };
-    if (!text.trim() || !check.ok || isLooping(text)) { box.innerHTML = `<p class="meta warn">⚠️ ${esc(sane.ok ? t.hidden : t.hiddenSmall)}</p>`; box.dataset.hidden = check.reason || "empty or looping"; }
-    else box.innerHTML = `<h4>${esc(t.title)}</h4>${markdown(text)}<div class="meta">${esc(t.meta)}</div>`;
-    button.remove();
-  } catch (e) {
-    cancelAnimationFrame(frame);
-    box.innerHTML = errorBubbleHtml(e, lang, "x").replace(/<button[\s\S]*<\/button>/, "");
-    button.disabled = false;
-  } finally {
-    state.engine = llm.isLoaded() ? llm.getSession().engine : null; state.engineId = llm.currentEngineId();
-    state.loading = llm.isLoading(); updateStatus(); renderAi();
-  }
+  const messages = explainMessages({ kind: "card", question, lang, card: cardFacts(card, lang, shown) });
+  let sane = { ok: true };
+  return runExplain({
+    box, button, messages, lang, title: t.title, meta: t.meta,
+    validate: (text) => {
+      const check = groundedCheck(text, card);
+      sane = check.ok ? checkAi(text, { question, card, kind: "card", prevQuestion: prevQuestionText }) : { ok: true };
+      if (!check.ok) return { ok: false, reason: check.reason };
+      return sane.ok ? { ok: true } : { ok: false, reason: `${sane.reason}${sane.detail ? ` (${sane.detail})` : ""}` };
+    },
+    hiddenText: () => (sane.ok ? t.hidden : t.hiddenSmall),
+  });
 }
 
 /** An answer taken from an imported book: quoted sentences with pages, nothing invented. */
@@ -844,7 +945,7 @@ async function rewriteBook(s, title, lang, box, button) {
 }
 
 /** A physics calculation done by the app (weight, gravitation, mass of a planet, speed…): exact, with steps, no AI. */
-function answerPhysics(question, res, lang) {
+function answerPhysics(question, res, lang, { problem = "" } = {}) {
   const card = res.card ? CARDS.find((c) => c.id === res.card) : null;
   const near = card ? `<p class="near-h">${esc(lang === "en" ? "Related lesson card:" : "Fiche liée :")}</p><div class="near"><button type="button" class="near-card" data-card="${esc(card.id)}">📘 ${esc(cardTitle(card, lang))}</button></div>` : "";
   const bubble = addBubble("ai math physics", markdown(renderPhysics(res)) + near
@@ -854,6 +955,9 @@ function answerPhysics(question, res, lang) {
   state.lastCard = null; state.lastMath = null;
   state.lastPhys = { intent: res.intent, params: res.params, recap: res.recap, value: res.value, card: res.card };
   state.history.push({ role: "user", content: question }, { role: "assistant", content: `${lang === "fr" ? "Résultat vérifié par l'app" : "Result checked by the app"} : ${res.facts || res.recap}` });
+  const t = EXPLAIN[lang] || EXPLAIN.en;
+  if (state.gpu?.ok && cached()) addExplainButton(bubble, t.btn, (box, b) => explainPhysics(question, res, lang, box, b, problem), lang);
+  return bubble;
 }
 
 const NF = {
@@ -895,7 +999,7 @@ function answerNotFound(question, lang, passages) {
   state.history.push({ role: "user", content: question });
 }
 
-async function answer(question, { forceAi = false } = {}) {
+async function answer(question, { forceAi = false, problem = "" } = {}) {
   const lang = chatLang(question);
   state.lang = lang;
   const prevQ = state.lastQuestion || "";
@@ -936,14 +1040,18 @@ async function answer(question, { forceAi = false } = {}) {
   }
   // The 0.5B model invents nonsense when it has no card to stick to (seen on ARI's phone): it only rephrases cards,
   // unless the student explicitly asks it anyway. The bigger model may answer, told to admit doubt.
-  if (!forceAi && state.modelKey !== "better" && !state.freeAi) { answerNotFound(question, lang, passages); return; }
+  if (!forceAi && !isFree() && !state.freeAi) { answerNotFound(question, lang, passages); return; }
 
   const bubble = addBubble("ai typing", llm.isLoaded() ? "" : `<p class="loading-note">⏳ ${esc(tr("ui.loadingAi", lang))}</p>`);
   state.loading = llm.isLoading() || !llm.isLoaded(); updateStatus();
   // The small model copies its previous answer when it sees it: it only gets the earlier questions.
-  const small = state.modelKey !== "better";
+  const small = !isFree();
   const noCard = !passages.length; // nothing in the lesson pack or the student's lessons: the AI must admit doubt
-  const messages = buildMessages(question, passages, mode(), state.history, { lang, dropAnswers: small, noCard });
+  // v0.6 Explain mode (and every photo/file problem): a real multi-step explanation with a fixed plan.
+  const explain = state.explainMode || !!problem;
+  const messages = explain
+    ? explainMessages({ kind: "free", question, lang, problem, passages, history: state.history })
+    : buildMessages(question, passages, mode(), state.history, { lang, dropAnswers: small, noCard });
   let text = "";
   let frame = 0;
   const t0 = performance.now();
@@ -964,7 +1072,7 @@ async function answer(question, { forceAi = false } = {}) {
   try {
     const id = await llm.resolveModelId(state.modelKey, state.f16);
     const opts = {
-      id, gen: GEN,
+      id, gen: explain ? GEN_EXPLAIN : GEN,
       onProgress: (r) => { if (!text) bubble.innerHTML = `<p class="loading-note">⏳ ${esc(tr("ui.loadingAi", lang))} ${Math.round((r.progress || 0) * 100)}%</p>`; },
       onRetry: () => { if (!text) bubble.innerHTML = `<p class="loading-note">⏳ ${esc(tr("ui.reloading", lang))}</p>`; },
     };
@@ -977,10 +1085,16 @@ async function answer(question, { forceAi = false } = {}) {
       const firstBad = !!text && !isStale(text) && !sane(text);
       text = "";
       bubble.innerHTML = `<p class="loading-note">⏳ ${esc(tr("ui.rethink", lang))}</p>`;
-      const retry = buildMessages(question, passages, mode(), state.history, { lang, dropAnswers: true, noCard });
-      retry.push({ role: "user", content: lang === "fr" ? `${question}\n(Réponds par une explication complète en 2 à 4 phrases, pas par une question.)` : `${question}\n(Answer with a complete explanation in 2 to 4 sentences, not with a question.)` });
-      retry.splice(retry.length - 2, 1);
-      text = await llm.streamChat(retry, onToken, { ...opts, gen: GEN_RETRY });
+      let retry;
+      if (explain) {
+        retry = explainMessages({ kind: "free", question, lang, problem, passages, history: [] });
+        retry[retry.length - 1].content += `\n${EXPLAIN_MORE[lang] || EXPLAIN_MORE.en}`;
+      } else {
+        retry = buildMessages(question, passages, mode(), state.history, { lang, dropAnswers: true, noCard });
+        retry.push({ role: "user", content: lang === "fr" ? `${question}\n(Réponds par une explication complète en 2 à 4 phrases, pas par une question.)` : `${question}\n(Answer with a complete explanation in 2 to 4 sentences, not with a question.)` });
+        retry.splice(retry.length - 2, 1);
+      }
+      text = await llm.streamChat(retry, onToken, { ...opts, gen: explain ? GEN_EXPLAIN_RETRY : GEN_RETRY });
       if (text && isStale(text)) text = firstBad ? "" : tr("ui.stuck", lang);
       else if (!sane(text)) { gaveUp = true; text = ""; }
       if (!text.trim() && !gaveUp && firstBad) gaveUp = true;
@@ -1013,8 +1127,9 @@ async function answer(question, { forceAi = false } = {}) {
     state.history.push({ role: "user", content: question });
     return;
   }
+  if (explain) bubble.dataset.steps = String(explainOk(text).ok);
   bubble.innerHTML = markdown(text || "(no answer)") + sourcesHtml(passages)
-    + `<div class="meta answer-meta${noCard ? " warn" : ""}">On-device AI · ${secs}s${repeated ? " · 🔁" : ""} · ${noCard ? (lang === "fr" || lang === "de" ? "pas dans les fiches de l'app : vérifie dans ton cours" : "not in the app's lesson cards: check your course") : "check important answers"}</div>`;
+    + `<div class="meta answer-meta${noCard ? " warn" : ""}">On-device AI${explain ? " · 🧠" : ""} · ${secs}s${repeated ? " · 🔁" : ""} · ${noCard ? (lang === "fr" || lang === "de" ? "pas dans les fiches de l'app : vérifie dans ton cours" : "not in the app's lesson cards: check your course") : "check important answers"}</div>`;
   bubble.querySelectorAll(".cite").forEach((b) => (b.onclick = () => {
     const d = bubble.querySelector("details"); if (d) { d.open = true; bubble.querySelector(`#src-${b.dataset.cite}`)?.scrollIntoView({ block: "center", behavior: "smooth" }); }
   }));
@@ -1026,16 +1141,184 @@ $("stop").onclick = () => llm.stopGenerating();
 $("ask").onsubmit = (e) => {
   e.preventDefault();
   const q = $("question").value.trim();
-  if (!q) return;
+  if (!q && !pending.file) return;
   $("question").value = ""; autosize();
+  if (pending.file) { const { file, thumb } = pending; clearAttachment(); submitAttachment(q, file, thumb); return; }
   submitQuestion(q);
 };
+$("explainMode").onchange = () => { state.explainMode = $("explainMode").checked; store.setSetting("explainMode", state.explainMode).catch(() => {}); };
 function autosize() { const t = $("question"); t.style.height = "auto"; t.style.height = `${Math.min(t.scrollHeight, 140)}px`; }
 $("question").addEventListener("input", autosize);
 $("question").addEventListener("keydown", (e) => {
   // On a computer: Enter sends, Shift+Enter makes a new line. On phones the keyboard's Send/return key adds a line.
   if (e.key === "Enter" && !e.shiftKey && !isIOS() && matchMedia("(pointer: fine)").matches) { e.preventDefault(); $("ask").requestSubmit(); }
 });
+
+// ---------- chat attachments (v0.6): a photo or PDF of a problem, read on the device, NEVER saved ----------
+// The file stays in memory only (no lesson, no IndexedDB). Pipeline: OCR / PDF text → maths & physics engines
+// (checked results with steps) → a lesson card → the AI explains (Explain mode plan).
+const pending = { file: null, thumb: null };
+const ATT = {
+  fr: { reading: "Je lis la photo…", readingPdf: "Je lis le PDF…", ocrPdf: "PDF scanné : je lis les pages avec la reconnaissance de texte…", read: "Ce que j'ai lu (vérifie)", paused: "⏸️ J'ai mis l'IA en pause pour avoir assez de mémoire pour lire la photo. Elle redémarre toute seule à la prochaine question.", nothing: "📷 Je n'arrive pas à lire de texte sur ce fichier.", tips: "Prends la photo de plus près, bien à plat, avec beaucoup de lumière, sans ombre. L'écriture à la main est difficile à lire : tape la question si tu peux.", failed: "Je n'ai pas pu lire ce fichier.", noAi: "Je n'ai pas trouvé de calcul que l'app sait vérifier, ni de fiche qui correspond. Télécharge l'IA (onglet AI) pour qu'elle t'explique ce problème.", noGpu: "Je n'ai pas trouvé de calcul que l'app sait vérifier, ni de fiche qui correspond. L'IA ne peut pas fonctionner sur cet appareil.", notSaved: "Rien n'est enregistré dans tes leçons." },
+  de: { reading: "Ich lese das Foto…", readingPdf: "Ich lese das PDF…", ocrPdf: "Gescanntes PDF: ich lese die Seiten mit Texterkennung…", read: "Was ich gelesen habe (bitte prüfen)", paused: "⏸️ Ich habe die KI pausiert, damit genug Speicher für das Foto da ist. Sie startet bei der nächsten Frage von selbst.", nothing: "📷 Ich kann auf dieser Datei keinen Text lesen.", tips: "Fotografiere näher, flach, mit viel Licht und ohne Schatten. Handschrift ist schwer zu lesen: tippe die Frage, wenn du kannst.", failed: "Ich konnte diese Datei nicht lesen.", noAi: "Ich habe keine Rechnung gefunden, die die App prüfen kann, und keine passende Karte. Lade die KI herunter (Tab AI), damit sie die Aufgabe erklärt.", noGpu: "Ich habe keine Rechnung gefunden, die die App prüfen kann, und keine passende Karte. Die KI läuft auf diesem Gerät nicht.", notSaved: "Nichts wird in deinen Lektionen gespeichert." },
+  en: { reading: "Reading the photo…", readingPdf: "Reading the PDF…", ocrPdf: "Scanned PDF: reading the pages with text recognition…", read: "What I read (check it)", paused: "⏸️ I paused the AI to have enough memory to read the photo. It starts again by itself with the next question.", nothing: "📷 I can't read any text in this file.", tips: "Take the photo closer, flat, with plenty of light and no shadow. Handwriting is hard to read: type the question if you can.", failed: "I couldn't read this file.", noAi: "I found no calculation the app can check and no matching lesson card. Download the AI (AI tab) so it can explain this problem.", noGpu: "I found no calculation the app can check and no matching lesson card. The AI can't run on this device.", notSaved: "Nothing is saved to your lessons." },
+};
+const attT = (lang) => ATT[lang] || ATT.en;
+
+async function thumbnail(file) {
+  try {
+    const bmp = await createImageBitmap(file);
+    const scale = Math.min(1, 240 / Math.max(bmp.width, bmp.height));
+    const c = document.createElement("canvas");
+    c.width = Math.max(1, Math.round(bmp.width * scale)); c.height = Math.max(1, Math.round(bmp.height * scale));
+    c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
+    bmp.close?.();
+    const url = c.toDataURL("image/jpeg", 0.75);
+    c.width = 0; c.height = 0;
+    return url;
+  } catch { return null; } // e.g. HEIC on a browser that cannot decode it: no preview, OCR still tries
+}
+
+function clearAttachment() {
+  pending.file = null; pending.thumb = null;
+  $("attachChip").classList.add("hidden");
+  $("attachThumb").classList.add("hidden");
+  $("attachThumb").removeAttribute("src");
+  $("attachName").textContent = "";
+}
+$("attach").onclick = () => $("chatFile").click();
+$("attachRemove").onclick = clearAttachment;
+$("chatFile").onchange = async () => {
+  const f = $("chatFile").files?.[0];
+  $("chatFile").value = "";
+  if (!f) return;
+  const err = attachError(f, state.convLang || langFrom(navigator.language || "fr"));
+  if (err) { alert(err); return; }
+  pending.file = f;
+  pending.thumb = attachKind(f.name, f.type) === "image" ? await thumbnail(f) : null;
+  $("attachName").textContent = `${attachKind(f.name, f.type) === "pdf" ? "📄" : "🖼️"} ${f.name}`;
+  if (pending.thumb) { $("attachThumb").src = pending.thumb; $("attachThumb").classList.remove("hidden"); }
+  $("attachChip").classList.remove("hidden");
+  $("question").focus();
+};
+
+function submitAttachment(typed, file, thumb) {
+  const kind = attachKind(file.name, file.type);
+  const head = thumb ? `<img class="att-thumb" src="${thumb}" alt="">` : `<span class="att-file">${kind === "pdf" ? "📄" : "🖼️"} ${esc(file.name)}</span>`;
+  const item = { question: typed || file.name, userBubble: addBubble("user attach", head + esc(typed)), note: null, run: () => answerAttachment(typed, file) };
+  if (running || queue.length) item.note = addBubble("note", `⏳ ${tr("ui.queued", detectLanguage(typed || "") || state.lang)}`);
+  queue.push(item);
+  updateComposer();
+  pump();
+}
+
+/** Memory guard: on an iPhone, a big AI + the photo reader would not fit in what iOS gives a web app. */
+async function freeMemoryForReading(lang, bubble) {
+  const loaded = state.engine ? llm.MODELS[llm.keyFromId(state.engineId)] : null;
+  if (!mustUnloadForOcr(currentTier(), loaded)) return false;
+  await llm.unloadSession();
+  state.engine = null; state.engineId = null; updateStatus(); renderAi();
+  bubble?.insertAdjacentHTML("beforeend", `<p class="meta paused">${esc(attT(lang).paused)}</p>`);
+  state.lastPause = Date.now();
+  return true;
+}
+
+async function readPdfAttachment(file, lang, bubble, setNote) {
+  const lib = await getPdfjs();
+  const doc = await lib.getDocument({ data: new Uint8Array(await file.arrayBuffer()), isEvalSupported: false, useSystemFonts: true }).promise;
+  try {
+    let text = "";
+    const n = Math.min(doc.numPages, MAX_PDF_PAGES);
+    for (let i = 1; i <= n; i++) {
+      const page = await doc.getPage(i);
+      const content = await page.getTextContent();
+      for (const item of content.items) if (typeof item.str === "string") text += item.str + (item.hasEOL ? "\n" : item.str.endsWith(" ") ? "" : " ");
+      text += "\n";
+      page.cleanup?.();
+    }
+    if (text.replace(/\s+/g, "").length >= 20) return text;
+    // Scanned PDF: draw the first pages and read them with OCR (slow, a few pages only).
+    setNote(attT(lang).ocrPdf);
+    await freeMemoryForReading(lang, bubble);
+    text = "";
+    const m = Math.min(doc.numPages, MAX_OCR_PDF_PAGES);
+    for (let i = 1; i <= m; i++) {
+      const page = await doc.getPage(i);
+      const vp1 = page.getViewport({ scale: 1 });
+      const scale = Math.min(2, 2000 / Math.max(vp1.width, vp1.height));
+      const vp = page.getViewport({ scale });
+      const c = document.createElement("canvas");
+      c.width = Math.round(vp.width); c.height = Math.round(vp.height);
+      await page.render({ canvasContext: c.getContext("2d"), viewport: vp }).promise;
+      text += `${await ocrImage(c, (p) => setNote(`${attT(lang).ocrPdf} ${i}/${m} · ${Math.round(p * 100)}%`), ocrLangsFor(lang, $("ocrLangSel").value))}\n`;
+      c.width = 0; c.height = 0;
+      page.cleanup?.();
+    }
+    return text;
+  } finally {
+    await doc.destroy?.();
+  }
+}
+
+async function answerAttachment(typed, file) {
+  const typedLang = detectLanguage(typed || "", null);
+  let lang = typedLang || state.convLang || langFrom(navigator.language || "fr");
+  const t0 = attT(lang);
+  const kind = attachKind(file.name, file.type);
+  const bubble = addBubble("ai typing reading", `<p class="loading-note">${kind === "pdf" ? "📄" : "📷"} ${esc(kind === "pdf" ? t0.readingPdf : t0.reading)}</p>`);
+  const setNote = (txt) => { const n = bubble.querySelector(".loading-note"); if (n) n.textContent = txt; };
+  let read = "";
+  try {
+    if (kind === "image") {
+      await freeMemoryForReading(lang, bubble);
+      read = await ocrImage(file, (p) => setNote(`📷 ${t0.reading} ${Math.round(p * 100)}%`), ocrLangsFor(typedLang, $("ocrLangSel").value));
+    } else {
+      read = await readPdfAttachment(file, lang, bubble, setNote);
+    }
+  } catch (e) {
+    console.error(e);
+    bubble.classList.remove("typing");
+    bubble.innerHTML = `<p>⚠️ ${esc(t0.failed)}</p><p class="hint">${esc(t0.tips)}</p><details class="err-details"><summary>${esc(tr("err.details", lang))}</summary><pre>${esc(errorDetail(e))}</pre></details>`;
+    return;
+  }
+  read = cleanOcr(read);
+  if (!typedLang && read) { const l = detectLanguage(read, null); if (l) { lang = l; state.convLang = l; } }
+  state.lang = lang;
+  const t = attT(lang);
+  const paused = bubble.querySelector(".paused")?.outerHTML || "";
+  bubble.remove();
+  const readHtml = `<details class="read-text"><summary>${kind === "pdf" ? "📄" : "📷"} ${esc(t.read)}</summary><pre>${esc(read)}</pre><p class="meta">${esc(t.notSaved)}</p></details>${paused}`;
+  const addRead = (b) => { if (!b) return; const meta = b.querySelector(".answer-meta"); if (meta) meta.insertAdjacentHTML("beforebegin", readHtml); else b.insertAdjacentHTML("beforeend", readHtml); b.dataset.attachment = kind; };
+  if (!read) {
+    const b = addBubble("ai notfound", `<p><b>${esc(t.nothing)}</b></p><p class="hint">${esc(t.tips)}</p>${paused}`);
+    b.dataset.attachment = kind;
+    return;
+  }
+  const question = combinedQuestion(typed, read);
+  prevQuestionText = state.lastQuestion || "";
+  state.lastQuestion = question;
+  // 1. A calculation the app can check (physics, then maths), with every step.
+  const solved = solveFromText(read, { lang, solveMath, solvePhysics }) || (typed ? solveFromText(question, { lang, solveMath, solvePhysics }) : null);
+  if (solved?.kind === "physics") { state.lastCard = null; state.lastMath = null; addRead(answerPhysics(solved.line, solved.res, lang, { problem: read })); return; }
+  if (solved?.kind === "math") { state.lastCard = null; state.lastPhys = null; addRead(answerMath(solved.line, solved.res, lang, { problem: read })); return; }
+  // 2. A lesson card about it.
+  let hit = null;
+  try { hit = findCard(question); } catch (e) { console.warn("lesson pack", e); }
+  if (hit) { addRead(answerCard(question, hit, lang)); return; }
+  state.lastCard = null; state.lastPhys = null;
+  // 3. The AI explains it (any model: the student explicitly sent a problem).
+  if (!state.gpu?.ok || !cached()) {
+    const b = addBubble("ai notfound", `<p>${esc(state.gpu?.ok ? t.noAi : t.noGpu)}</p>${nearCardsHtml(question, lang)}<div class="meta answer-meta">${esc(t.notSaved)}</div>`);
+    wireNearCards(b, lang);
+    addRead(b);
+    state.history.push({ role: "user", content: question.slice(0, 600) });
+    return;
+  }
+  const before = $("chat").querySelectorAll(".bubble.ai").length;
+  await answer(question, { forceAi: true, problem: read });
+  const all = $("chat").querySelectorAll(".bubble.ai");
+  if (all.length > before) addRead(all[all.length - 1]);
+}
 
 // ---------- quiz ----------
 function fillQuizLessons() {
@@ -1224,8 +1507,12 @@ async function init() {
       // a dead engine is reloaded when the next question is sent, not here (no surprise memory spikes)
     }
   });
-  state.modelKey = (await store.getSetting("modelKey")) || "small";
-  if (!llm.MODELS[state.modelKey]) state.modelKey = "small";
+  // Settings from 0.5.0 and older are kept (chosen model, lessons); the device is asked in the AI tab.
+  const mig = migrateSettings({ modelKey: await store.getSetting("modelKey"), deviceId: await store.getSetting("deviceId") }, llm.MODELS);
+  state.modelKey = mig.modelKey; state.deviceId = mig.deviceId;
+  if (!currentTier().models.includes(state.modelKey)) state.modelKey = "small";
+  state.explainMode = !!(await store.getSetting("explainMode"));
+  $("explainMode").checked = state.explainMode;
   await refreshLessons();
   try { renderPack(); } catch (e) { console.warn("lesson pack", e); }
   state.gpu = await llm.checkWebGPU();
@@ -1247,4 +1534,4 @@ async function init() {
   watchLifecycle();
 }
 init();
-window.__app = { state, ask: submitQuestion, importFiles, showTab, llm };
+window.__app = { state, ask: submitQuestion, importFiles, showTab, llm, chooseDevice, currentTier };

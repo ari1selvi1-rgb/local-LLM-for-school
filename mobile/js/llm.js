@@ -15,16 +15,43 @@ import { BUILD } from "./build.js";
 
 export const MODELS = {
   small: {
-    key: "small", base: "Qwen2.5-0.5B-Instruct", label: "Small & safe",
-    detail: "Qwen2.5 0.5B. Works on most recent iPhones. Quick, but makes more mistakes (maths is checked by the app's calculator anyway).",
-    downloadMB: 280, memoryMB: 950, risky: false,
+    key: "small", base: "Qwen2.5-0.5B-Instruct", label: "Small & safe", params: "0.49B",
+    detail: "Qwen2.5 0.5B. Works on every recent iPhone. Quick, but makes more mistakes (maths is checked by the app's calculator anyway).",
+    downloadMB: 280, memoryMB: 950, risky: false, free: false,
   },
   better: {
-    key: "better", base: "Qwen2.5-1.5B-Instruct", label: "Smarter (big)",
-    detail: "Qwen2.5 1.5B. Much better French and explanations, slower. Needs a lot of memory: iPhone 15 Pro, 16 or 17 (8 GB). On older iPhones it can make the app close.",
-    downloadMB: 870, memoryMB: 1650, risky: true,
+    key: "better", base: "Qwen2.5-1.5B-Instruct", label: "Smarter (big)", params: "1.54B",
+    detail: "Qwen2.5 1.5B. Much better French and explanations, slower. Needs an iPhone with 8 GB or more (15 Pro, 16, 17, Air, 18 Pro) or an iPad. It is at the edge of what iOS allows a web app, so the app may be closed.",
+    downloadMB: 870, memoryMB: 1650, risky: true, free: true,
+  },
+  exp: {
+    key: "exp", base: "Qwen3.5-0.8B", label: "Experimental (Qwen 3.5)", params: "0.8B", experimental: true,
+    detail: "Qwen3.5 0.8B, a newer model family. Not tested on a real iPhone yet: try it and compare it with the others. Uses about as much memory as the 1.5B.",
+    downloadMB: 450, memoryMB: 1650, risky: true, free: false,
+  },
+  ipad4b: {
+    key: "ipad4b", base: "Qwen3-4B", label: "Smartest (4B, iPad only)", params: "4.0B",
+    detail: "Qwen3 4B. Much better reasoning and multi-step explanations. Only on iPad (M1 or newer) or a computer: iPhones limit a web app to about 2 GB. Big download, use Wi-Fi.",
+    downloadMB: 2270, memoryMB: 3450, risky: true, free: true,
   },
 };
+
+/** Qwen3 / Qwen3.5 "think" before answering by default (slow, and the thinking would be shown): switch it off. */
+export const thinks = (id) => /^Qwen3(\.5)?-/.test(String(id || ""));
+export function prepareMessages(id, messages) {
+  if (!thinks(id) || !messages.length) return messages;
+  const out = messages.map((m) => ({ ...m }));
+  const last = out[out.length - 1];
+  if (last.role === "user" && !/\/no_think\s*$/.test(last.content)) last.content = `${last.content} /no_think`;
+  return out;
+}
+/** Remove <think>…</think> (also an unfinished one while streaming). */
+export function stripThinking(text) {
+  let t = String(text ?? "").replace(/<think>[\s\S]*?<\/think>\s*/g, "");
+  const open = t.indexOf("<think>");
+  if (open >= 0) t = t.slice(0, open);
+  return t.replace(/^\s+/, "");
+}
 
 const params = typeof location !== "undefined" ? new URLSearchParams(location.search) : new URLSearchParams();
 const hooks = {
@@ -37,6 +64,7 @@ const hooks = {
   bookWrong: false, // test: the fake AI rewords a book summary with invented names and numbers
   cardNonsense: false, // test: the fake AI explains a card with invented physics (seen on ARI's phone)
   mathWrong: params.has("mock-math-wrong"), // test: the fake AI contradicts the verified maths
+  explainShort: 0, // test: the next N Explain-mode answers are a one-liner (must be asked again)
   firstTokenMs: 120000, // no first token for this long = the engine is dead
   tokenMs: 60000,       // no next token for this long = the engine is dead
   requests: [],         // test: what was sent (messages + sampling)
@@ -240,6 +268,25 @@ function mockText(req, id) {
   }
   if (hooks.tiny > 0 && !/CALCUL VÉRIFIÉ|GEPRÜFTE RECHNUNG|VERIFIED CALCULATION|LESSON CARD|FICHE DE COURS|LERNKARTE/.test(sys)) { hooks.tiny -= 1; return "POURQUOI ?"; }
   if (hooks.cardNonsense && /LESSON CARD|FICHE DE COURS|LERNKARTE/.test(sys)) return "La gravité se décompose en deux parties : la force verticale et l'inertie (force horizontale). Le poids total de la Terre est donc égal à la force verticale du sol au centre de la Terre et à la force horizontale due à l'inertie.";
+  // v0.6 Explain mode (detailed plan). The fake AI follows the plan with generic sentences and copies the verified result.
+  if (/EXPLICATION DÉTAILLÉE|AUSFÜHRLICHE ERKLÄRUNG|DETAILED EXPLANATION/.test(sys)) {
+    const L = /EXPLICATION DÉTAILLÉE/.test(sys) ? "fr" : /AUSFÜHRLICHE ERKLÄRUNG/.test(sys) ? "de" : "en";
+    const calc = /CALCUL VÉRIFIÉ|GEPRÜFTE RECHNUNG|VERIFIED CALCULATION/.test(sys);
+    const card = /LESSON CARD|FICHE DE COURS|LERNKARTE/.test(sys);
+    if (calc && hooks.mathWrong) return "On applique la formule : donc $(5-3)^2 = 25 - 30 + 9 = 0$.";
+    if (card && hooks.cardWrong) return "In German, you form a relative sentence by placing the verb after its direct object. For example: \"Ich schenke dir die Tasche.\" (I give you your wallet.)";
+    if (hooks.explainShort > 0) { hooks.explainShort -= 1; return L === "fr" ? "On applique la méthode du cours et on trouve le résultat demandé, voilà ce qu'il faut retenir pour ce genre d'exercice en classe." : "You apply the method from the lesson and you get the result that was asked, that is what to remember for this kind of exercise."; }
+    const result = (sys.match(/(?:recopie exactement le résultat vérifié|schreib das geprüfte Ergebnis genau ab|copy the verified result exactly)\s*:\s*(.+)/) || [])[1] || "";
+    const mock = L === "fr" ? "_(Réponse de test : IA simulée)_" : L === "de" ? "_(Testantwort: simulierte KI)_" : "_(Test answer: simulated AI)_";
+    if (card) {
+      const ex = (sys.split("\n").find((l) => /^- .+ — /.test(l)) || "").slice(2).split(" — ")[0].trim();
+      if (L === "fr") return `1. **L'idée** : la fiche donne une règle simple, et on l'applique toujours dans le même ordre.\n2. **La règle, étape par étape** :\n   1. On repère le mot important de la phrase, parce que c'est lui que la règle concerne.\n   2. On applique la règle de la fiche, parce qu'elle dit exactement quoi faire.\n   3. On relit la phrase entière, pour voir si elle sonne juste.\n3. **Exemple de la fiche** : « ${ex} ». Ici on voit la règle appliquée.\n4. **Piège à éviter** : aller trop vite et oublier une des étapes.\n\n${mock}`;
+      return `1. **The idea**: the card gives a simple rule, and you always apply it in the same order.\n2. **The rule, step by step**:\n   1. Find the important word of the sentence, because the rule is about it.\n   2. Apply the rule from the card, because it says exactly what to do.\n   3. Read the whole sentence again, to see if it sounds right.\n3. **Example from the card**: "${ex}". Here you can see the rule applied.\n4. **Trap to avoid**: going too fast and forgetting one of the steps.\n\n${mock}`;
+    }
+    if (L === "fr") return `1. **Ce qu'on cherche** : ${calc ? "le résultat demandé par l'énoncé" : "la réponse à la question de l'élève"}.\n2. **Ce qu'on sait** : les données de l'énoncé.\n3. **Étapes** :\n   - Étape 1 : on écrit ce qu'on connaît et ce qu'on cherche, pour ne rien oublier.\n   - Étape 2 : on applique la règle du cours, parce qu'elle relie les données à l'inconnue.\n   - Étape 3 : on simplifie, pour que le résultat soit facile à lire.\n4. **Vérification** : on remplace le résultat dans l'énoncé et on contrôle que tout est cohérent.\n5. **Réponse** : ${result || "voir les étapes ci-dessus (je ne suis pas sûr : vérifie avec ton prof)"}\n\n${mock}`;
+    if (L === "de") return `1. **Was wir suchen**: ${calc ? "das Ergebnis der Aufgabe" : "die Antwort auf die Frage"}.\n2. **Was wir wissen**: die Angaben der Aufgabe.\n3. **Schritte**:\n   - Schritt 1: wir schreiben auf, was wir wissen und was wir suchen.\n   - Schritt 2: wir wenden die Regel aus dem Unterricht an, weil sie die Angaben mit der Unbekannten verbindet.\n   - Schritt 3: wir vereinfachen, damit das Ergebnis gut lesbar ist.\n4. **Kontrolle**: wir setzen das Ergebnis in die Aufgabe ein und prüfen, ob alles passt.\n5. **Antwort**: ${result || "siehe die Schritte oben (ich bin nicht sicher: frag die Lehrperson)"}\n\n${mock}`;
+    return `1. **What we are looking for**: ${calc ? "the result the problem asks for" : "the answer to the question"}.\n2. **What we know**: the data in the problem.\n3. **Steps**:\n   - Step 1: write down what we know and what we look for, so nothing is forgotten.\n   - Step 2: apply the rule from the lesson, because it links the data to the unknown.\n   - Step 3: simplify, so the result is easy to read.\n4. **Check**: put the result back into the problem and check that everything fits.\n5. **Answer**: ${result || "see the steps above (I'm not sure: check with your teacher)"}\n\n${mock}`;
+  }
   if (/CALCUL VÉRIFIÉ|GEPRÜFTE RECHNUNG|VERIFIED CALCULATION/.test(sys)) {
     if (hooks.mathWrong) return "On applique la formule : donc $(5-3)^2 = 25 - 30 + 9 = 0$.";
     return "L'identité remarquable évite de calculer la parenthèse d'abord : on élève chaque terme au carré et on ajoute le double produit, avec le bon signe.";
@@ -280,7 +327,7 @@ function mockEngine(id) {
           if (hooks.failNext > 0) { hooks.failNext -= 1; throw notLoadedError(); }
           if (hooks.disposedNext > 0) { hooks.disposedNext -= 1; engine.dead = true; throw disposedError(); }
           stop = false;
-          hooks.requests.push({ messages: req.messages, temperature: req.temperature, frequency_penalty: req.frequency_penalty, presence_penalty: req.presence_penalty, repetition_penalty: req.repetition_penalty, max_tokens: req.max_tokens });
+          hooks.requests.push({ id, messages: req.messages, temperature: req.temperature, frequency_penalty: req.frequency_penalty, presence_penalty: req.presence_penalty, repetition_penalty: req.repetition_penalty, max_tokens: req.max_tokens });
           if (typeof window !== "undefined") { window.__lastMessages = req.messages; window.__lastRequest = hooks.requests.at(-1); }
           if (req.response_format?.type === "json_object") {
             const json = JSON.stringify({
@@ -444,16 +491,17 @@ export const DEFAULT_GEN = { temperature: 0.5, top_p: 0.9, frequency_penalty: 0.
 async function generate(engine, messages, onToken, gen = {}) {
   active = engine;
   try {
-    const stream = await withTimeout(engine.chat.completions.create({ ...DEFAULT_GEN, ...gen, messages, stream: true }), hooks.firstTokenMs, "start of answer");
+    const id = engine.id || session.id;
+    const stream = await withTimeout(engine.chat.completions.create({ ...DEFAULT_GEN, ...gen, messages: prepareMessages(id, messages), stream: true }), hooks.firstTokenMs, "start of answer");
     const it = stream[Symbol.asyncIterator]();
     let text = "";
     for (;;) {
       const { value: chunk, done } = await withTimeout(it.next(), text ? hooks.tokenMs : hooks.firstTokenMs, "answer");
       if (done) break;
       const piece = chunk.choices?.[0]?.delta?.content || "";
-      if (piece) { text += piece; onToken?.(text); }
+      if (piece) { text += piece; const shown = thinks(id) ? stripThinking(text) : text; if (shown) onToken?.(shown); }
     }
-    return text;
+    return thinks(id) ? stripThinking(text) : text;
   } finally { if (active === engine) active = null; }
 }
 
@@ -503,8 +551,8 @@ export function streamChat(messages, onToken, opts = {}) {
 
 export function jsonChat(messages, opts = {}) {
   return withEngine(opts.id, opts, async (engine) => {
-    const res = await withTimeout(engine.chat.completions.create({ messages, temperature: 0.4, max_tokens: 1200, response_format: { type: "json_object" } }), hooks.firstTokenMs * 2, "quiz");
-    return res.choices?.[0]?.message?.content || "";
+    const res = await withTimeout(engine.chat.completions.create({ messages: prepareMessages(engine.id || session.id, messages), temperature: 0.4, max_tokens: 1200, response_format: { type: "json_object" } }), hooks.firstTokenMs * 2, "quiz");
+    return stripThinking(res.choices?.[0]?.message?.content || "");
   });
 }
 

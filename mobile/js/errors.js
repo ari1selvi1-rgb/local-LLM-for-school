@@ -91,7 +91,7 @@ export function tr(key, lang = "en") {
 /** Which message fits this error? modelKey "better" → suggest the 0.5B model on memory problems. */
 export function errorKey(e, { modelKey } = {}) {
   const msg = `${e?.name || ""} ${e?.message || e}`;
-  const large = modelKey === "better";
+  const large = !!modelKey && modelKey !== "small"; // every model bigger than the 0.5B
   if (/quota|QuotaExceeded/i.test(msg)) return "err.storage";
   if (/out of memory|OOM|maxBufferSize|maxStorageBufferBindingSize|allocat/i.test(msg)) return large ? "err.memoryLarge" : "err.memory";
   if (/disposed|device (was )?lost|Instance reference|Instance dropped|DeviceLost/i.test(msg)) return large ? "err.memoryLarge" : "err.devicelost";

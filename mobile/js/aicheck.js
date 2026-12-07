@@ -84,3 +84,10 @@ export function checkAi(text, { question = "", card = null, kind = "free", prevQ
   }
   return { ok: true };
 }
+
+/** v0.6: every number in an explanation must come from the verified calculation / the problem (or be a small count). */
+export function numbersOk(text, source) {
+  const pool = numbersIn(source);
+  const bad = numbersIn(String(text ?? "").replace(/\b(?:Étape|Schritt|Step)\s*\d+/gi, "")).filter((n) => !justified(n, pool));
+  return bad.length ? { ok: false, reason: "numbers", detail: bad.slice(0, 3).join(", ") } : { ok: true };
+}

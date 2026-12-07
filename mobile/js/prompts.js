@@ -203,3 +203,128 @@ Lesson "${title}":
 ${String(text).slice(0, 3000)}`,
   }];
 }
+
+// ---------- v0.6: Explain mode — real multi-step explanations ----------
+// The app's own engines (maths, physics) or a lesson card give the facts; the AI explains them with a fixed plan
+// (what we look for, what we know, numbered steps with WHY, a check, the answer). Small models follow a plan much
+// better than "explain clearly". The verified result is given to copy, and the app still checks every number.
+export const EXPLAIN_MARK = { fr: "EXPLICATION DÉTAILLÉE", de: "AUSFÜHRLICHE ERKLÄRUNG", en: "DETAILED EXPLANATION" };
+export const GEN_EXPLAIN = { temperature: 0.4, top_p: 0.9, frequency_penalty: 0.2, presence_penalty: 0.1, repetition_penalty: 1.05, max_tokens: 900 };
+export const GEN_EXPLAIN_RETRY = { ...GEN_EXPLAIN, temperature: 0.7, frequency_penalty: 0.3 };
+
+const PLAN = {
+  fr: {
+    calc: (result) => `Réponds avec ce plan, en français simple (tutoie l'élève), en 120 à 250 mots :
+1. **Ce qu'on cherche** : une phrase.
+2. **Ce qu'on sait** : les données de l'énoncé.
+3. **Étapes** : numérote chaque étape (Étape 1, Étape 2…). Pour chaque étape, dis ce qu'on fait ET pourquoi on le fait.
+4. **Vérification** : comment être sûr que le résultat est juste.
+5. **Réponse** : ${result ? `recopie exactement le résultat vérifié : ${result}` : "la réponse finale."}
+N'invente aucun nombre : utilise seulement ceux de l'énoncé et du calcul vérifié.`,
+    card: `Réponds avec ce plan, en français simple (tutoie l'élève), en 120 à 250 mots :
+1. **L'idée** : en une ou deux phrases.
+2. **La règle, étape par étape** : numérote les étapes et dis pourquoi chacune.
+3. **Exemple de la fiche** : recopie exactement un exemple de la fiche et montre où la règle s'applique.
+4. **Piège à éviter** : l'erreur la plus fréquente.
+Utilise SEULEMENT ce qui est sur la fiche. N'invente ni règle, ni exemple, ni nombre.`,
+    free: `Réponds avec ce plan, en français simple (tutoie l'élève), en 120 à 250 mots :
+1. **Ce qu'on cherche**
+2. **Ce qu'on sait**
+3. **Étapes** : numérote chaque étape et dis pourquoi.
+4. **Vérification**
+5. **Réponse**
+Si tu n'es pas sûr d'une étape, dis-le clairement (« je ne suis pas sûr ») et conseille de vérifier avec le prof.`,
+  },
+  de: {
+    calc: (result) => `Antworte nach diesem Plan, in einfachem Deutsch (duze die Person), 120 bis 250 Wörter:
+1. **Was wir suchen**: ein Satz.
+2. **Was wir wissen**: die Angaben der Aufgabe.
+3. **Schritte**: nummeriere jeden Schritt (Schritt 1, Schritt 2 …). Sag bei jedem Schritt, was man macht UND warum.
+4. **Kontrolle**: wie man prüft, dass das Ergebnis stimmt.
+5. **Antwort**: ${result ? `schreib das geprüfte Ergebnis genau ab: ${result}` : "das Endergebnis."}
+Erfinde keine Zahlen: benutze nur die aus der Aufgabe und der geprüften Rechnung.`,
+    card: `Antworte nach diesem Plan, in einfachem Deutsch (duze die Person), 120 bis 250 Wörter:
+1. **Die Idee**: ein, zwei Sätze.
+2. **Die Regel Schritt für Schritt**: nummeriere die Schritte und sag warum.
+3. **Beispiel von der Karte**: schreib ein Beispiel der Karte genau ab und zeig, wo die Regel gilt.
+4. **Typischer Fehler**: der häufigste Fehler.
+Benutze NUR, was auf der Karte steht. Erfinde keine Regeln, Beispiele oder Zahlen.`,
+    free: `Antworte nach diesem Plan, in einfachem Deutsch (duze die Person), 120 bis 250 Wörter:
+1. **Was wir suchen**
+2. **Was wir wissen**
+3. **Schritte**: nummeriere jeden Schritt und sag warum.
+4. **Kontrolle**
+5. **Antwort**
+Wenn du bei einem Schritt unsicher bist, sag es klar („ich bin nicht sicher“) und rate, bei der Lehrperson nachzufragen.`,
+  },
+  en: {
+    calc: (result) => `Answer with this plan, in simple English, 120 to 250 words:
+1. **What we are looking for**: one sentence.
+2. **What we know**: the data in the problem.
+3. **Steps**: number every step (Step 1, Step 2…). For each step say what we do AND why.
+4. **Check**: how to be sure the result is right.
+5. **Answer**: ${result ? `copy the verified result exactly: ${result}` : "the final answer."}
+Never invent numbers: use only those from the problem and the verified calculation.`,
+    card: `Answer with this plan, in simple English, 120 to 250 words:
+1. **The idea**: one or two sentences.
+2. **The rule, step by step**: number the steps and say why.
+3. **Example from the card**: copy one example from the card exactly and show where the rule applies.
+4. **Trap to avoid**: the most common mistake.
+Use ONLY what is on the card. Do not invent rules, examples or numbers.`,
+    free: `Answer with this plan, in simple English, 120 to 250 words:
+1. **What we are looking for**
+2. **What we know**
+3. **Steps**: number every step and say why.
+4. **Check**
+5. **Answer**
+If you are not sure about a step, say so clearly ("I'm not sure") and suggest checking with the teacher.`,
+  },
+};
+
+const PERSONA = {
+  fr: "Tu es un prof particulier patient pour un élève de 11e année (Genève, environ 15 ans). Tu fonctionnes hors ligne sur son téléphone. Tu expliques vraiment, étape par étape : jamais une seule phrase. N'invente rien. Écris les maths en LaTeX : $x^2$.",
+  de: "Du bist eine geduldige Nachhilfelehrperson für eine Person der 11. Klasse (Genf, etwa 15 Jahre). Du läufst offline auf dem Handy. Du erklärst wirklich, Schritt für Schritt: nie nur ein Satz. Erfinde nichts. Schreib Mathe in LaTeX: $x^2$.",
+  en: "You are a patient tutor for a secondary-school student (Geneva, about 15 years old). You run offline on their phone. You really explain, step by step: never just one sentence. Never invent anything. Write maths in LaTeX: $x^2$.",
+};
+
+/**
+ * Messages for a detailed explanation.
+ *  kind "calc": verified maths/physics — steps = the app's steps (text), facts = short verified summary, result = final result to copy
+ *  kind "card": a lesson card (card = its facts text)
+ *  kind "free": no engine, no card (problem = text read from a photo/file, passages = lesson extracts)
+ */
+export function explainMessages({ kind = "free", question = "", lang = "fr", steps = "", facts = "", result = "", card = "", problem = "", passages = [], history = [] } = {}) {
+  const L = PLAN[lang] ? lang : "en";
+  const P = PLAN[L];
+  const parts = [PERSONA[L], "", `${EXPLAIN_MARK[L]} :`];
+  if (problem) {
+    parts.push(L === "fr" ? `PROBLÈME (lu sur une photo ou un fichier ; la lecture automatique peut contenir des fautes) :\n${problem.slice(0, 1500)}`
+      : L === "de" ? `AUFGABE (von einem Foto oder einer Datei gelesen; die automatische Erkennung kann Fehler enthalten):\n${problem.slice(0, 1500)}`
+        : `PROBLEM (read from a photo or file; automatic reading may contain mistakes):\n${problem.slice(0, 1500)}`);
+  }
+  if (kind === "calc") {
+    const head = L === "fr" ? "CALCUL VÉRIFIÉ par l'app (il est juste, ne le change jamais)" : L === "de" ? "GEPRÜFTE RECHNUNG der App (sie ist richtig, ändere sie nie)" : "VERIFIED CALCULATION from the app (it is correct, never change it)";
+    parts.push(`${head} :\n${facts}${steps ? `\n${L === "fr" ? "Étapes de l'app" : L === "de" ? "Schritte der App" : "The app's steps"} :\n${steps.slice(0, 1800)}` : ""}`);
+    parts.push("", P.calc(result));
+  } else if (kind === "card") {
+    const head = L === "fr" ? "FICHE DE COURS (juste, écrite par un prof ; ne la contredis jamais)" : L === "de" ? "LERNKARTE (richtig, von einer Lehrperson geschrieben; widersprich ihr nie)" : "LESSON CARD (correct, written by a teacher; never contradict it)";
+    parts.push(`${head} :\n${card}`, "", P.card);
+  } else {
+    if (passages?.length) parts.push(`${L === "fr" ? "Extraits de cours" : L === "de" ? "Ausschnitte aus den Lektionen" : "Lesson passages"} :\n${formatContext(passages, L)}`);
+    parts.push("", P.free);
+  }
+  const prev = history.filter((t) => t.role === "user" && t.content).slice(-HISTORY_TURNS).map((t) => `« ${String(t.content).slice(0, 160)} »`);
+  if (prev.length) parts.push("", `${L === "fr" ? "Questions précédentes de l'élève" : L === "de" ? "Frühere Fragen" : "Earlier questions"}: ${prev.join(" ; ")}`);
+  const q = String(question || "").trim() || (L === "fr" ? "Explique-moi comment résoudre ce problème." : L === "de" ? "Erklär mir, wie man diese Aufgabe löst." : "Explain how to solve this problem.");
+  return [{ role: "system", content: parts.join("\n") }, { role: "user", content: q }];
+}
+
+/** Is this a real explanation (several steps), not a one-liner? */
+export function explainOk(text) {
+  const t = String(text ?? "").trim();
+  const words = (t.match(/[\p{L}\p{N}]+/gu) || []).length;
+  if (words < 40) return { ok: false, reason: "short" };
+  const stepLines = t.split("\n").filter((l) => /^\s*(\d+[.)]|[-*•]|#{1,4}\s|\*\*[^*]+\*\*\s*:?)/.test(l) || /^\s*(Étape|Schritt|Step)\s*\d/i.test(l)).length;
+  if (stepLines < 3) return { ok: false, reason: "flat" };
+  return { ok: true };
+}
