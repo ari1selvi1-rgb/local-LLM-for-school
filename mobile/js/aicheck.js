@@ -72,7 +72,10 @@ export function checkAi(text, { question = "", card = null, kind = "free", prevQ
   if (kind === "card" && card) {
     const cardText = cardPlainText(card);
     const foreign = foreignTerms(t, card, `${question} ${prevQuestion}`);
-    if (foreign.length >= 2) return { ok: false, reason: "concepts", detail: foreign.join(", ") };
+    // v0.5.3: only real off-topic matter counts — several words from OTHER subjects while the answer barely uses the
+    // card's own words; or, for a short answer, a few invented terms with little of the card in it (ARI's "force verticale… inertie").
+    const weight = foreign.off * 2 + (foreign.length - foreign.off);
+    if ((foreign.off >= 3 && foreign.onCard < 0.3) || (weight >= 3 && foreign.onCard < 0.45 && wc(t) < 50)) return { ok: false, reason: "concepts", detail: foreign.join(", ") };
     const pool = numbersIn(`${cardText} ${question} ${prevQuestion}`);
     const cardAssign = assignments(cardText);
     for (const [sym, v] of assignments(t)) {

@@ -2,7 +2,7 @@
 // release 0.2.0: maths checked by the app, no AI at startup, safe mode, rescue page (?safe=1), guarded updates.
 // The file lists below are written by `npm run precache` (scripts/precache.mjs). Do not edit them by hand.
 /* PRECACHE-START */
-const VERSION = "391591acae93";
+const VERSION = "967fa11ab470";
 const LAZY_VERSION = "ec46770cf9de";
 const PRECACHE = [
   "./",
@@ -25,6 +25,7 @@ const PRECACHE = [
   "js/devices.js",
   "js/errors.js",
   "js/importers.js",
+  "js/ineqsys.js",
   "js/knowledge.js",
   "js/lang.js",
   "js/llm-worker.js",

@@ -163,7 +163,7 @@ test("numbers an AI explanation adds must come from the problem or the verified 
 
 test("ordinary explanation words (réponse, résultat, because…) are not 'foreign concepts' that hide an explanation", () => {
   const t = "La réponse : on regarde le résultat de l'exercice, because the rule sounds right; check the whole sentence and the answer.";
-  assert.deepEqual(foreignTerms(t, byId("ma-identites")), []);
+  assert.equal(foreignTerms(t, byId("ma-identites")).length, 0);
   assert.ok(foreignTerms("La gravitation et l'inertie expliquent la photosynthèse et la mitose.", byId("ma-identites")).length >= 2);
 });
 
@@ -171,4 +171,14 @@ test("the bundled WebLLM really supports switching thinking off (empty <think> b
   assert.match(vendor, /enable_thinking\) === false/);
   assert.match(vendor, /emptyThinkingBlockStr = "<think>\\n\\n<\/think>\\n\\n"/);
   assert.match(vendor, /enable_thinking: \(_b = request\.extra_body\)/);
+});
+
+test("v0.6 explain paths (maths, physics, cards, attachments) never hide the AI: label + amber note, only garbage left out", () => {
+  const app = readFileSync(new URL("../js/app.js", import.meta.url), "utf8");
+  const run = app.slice(app.indexOf("async function runExplain("), app.indexOf("function explainMath("));
+  assert.match(run, /aiGarbage\(text\)/);
+  assert.match(run, /showAi\(box, lang, text, \{ verifiedTex: verified/);
+  assert.match(run, /showAi\(box, lang, text, \{ doubt:/);
+  assert.doesNotMatch(run, /hiddenText\(/);
+  assert.match(app, /verified: math\.finalTex \|\| math\.resultTex/);
 });

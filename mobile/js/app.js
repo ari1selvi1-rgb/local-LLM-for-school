@@ -693,7 +693,8 @@ const AI_OFF = {
 const AI_LOG = "school-ai-rejects";
 function aiUnavailable(box, lang, reason, text = "") {
   const t = AI_OFF[lang] || AI_OFF.en;
-  box.innerHTML = `<p class="meta ai-off">🤖 ${esc(t.line)} ${esc(t.sub)}</p><details class="err-details ai-off-why"><summary>${esc(t.why)}</summary><pre>${esc(reason)}</pre></details>`;
+  const why = aiL(lang).garbage[reason] || reason;
+  box.innerHTML = `<p class="meta ai-off">🤖 ${esc(t.line)} ${esc(why)} ${esc(t.sub)}</p>`;
   box.dataset.hidden = reason;
   try {
     const log = JSON.parse(localStorage.getItem(AI_LOG) || "[]").slice(-19);
@@ -701,6 +702,48 @@ function aiUnavailable(box, lang, reason, text = "") {
     localStorage.setItem(AI_LOG, JSON.stringify(log));
   } catch { /* ignore */ }
   console.info("AI answer not shown:", reason);
+}
+
+// v0.5.3 (ARI: "Don't suppress the AI's answer anymore"): the AI's answer is ALWAYS shown, labelled
+// "🤖 IA (peut se tromper)". If the app's checks have doubts, a small amber note goes ABOVE it; nothing is hidden.
+// Only truly empty / garbage output (blank, a lone word like "POURQUOI ?", the same words over and over) is not shown,
+// and the reason is said.
+const AI_LABEL = {
+  fr: { title: "🤖 IA (peut se tromper)", doubt: "⚠️ À vérifier : la réponse de l'IA s'éloigne peut-être de la fiche.", doubtBook: "⚠️ À vérifier : l'IA a peut-être ajouté des noms ou des faits qui ne sont pas dans le livre.", wrong: (r) => `⚠️ À vérifier : l'IA donne un autre résultat. Le résultat vérifié par l'app est $${r}$ : c'est celui-là qui est juste.`,
+    garbage: { empty: "L'IA n'a rien répondu.", short: "L'IA n'a donné qu'un mot ou deux, rien d'utile.", question: "L'IA a seulement posé une question au lieu de répondre.", looping: "L'IA a répété les mêmes mots en boucle." } },
+  de: { title: "🤖 KI (kann sich irren)", doubt: "⚠️ Bitte prüfen: Die Antwort der KI weicht vielleicht von der Lernkarte ab.", doubtBook: "⚠️ Bitte prüfen: Die KI hat vielleicht Namen oder Fakten hinzugefügt, die nicht im Buch stehen.", wrong: (r) => `⚠️ Bitte prüfen: Die KI nennt ein anderes Ergebnis. Das von der App geprüfte Ergebnis ist $${r}$: das ist das richtige.`,
+    garbage: { empty: "Die KI hat nichts geantwortet.", short: "Die KI hat nur ein, zwei Wörter gegeben.", question: "Die KI hat nur eine Frage gestellt statt zu antworten.", looping: "Die KI hat dieselben Wörter immer wiederholt." } },
+  en: { title: "🤖 AI (may be wrong)", doubt: "⚠️ Check this: the AI's answer may drift away from the card.", doubtBook: "⚠️ Check this: the AI may have added names or facts that are not in the book.", wrong: (r) => `⚠️ Check this: the AI gives a different result. The result checked by the app is $${r}$: that one is right.`,
+    garbage: { empty: "The AI gave no answer.", short: "The AI only gave a word or two, nothing useful.", question: "The AI only asked a question instead of answering.", looping: "The AI repeated the same words over and over." } },
+};
+const aiL = (lang) => AI_LABEL[lang] || AI_LABEL.en;
+/** Blank, a lone word or question, or a loop: the only AI output that is not shown. Returns the reason or "". */
+function aiGarbage(text, question = "") {
+  const t = String(text ?? "").trim();
+  if (!t) return "empty";
+  const words = (t.match(/[\p{L}\p{N}]+/gu) || []).length;
+  if (words <= 3) return /\?\s*$/.test(t) ? "question" : "short";
+  if (words <= 8 && t.split(/(?<=[.!?])\s+/).every((x) => /\?\s*$/.test(x))) return "question";
+  if (isLooping(t)) return "looping";
+  void question;
+  return "";
+}
+/** Show the AI's text (always), with an amber note above it when the app has doubts. */
+function showAi(box, lang, text, { doubt = "", verifiedTex = "", meta = "", book = false } = {}) {
+  const L = aiL(lang);
+  const note = verifiedTex ? L.wrong(verifiedTex) : doubt ? (book ? L.doubtBook : L.doubt) : "";
+  box.innerHTML = `${note ? `<p class="meta ai-doubt">${markdown(note).replace(/^<p>|<\/p>$/g, "")}</p>` : ""}<h4>${esc(L.title)}</h4>${markdown(text)}${meta ? `<div class="meta">${esc(meta)}</div>` : ""}`;
+  if (doubt || verifiedTex) box.dataset.doubt = doubt || "different result";
+  else delete box.dataset.doubt;
+  if (doubt) logAi(doubt, text, "doubt");
+}
+function logAi(reason, text, kind) {
+  try {
+    const log = JSON.parse(localStorage.getItem(AI_LOG) || "[]").slice(-19);
+    log.push({ t: Date.now(), build: BUILD, kind, model: state.engineId || state.modelKey, reason, words: String(text).split(/\s+/).filter(Boolean).length, start: String(text).slice(0, 120) });
+    localStorage.setItem(AI_LOG, JSON.stringify(log));
+  } catch { /* ignore */ }
+  console.info(`AI ${kind}:`, reason);
 }
 
 function errorBubbleHtml(e, lang, retryId) {
@@ -812,14 +855,15 @@ const EXPLAIN_SHORT = { fr: "explication courte (le petit modèle n'a pas fait m
  * v0.6 Explain mode: a detailed, multi-step AI explanation in `box`. validate(text) → {ok, reason}: a text that fails is
  * hidden (hiddenText(v)). A one-liner is asked again once with the plan repeated.
  */
-async function runExplain({ box, button, messages, lang, title, meta, validate, hiddenText }) {
+async function runExplain({ box, button, messages, lang, title, meta, validate, hiddenText, verified = "", book = false }) {
   box.innerHTML = `<p class="loading-note">⏳ ${esc(tr("ui.loadingAi", lang))}</p>`;
   let text = "";
   let frame = 0;
   const onTok = (full) => {
     text = full;
-    if (!frame) frame = requestAnimationFrame(() => { frame = 0; box.innerHTML = `<h4>${esc(title)}</h4>${markdown(text)}`; });
+    if (!frame) frame = requestAnimationFrame(() => { frame = 0; box.innerHTML = `<h4>${esc(aiL(lang).title)}</h4>${markdown(text)}`; });
   };
+  void title; void hiddenText; // v0.5.3: nothing is hidden any more; the AI label replaces the old titles
   try {
     const id = await llm.resolveModelId(state.modelKey, state.f16);
     const opts = {
@@ -844,8 +888,12 @@ async function runExplain({ box, button, messages, lang, title, meta, validate, 
       shallow = !explainOk(text).ok;
     }
     box.dataset.steps = String(explainOk(text).ok);
-    if (!text.trim() || !v.ok || isLooping(text)) aiUnavailable(box, lang, !text.trim() ? "empty" : !v.ok ? v.reason || "rejected" : "looping", text);
-    else box.innerHTML = `<h4>${esc(title)}</h4>${markdown(text)}<div class="meta">${esc(meta)}${shallow ? ` · ${esc(EXPLAIN_SHORT[lang] || EXPLAIN_SHORT.en)}` : ""}</div>`;
+    // v0.5.3 (ARI): never hide the AI's answer — label + amber note when in doubt; only garbage is left out (with why)
+    const junk = aiGarbage(text);
+    const fullMeta = `${meta}${shallow ? ` · ${EXPLAIN_SHORT[lang] || EXPLAIN_SHORT.en}` : ""}`;
+    if (junk) aiUnavailable(box, lang, junk, text);
+    else if (!v.ok && v.reason === "contradiction" && verified) { showAi(box, lang, text, { verifiedTex: verified, meta: fullMeta }); logAi("contradiction", text, "doubt"); }
+    else showAi(box, lang, text, { doubt: v.ok ? "" : `${v.reason || "rejected"}${v.detail ? ` (${v.detail})` : ""}`, meta: fullMeta, book });
     button?.remove();
   } catch (e) {
     cancelAnimationFrame(frame);
@@ -863,7 +911,7 @@ function explainMath(question, math, lang, box, button, problem = "") {
   return runExplain({
     box, button, messages, lang, title: t.title, meta: t.meta,
     validate: (text) => (contradicts(text, math) ? { ok: false, reason: "contradiction" } : checkAi(text, { question, kind: "math" })),
-    hiddenText: () => t.hidden,
+    hiddenText: () => t.hidden, verified: math.finalTex || math.resultTex || "",
   });
 }
 
@@ -1004,11 +1052,11 @@ async function rewriteBook(s, title, lang, box, button) {
     for (let attempt = 0; attempt < 2; attempt++) {
       text = await llm.streamChat(messages, (full) => { text = full; }, { id, gen: attempt ? GEN_RETRY : GEN_CARD, onProgress: () => {}, onRetry: () => {} });
       if (checkAi(text, { question: title, kind: "source", source }).ok) break;
-      text = attempt ? "" : text;
     }
     const verdict = text ? checkAi(text, { question: title, kind: "source", source }) : { ok: false, reason: "empty" };
-    if (!verdict.ok) { box.innerHTML = `<p class="meta warn">⚠️ ${esc(t.hidden)}</p>`; box.dataset.hidden = verdict.reason; }
-    else box.innerHTML = `<h4>${esc(t.title)}</h4>${markdown(text)}<div class="meta">${esc(t.meta)}</div>`;
+    const junk = aiGarbage(text, title);
+    if (junk) aiUnavailable(box, lang, junk, text);
+    else showAi(box, lang, text, { doubt: verdict.ok ? "" : `${verdict.reason}${verdict.detail ? ` (${verdict.detail})` : ""}`, meta: t.meta, book: true });
     button.remove();
   } catch (e) {
     explainFailed(e, box, button, lang);

@@ -291,13 +291,14 @@ const shot = (page, name) => page.screenshot({ path: join(shots, name) });
   // AI explanation of verified maths (mock); a contradicting explanation is hidden
   await b1.locator("button.explain").click();
   await page.waitForFunction(() => document.querySelector(".ai-explain h4, .ai-explain .ai-off"), null, { timeout: 20000 });
-  check(/Explication de l'IA/.test(await b1.innerText()), "“Explique-moi la méthode (IA)” → short AI explanation under the verified steps");
+  check(/IA \(peut se tromper\)/.test(await b1.innerText()), "“Explique-moi la méthode (IA)” → short AI explanation under the verified steps, labelled “🤖 IA (peut se tromper)”");
   const sys = await page.evaluate(() => window.__lastMessages[0].content);
   check(/CALCUL VÉRIFIÉ/.test(sys) && /25 - 30 \+ 9 = 4/.test(sys), "the AI is given the verified result and told not to change it");
   await page.evaluate(() => window.__schoolTest.configureLlm({ mathWrong: true }));
   await b2.locator("button.explain").click();
-  await page.waitForFunction(() => document.querySelectorAll(".ai-explain").length === 2 && document.querySelectorAll(".ai-explain")[1].querySelector(".ai-off"), null, { timeout: 20000 });
-  check(true, "an AI explanation that contradicts the verified maths is not shown: small grey “IA indisponible pour cette question” instead");
+  await page.waitForFunction(() => document.querySelectorAll(".ai-explain").length === 2 && document.querySelectorAll(".ai-explain")[1].querySelector(".ai-doubt"), null, { timeout: 20000 });
+  const wrongBox = await page.evaluate(() => document.querySelectorAll(".ai-explain")[1].innerText.replace(/\s+/g, " "));
+  check(/25/.test(wrongBox) && /vérifié par l'app est/.test(wrongBox) && /4/.test(wrongBox) && /IA \(peut se tromper\)/.test(wrongBox), `v0.5.3: an AI explanation that contradicts the verified maths is SHOWN, with an amber note giving the app's verified result: “${wrongBox.slice(0, 130)}…”`);
   await page.evaluate(() => window.__schoolTest.configureLlm({ mathWrong: false }));
   await shot(page, "20-maths-ai-explanation.png");
 
@@ -361,7 +362,7 @@ const shot = (page, name) => page.screenshot({ path: join(shots, name) });
   await c3.locator("button.explain").click();
   await page.waitForFunction(() => document.querySelectorAll(".bubble.ai.card .ai-explain .meta").length >= 2, null, { timeout: 20000 });
   const ex3 = await c3.locator(".ai-explain").innerText();
-  check(/AI not available for this question/.test(ex3) && !/direct object/.test(ex3), "the AI repeating the wrong rule from ARI's phone (“verb after its direct object”) → hidden, card stays");
+  check(/Check this/.test(ex3) && /direct object/.test(ex3) && /AI \(may be wrong\)/.test(ex3), "v0.5.3: the AI repeating the wrong rule (“verb after its direct object”) → still shown, with an amber “Check this” note above it");
   await page.evaluate(() => window.__schoolTest.configureLlm({ cardWrong: false }));
   await shot(page, "27-card-ai-explanation.png");
   // ARI's French questions from the 0.2.0 recording (Dec 6): all three must hit the "temps du récit" card, no AI
@@ -524,7 +525,7 @@ const shot = (page, name) => page.screenshot({ path: join(shots, name) });
   await cn.locator("button.explain").click();
   await page.waitForFunction(() => document.querySelector(".bubble.ai.card[data-card='ph-poids-masse'] .ai-explain .meta"), null, { timeout: 20000 });
   const exn = await cn.locator(".ai-explain").innerText();
-  check(!/force verticale/.test(exn) && /IA indisponible/.test(exn), `ARI's nonsense explanation (“force verticale… inertie”) is now hidden: “${exn.replace(/\s+/g, " ").slice(0, 120)}”`);
+  check(/force verticale/.test(exn) && /À vérifier/.test(exn), `v0.5.3: ARI's nonsense explanation (“force verticale… inertie”) is shown, flagged “À vérifier”: “${exn.replace(/\s+/g, " ").slice(0, 120)}”`);
   await page.evaluate(() => window.__schoolTest.configureLlm({ cardNonsense: false }));
   // “Ask the AI anyway” never shows a one-word answer
   const nf = await ask("Quelle est la capitale du Kazakhstan ?", ++n);
@@ -582,14 +583,15 @@ const shot = (page, name) => page.screenshot({ path: join(shots, name) });
   await b1.locator("button.book-rewrite").click();
   await page.waitForFunction(() => document.querySelector(".bubble.book .ai-explain .meta"), null, { timeout: 20000 });
   const rw = await b1.locator(".ai-explain").innerText();
+  check(await b1.locator(".ai-explain .ai-doubt").count() === 0, "…the honest rewording gets no “À vérifier” note");
   check(/Reformulation/.test(rw) && !/Napoléon/.test(rw), "AI rewording from the sentences only (labelled “Reformulation de l'IA”)");
   const reqW = await page.evaluate(() => window.__lastRequest);
   check(/PHRASES SOURCES/.test(reqW.messages[0].content) && /UNIQUEMENT/.test(reqW.messages[0].content), "…the AI is given only the extracted sentences and told to add nothing");
   await page.evaluate(() => window.__schoolTest.configureLlm({ bookWrong: true }));
   await b2.locator("button.book-rewrite").click();
-  await page.waitForFunction(() => document.querySelectorAll(".bubble.book .ai-explain .meta").length >= 2, null, { timeout: 20000 });
+  await b2.locator(".ai-explain h4, .ai-explain .ai-off").first().waitFor({ timeout: 20000 });
   const rw2 = await b2.locator(".ai-explain").innerText();
-  check(!/Napoléon|Tokyo|1492/.test(rw2) && /pas réussi|couldn't/.test(rw2), "AI rewording with invented names/dates (Napoléon, 1492, Tokyo) → hidden, with an honest note");
+  check(/Napoléon|Tokyo|1492/.test(rw2) && /À vérifier/.test(rw2) && /IA \(peut se tromper\)/.test(rw2), `v0.5.3: AI rewording with invented names/dates (Napoléon, 1492, Tokyo) → still shown, flagged “À vérifier” and labelled “IA (peut se tromper)”: “${rw2.replace(/\s+/g, " ").slice(0, 160)}”`);
   await page.evaluate(() => window.__schoolTest.configureLlm({ bookWrong: false }));
   // deleting the book removes its pages too
   await tab(page, "lessons");
@@ -696,6 +698,18 @@ const shot = (page, name) => page.screenshot({ path: join(shots, name) });
   await page.waitForFunction(() => { const b = [...document.querySelectorAll(".bubble.ai.card")].pop(); return b.querySelector(".ai-explain .meta, .ai-explain .ai-off"); }, null, { timeout: 20000 });
   const pt = await page.evaluate(() => window.__schoolTest.hooks.lastPromptTokens);
   check(pt > 100 && pt <= 900, `explain prompt after the factorising method: ~${pt} tokens (cap 900)`);
+  // v0.5.3: ARI's question "How to calculate a system of inequations" → the systems card, not single inequalities
+  const s1 = await ask("How to calculate a system of inequations");
+  const s1t = (await s1.innerText()).replace(/\s+/g, " ");
+  check(await s1.getAttribute("data-card") === "ma-systemes-inequations" && /intersection/.test(s1t) && /no solution/.test(s1t), `“How to calculate a system of inequations” → Systems of inequalities card (method, intersection, empty-set example): “${s1t.slice(0, 90)}…”`);
+  const s2 = await ask("Comment résoudre une inéquation ?");
+  check(await s2.getAttribute("data-card") === "ma-inequations", "“Comment résoudre une inéquation ?” → still the single-inequality card");
+  const s3 = await ask("résous 2x-1>3 et x+4<=9");
+  const s3t = (await s3.innerText()).replace(/[−–]/g, "-").replace(/\s+/g, " ");
+  check(/vérifié par l'app/.test(s3t) && /intersection/i.test(s3t) && /\]2;5\]/.test(s3t.replace(/\s/g, "")), `“résous 2x-1>3 et x+4<=9” → solved by the app, each inequality then the intersection, S = ]2 ; 5]: “${s3t.slice(0, 120)}…”`);
+  const s4 = await ask("solve x+1<0 and 3x>=6");
+  check(/no solution/.test(await s4.innerText()) && /∅|varnothing/.test(await s4.innerHTML()), "“solve x+1<0 and 3x>=6” → no common part: S = ∅");
+  await shot(page, "53-systeme-inequations.png");
   await ctx.close(); await browser.close();
 }
 
@@ -779,13 +793,14 @@ const shot = (page, name) => page.screenshot({ path: join(shots, name) });
   const e2 = await waitAnswer();
   await page.waitForFunction(() => { const b = [...document.querySelectorAll(".bubble.ai")].pop(); return b?.querySelector(".ai-explain .meta"); }, null, { timeout: 30000 });
   check(await e2.locator(".ai-explain").getAttribute("data-steps") === "true", "a one-line AI answer is asked again → a real step-by-step explanation is shown");
-  // A wrong AI result is hidden, the app's checked steps stay
+  // v0.5.3 rule: a wrong AI result is shown with an amber note; the app's checked result is marked as the right one
   await page.evaluate(() => window.__schoolTest.configureLlm({ mathWrong: true }));
   await page.fill("#question", "Calcule (5-3)^2");
   await page.click("#send");
   const e3 = await waitAnswer();
   await page.waitForFunction(() => { const b = [...document.querySelectorAll(".bubble.ai")].pop(); return b?.querySelector(".ai-explain .ai-off, .ai-explain .meta"); }, null, { timeout: 30000 });
-  check(await e3.locator(".ai-explain .ai-off").count() === 1 && /= 4|=4/.test((await e3.innerText()).replace(/\s/g, "")), "AI explanation with a wrong result (0 instead of 4) → not shown (small grey “IA indisponible”), the app's checked answer stays");
+  const e3t = (await e3.innerText()).replace(/\s+/g, " ");
+  check(await e3.locator(".ai-explain .ai-off").count() === 0 && await e3.locator(".ai-explain .ai-doubt").count() === 1 && /vérifié par l'app est/.test(e3t) && /25/.test(e3t), `Explain mode: an AI explanation with a wrong result (0 instead of 4) → still shown, with the amber note giving the app's verified result: “${e3t.slice(-160)}”`);
   await page.evaluate(() => window.__schoolTest.configureLlm({ mathWrong: false }));
   // 📎 a PDF worksheet (text PDF) with Explain mode on → the physics engine + explanation
   await page.setInputFiles("#chatFile", fx("exercice-physique.pdf"));

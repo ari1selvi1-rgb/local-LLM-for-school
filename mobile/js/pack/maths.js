@@ -95,6 +95,46 @@ $x^2 - 5x + 6 = 0$ : $\Delta = 25 - 24 = 1$, $x = \dfrac{5 \pm 1}{2}$, donc $x =
 $x^2 - 5x + 6 = 0$: $\Delta = 25 - 24 = 1$, $x = \dfrac{5 \pm 1}{2}$, so $x = 2$ or $x = 3$.`,
 },
 {
+  // v0.5.3: ARI asked "How to calculate a system of inequations" and got the single-inequality card.
+  id: "ma-systemes-inequations", s: "ma",
+  t: { fr: "Systèmes d'inéquations", en: "Systems of inequalities", de: "Ungleichungssysteme" },
+  kw: "systeme systemes inequations inequation system systems inequalities inequality plusieurs simultanement intersection intervalles both region graphique demi-plan half-plane ungleichungssystem ungleichungen ungleichung schnittmenge",
+  fr: r`**Méthode** : on résout **chaque inéquation séparément**, puis on garde les $x$ qui vérifient **toutes** les inéquations : l'**intersection** des solutions.
+1. Résous la 1re inéquation → un intervalle (attention : diviser par un **négatif** change le sens).
+2. Résous la 2e inéquation → un autre intervalle.
+3. Dessine les deux sur une **même droite graduée** (ou compare les bornes) et garde la partie **commune**.
+4. Écris la solution en intervalle (crochet fermé pour $\leq$ / $\geq$, ouvert pour $<$ / $>$).
+
+**Exemple 1** : $\begin{cases} 2x - 1 > 3 \\ x + 4 \leq 9 \end{cases}$ → $2x > 4$ donc $x > 2$ ; $x \leq 5$. Commun : $2 < x \leq 5$, soit $S = \,]2 ; 5]$.
+**Exemple 2 (aucune solution)** : $\begin{cases} x + 1 < 0 \\ 3x \geq 6 \end{cases}$ → $x < -1$ et $x \geq 2$ : rien de commun, $S = \varnothing$.
+**Deux inconnues** ($x + y \leq 4$ et $y > x$) : chaque inéquation est un **demi-plan** ; on trace la droite ($y = 4 - x$, $y = x$), on teste un point (par ex. $(0 ; 1)$) pour savoir quel côté garder, et la solution est la **zone commune**.
+⚠️ Erreurs fréquentes : faire l'**union** au lieu de l'intersection ; oublier de changer le sens en divisant par un négatif ; mélanger crochets ouverts et fermés.
+👉 Écris ton système (par ex. « résous 2x-1>3 et x+4<=9 ») : l'app le résout avec les étapes.`,
+  en: r`**Method**: solve **each inequality on its own**, then keep the $x$ that satisfy **all** of them: the **intersection** of the solution sets.
+1. Solve the 1st inequality → an interval (careful: dividing by a **negative** flips the sign).
+2. Solve the 2nd inequality → another interval.
+3. Draw both on the **same number line** (or compare the endpoints) and keep the **common** part.
+4. Write the answer as an interval (closed bracket for $\leq$ / $\geq$, open for $<$ / $>$).
+
+**Example 1**: $\begin{cases} 2x - 1 > 3 \\ x + 4 \leq 9 \end{cases}$ → $2x > 4$ so $x > 2$; $x \leq 5$. Common part: $2 < x \leq 5$, i.e. $S = \,]2 ; 5]$ (also written $(2, 5]$).
+**Example 2 (no solution)**: $\begin{cases} x + 1 < 0 \\ 3x \geq 6 \end{cases}$ → $x < -1$ and $x \geq 2$: nothing in common, $S = \varnothing$.
+**Two unknowns** ($x + y \leq 4$ and $y > x$): each inequality is a **half-plane**; draw the line ($y = 4 - x$, $y = x$), test a point (e.g. $(0, 1)$) to see which side to keep, and the solution is the **region they share**.
+⚠️ Common mistakes: taking the **union** instead of the intersection; forgetting to flip the sign when dividing by a negative; mixing up open and closed brackets.
+👉 Type your system (e.g. “solve 2x-1>3 and x+4<=9”): the app solves it with every step.`,
+  de: r`**Methode**: Löse **jede Ungleichung einzeln** und behalte die $x$, die **alle** erfüllen: die **Schnittmenge** der Lösungen.
+1. Löse die 1. Ungleichung → ein Intervall (Achtung: Teilen durch eine **negative** Zahl dreht das Zeichen um).
+2. Löse die 2. Ungleichung → ein anderes Intervall.
+3. Zeichne beide auf **denselben Zahlenstrahl** (oder vergleiche die Grenzen) und behalte den **gemeinsamen** Teil.
+4. Schreib die Lösung als Intervall (eckige Klammer zu für $\leq$ / $\geq$, offen für $<$ / $>$).
+
+**Beispiel 1**: $\begin{cases} 2x - 1 > 3 \\ x + 4 \leq 9 \end{cases}$ → $2x > 4$, also $x > 2$; $x \leq 5$. Gemeinsam: $2 < x \leq 5$, also $L = \,]2 ; 5]$.
+**Beispiel 2 (keine Lösung)**: $\begin{cases} x + 1 < 0 \\ 3x \geq 6 \end{cases}$ → $x < -1$ und $x \geq 2$: nichts gemeinsam, $L = \varnothing$.
+**Zwei Unbekannte** ($x + y \leq 4$ und $y > x$): Jede Ungleichung ist eine **Halbebene**; zeichne die Gerade ($y = 4 - x$, $y = x$), teste einen Punkt (z. B. $(0 ; 1)$), und die Lösung ist das **gemeinsame Gebiet**.
+⚠️ Häufige Fehler: **Vereinigung** statt Schnittmenge; vergessen, das Zeichen umzudrehen; offene und geschlossene Klammern verwechseln.
+👉 Schreib dein System (z. B. „löse 2x-1>3 und x+4<=9“): die App löst es mit allen Schritten.`,
+  practice: ["2x-1>3 et x+4<=9", "x+1<0 et 3x>=6", "3x-6>=0 et -x+7>0"],
+},
+{
   id: "ma-inequations", s: "ma",
   t: { fr: "Les inéquations", en: "Inequalities" },
   kw: "inequation inegalite inequality inferieur superieur sens change negatif intervalle",
