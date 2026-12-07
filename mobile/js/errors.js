@@ -4,6 +4,7 @@
 const TEXTS = {
   en: {
     "err.storage": "Not enough free storage on this device for the AI. Free some space or pick the small model.",
+    "err.devicelostSmall": "The graphics chip stopped the AI, even with the small model (usually memory). I already tried once more in a lighter mode. Close the app completely (swipe it up), reopen it and try again. Lesson cards, methods and checked calculations work without the AI.",
     "err.devicelost": "The graphics chip stopped the AI, usually because of memory. Close other apps, reopen this app and try again, or use the small model (0.5B).",
     "err.memory": "This device ran out of graphics memory. Try the small model (0.5B) and close other apps.",
     "err.memoryLarge": "This device ran out of memory with the larger model. In the AI tab choose “Small & fast” (0.5B) and close other apps.",
@@ -28,6 +29,7 @@ const TEXTS = {
   },
   fr: {
     "err.storage": "Pas assez de stockage libre sur cet appareil pour l'IA. Libère de la place ou choisis le petit modèle.",
+    "err.devicelostSmall": "La puce graphique a arrêté l'IA, même avec le petit modèle (en général par manque de mémoire). J'ai déjà réessayé une fois en mode léger. Ferme complètement l'app (glisse-la vers le haut), rouvre-la et réessaie. Les fiches, les méthodes et les calculs vérifiés marchent sans l'IA.",
     "err.devicelost": "La puce graphique a arrêté l'IA, en général par manque de mémoire. Ferme les autres apps, rouvre celle-ci et réessaie, ou utilise le petit modèle (0.5B).",
     "err.memory": "Cet appareil n'a plus assez de mémoire graphique. Essaie le petit modèle (0.5B) et ferme les autres apps.",
     "err.memoryLarge": "Cet appareil n'a plus assez de mémoire pour le grand modèle. Dans l'onglet IA, choisis « Small & fast » (0.5B) et ferme les autres apps.",
@@ -52,6 +54,7 @@ const TEXTS = {
   },
   de: {
     "err.storage": "Zu wenig freier Speicher auf diesem Gerät für die KI. Schaffe Platz oder wähle das kleine Modell.",
+    "err.devicelostSmall": "Der Grafikchip hat die KI gestoppt, sogar mit dem kleinen Modell (meist wegen des Speichers). Ich habe es schon einmal im leichten Modus versucht. Schliesse die App ganz (nach oben wischen), öffne sie neu und versuche es nochmal. Lernkarten, Methoden und geprüfte Rechnungen gehen ohne KI.",
     "err.devicelost": "Der Grafikchip hat die KI gestoppt, meist wegen des Speichers. Schliesse andere Apps, öffne diese App neu und versuche es nochmal, oder nimm das kleine Modell (0.5B).",
     "err.memory": "Diesem Gerät ging der Grafikspeicher aus. Versuche das kleine Modell (0.5B) und schliesse andere Apps.",
     "err.memoryLarge": "Diesem Gerät ging der Speicher mit dem grösseren Modell aus. Wähle im Tab KI « Small & fast » (0.5B) und schliesse andere Apps.",
@@ -94,7 +97,7 @@ export function errorKey(e, { modelKey } = {}) {
   const large = modelKey === "better";
   if (/quota|QuotaExceeded/i.test(msg)) return "err.storage";
   if (/out of memory|OOM|maxBufferSize|maxStorageBufferBindingSize|allocat/i.test(msg)) return large ? "err.memoryLarge" : "err.memory";
-  if (/disposed|device (was )?lost|Instance reference|Instance dropped|DeviceLost/i.test(msg)) return large ? "err.memoryLarge" : "err.devicelost";
+  if (/disposed|device (was )?lost|Instance reference|Instance dropped|DeviceLost/i.test(msg)) return large ? "err.memoryLarge" : modelKey === "small" ? "err.devicelostSmall" : "err.devicelost";
   if (/ModelNotLoaded|not loaded before trying to complete|EngineTimeout/i.test(msg)) return "err.reloadfailed";
   if (/fetch|network|NetworkError|Failed to load/i.test(msg)) return "err.network";
   return "err.other";

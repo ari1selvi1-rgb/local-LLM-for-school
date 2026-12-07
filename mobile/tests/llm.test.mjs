@@ -198,13 +198,14 @@ test("isEngineLost recognises WebLLM and GPU-lost errors", () => {
 test("friendly errors exist in French, English and German, with details apart; 0.5B is suggested on memory problems", () => {
   const mem = err("Error", "Device was lost. insufficient memory");
   assert.equal(errorKey(mem, { modelKey: "better" }), "err.memoryLarge");
-  assert.equal(errorKey(mem, { modelKey: "small" }), "err.devicelost");
+  assert.equal(errorKey(mem, { modelKey: "small" }), "err.devicelostSmall");
+  assert.equal(errorKey(mem), "err.devicelost");
   assert.equal(errorKey(err("Error", "OOM: out of memory"), { modelKey: "small" }), "err.memory");
   assert.equal(errorKey(err("ModelNotLoadedError", "Model not loaded before trying to complete"), {}), "err.reloadfailed");
   assert.equal(errorKey(err("Error", "QuotaExceededError"), {}), "err.storage");
   assert.equal(errorKey(err("TypeError", "Failed to fetch"), {}), "err.network");
   assert.equal(errorKey(err("Error", "weird"), {}), "err.other");
-  for (const key of ["err.storage", "err.devicelost", "err.memory", "err.memoryLarge", "err.reloadfailed", "err.network", "err.other", "err.details", "err.retry", "ui.loadingAi", "ui.queued", "ui.reloading"]) {
+  for (const key of ["err.storage", "err.devicelost", "err.devicelostSmall", "err.memory", "err.memoryLarge", "err.reloadfailed", "err.network", "err.other", "err.details", "err.retry", "ui.loadingAi", "ui.queued", "ui.reloading"]) {
     const texts = LANGS.map((l) => tr(key, l));
     assert.equal(new Set(texts).size, 3, `${key} must be translated`);
     for (const t of texts) assert.ok(t && !/ModelNotLoaded/.test(t));
@@ -256,7 +257,7 @@ test("'Object has already been disposed': the engine is thrown away, a NEW one i
   assert.equal(retried, 1);
   assert.notEqual(getSession().engine, old, "never reuse the disposed engine");
   assert.equal(isEngineLost(new Error("Object has already been disposed")), true);
-  assert.equal(errorKey(new Error("Object has already been disposed"), { modelKey: "small" }), "err.devicelost");
+  assert.equal(errorKey(new Error("Object has already been disposed"), { modelKey: "small" }), "err.devicelostSmall");
 });
 
 test("GPU device lost (from the worker): the engine is marked dead and rebuilt on the next question", async () => {

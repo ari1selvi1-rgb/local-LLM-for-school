@@ -16,7 +16,7 @@ import * as llm from "./llm.js";
 import { tr, langFrom, errorKey, errorDetail } from "./errors.js";
 import { detectLanguage } from "./lang.js";
 
-export const APP_VERSION = "0.5.1";
+export const APP_VERSION = "0.5.2";
 const $ = (id) => document.getElementById(id);
 const base = new URL("..", import.meta.url); // the app folder, works under any path (GitHub Pages)
 const asset = (p) => new URL(p, base).href;
@@ -595,6 +595,42 @@ function searchOnlyHtml(passages, question, intro) {
   return html;
 }
 
+// v0.5.2: ONE box per answer for the AI explanation (a second tap used to add a second box, so the same error showed
+// twice), and after the GPU stopped the AI ("device lost": already retried once in light mode) no button to tap again.
+function explainBox(host) {
+  let box = [...host.children].find((el) => el.classList.contains("ai-explain"));
+  if (!box) { box = document.createElement("div"); box.className = "ai-explain"; host.append(box); }
+  box.innerHTML = "";
+  delete box.dataset.hidden;
+  return box;
+}
+function explainFailed(e, box, button, lang) {
+  box.innerHTML = errorBubbleHtml(e, lang, "x").replace(/<button[\s\S]*<\/button>/, "");
+  box.dataset.error = errorKey(e, { modelKey: state.modelKey });
+  if (llm.isDeviceLost(e)) button?.remove();
+  else if (button) button.disabled = false;
+}
+
+// v0.5.2: when the AI's explanation is not shown after an answer that is already complete and checked (a card, a
+// calculation), say so quietly: a small grey line, not a big warning. The reason is kept (Details + this device's log).
+const AI_OFF = {
+  fr: { line: "IA indisponible pour cette question.", sub: "La réponse ci-dessus est complète et vérifiée.", why: "Pourquoi ?" },
+  de: { line: "KI für diese Frage nicht verfügbar.", sub: "Die Antwort oben ist vollständig und geprüft.", why: "Warum?" },
+  en: { line: "AI not available for this question.", sub: "The answer above is complete and checked.", why: "Why?" },
+};
+const AI_LOG = "school-ai-rejects";
+function aiUnavailable(box, lang, reason, text = "") {
+  const t = AI_OFF[lang] || AI_OFF.en;
+  box.innerHTML = `<p class="meta ai-off">🤖 ${esc(t.line)} ${esc(t.sub)}</p><details class="err-details ai-off-why"><summary>${esc(t.why)}</summary><pre>${esc(reason)}</pre></details>`;
+  box.dataset.hidden = reason;
+  try {
+    const log = JSON.parse(localStorage.getItem(AI_LOG) || "[]").slice(-19);
+    log.push({ t: Date.now(), build: BUILD, model: state.engineId || state.modelKey, reason, words: String(text).split(/\s+/).filter(Boolean).length, start: String(text).slice(0, 120) });
+    localStorage.setItem(AI_LOG, JSON.stringify(log));
+  } catch { /* ignore */ }
+  console.info("AI answer not shown:", reason);
+}
+
 function errorBubbleHtml(e, lang, retryId) {
   const key = errorKey(e, { modelKey: state.modelKey });
   return `<p>⚠️ ${esc(tr(key, lang))}</p><details class="err-details"><summary>${esc(tr("err.details", lang))}</summary><pre>${esc(errorDetail(e))}</pre></details>`
@@ -663,10 +699,9 @@ function answerMath(question, math, lang) {
     const b = document.createElement("button");
     b.type = "button"; b.className = "explain"; b.textContent = t.btn;
     b.onclick = () => {
+      if (b.disabled) return; // single flight: one explanation per answer at a time
       b.disabled = true;
-      const box = document.createElement("div");
-      box.className = "ai-explain";
-      bubble.append(box);
+      const box = explainBox(bubble);
       const item = { question, userBubble: null, note: null, run: () => explainMath(question, math, lang, box, b) };
       if (running || queue.length) box.innerHTML = `<p class="loading-note">⏳ ${esc(tr("ui.queued", lang))}</p>`;
       queue.push(item); updateComposer(); pump();
@@ -694,13 +729,13 @@ async function explainMath(question, math, lang, box, button) {
       onRetry: () => { if (!text) box.innerHTML = `<p class="loading-note">⏳ ${esc(tr("ui.reloading", lang))}</p>`; },
     });
     cancelAnimationFrame(frame);
-    if (!text.trim() || contradicts(text, math) || isLooping(text) || !checkAi(text, { question, kind: "math" }).ok) box.innerHTML = `<p class="meta warn">⚠️ ${esc(t.hidden)}</p>`;
+    const mReason = !text.trim() ? "empty" : contradicts(text, math) ? "contradiction" : isLooping(text) ? "looping" : (() => { const c = checkAi(text, { question, kind: "math" }); return c.ok ? "" : `${c.reason}${c.detail ? ` (${c.detail})` : ""}`; })();
+    if (mReason) aiUnavailable(box, lang, mReason, text);
     else box.innerHTML = `<h4>${esc(t.title)}</h4>${markdown(text)}<div class="meta">${esc(t.meta)}</div>`;
     button.remove();
   } catch (e) {
     cancelAnimationFrame(frame);
-    box.innerHTML = errorBubbleHtml(e, lang, "x").replace(/<button[\s\S]*<\/button>/, "");
-    button.disabled = false;
+    explainFailed(e, box, button, lang);
   } finally {
     state.engine = llm.isLoaded() ? llm.getSession().engine : null; state.engineId = llm.currentEngineId();
     state.loading = llm.isLoading(); updateStatus(); renderAi();
@@ -769,10 +804,9 @@ function answerCard(question, hit, lang, passages = []) {
     b.type = "button"; b.className = "explain"; b.textContent = t.btn;
     const shown = new Set(state.lastCard.shown);
     b.onclick = () => {
+      if (b.disabled) return; // single flight: one explanation per answer at a time
       b.disabled = true;
-      const box = document.createElement("div");
-      box.className = "ai-explain";
-      bubble.append(box);
+      const box = explainBox(bubble);
       const item = { question, userBubble: null, note: null, run: () => explainCard(question, card, lang, shown, box, b) };
       if (running || queue.length) box.innerHTML = `<p class="loading-note">⏳ ${esc(tr("ui.queued", lang))}</p>`;
       queue.push(item); updateComposer(); pump();
@@ -803,13 +837,12 @@ async function explainCard(question, card, lang, shown, box, button) {
     let check = groundedCheck(text, card);
     let sane = check.ok ? checkAi(text, { question, card, kind: "card", prevQuestion: prevQuestionText }) : { ok: true };
     if (check.ok && !sane.ok) check = { ok: false, reason: `${sane.reason}${sane.detail ? ` (${sane.detail})` : ""}` };
-    if (!text.trim() || !check.ok || isLooping(text)) { box.innerHTML = `<p class="meta warn">⚠️ ${esc(sane.ok ? t.hidden : t.hiddenSmall)}</p>`; box.dataset.hidden = check.reason || "empty or looping"; }
+    if (!text.trim() || !check.ok || isLooping(text)) aiUnavailable(box, lang, !text.trim() ? "empty" : !check.ok ? check.reason : "looping", text);
     else box.innerHTML = `<h4>${esc(t.title)}</h4>${markdown(text)}<div class="meta">${esc(t.meta)}</div>`;
     button.remove();
   } catch (e) {
     cancelAnimationFrame(frame);
-    box.innerHTML = errorBubbleHtml(e, lang, "x").replace(/<button[\s\S]*<\/button>/, "");
-    button.disabled = false;
+    explainFailed(e, box, button, lang);
   } finally {
     state.engine = llm.isLoaded() ? llm.getSession().engine : null; state.engineId = llm.currentEngineId();
     state.loading = llm.isLoading(); updateStatus(); renderAi();
@@ -837,8 +870,9 @@ function addRewriteButton(host, s, title) {
   const b = document.createElement("button");
   b.type = "button"; b.className = "explain book-rewrite"; b.textContent = t.btn;
   b.onclick = () => {
+    if (b.disabled) return;
     b.disabled = true;
-    const box = document.createElement("div"); box.className = "ai-explain"; host.append(box);
+    const box = explainBox(host);
     queue.push({ question: title, userBubble: null, note: null, run: () => rewriteBook(s, title, lang, box, b) });
     updateComposer(); pump();
   };
@@ -865,8 +899,7 @@ async function rewriteBook(s, title, lang, box, button) {
     else box.innerHTML = `<h4>${esc(t.title)}</h4>${markdown(text)}<div class="meta">${esc(t.meta)}</div>`;
     button.remove();
   } catch (e) {
-    box.innerHTML = errorBubbleHtml(e, lang, "x").replace(/<button[\s\S]*<\/button>/, "");
-    button.disabled = false;
+    explainFailed(e, box, button, lang);
   } finally {
     state.engine = llm.isLoaded() ? llm.getSession().engine : null; state.engineId = llm.currentEngineId();
     state.loading = llm.isLoading(); updateStatus(); renderAi();

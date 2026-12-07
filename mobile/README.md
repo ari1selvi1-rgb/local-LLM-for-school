@@ -71,6 +71,25 @@ them in the browser cache. You can delete them in the **AI** tab.
 - Photo reading (OCR) works best on clear, printed or neat handwriting; messy handwriting gives poor text.
 - The phone models are small: they are fine for explanations and simple maths, weaker at long calculations.
 
+## Version 0.5.2 — hotfix: the small AI on iPhone (GPU stops, explanations always hidden)
+
+- **ARI's iPhone (v0.5.1, Qwen2.5-0.5B):** after the factorising method, “Explique-moi autrement (IA)” showed the
+  “puce graphique a arrêté l'IA” error, twice; on other cards the AI was nearly always hidden (orange warning).
+- **Cause 1 — prompt too long:** v0.5.1 sent the card *plus every section shown* (the new method with 4 worked examples)
+  to the AI: ~1380 tokens for the identities card, 46 % more than the biggest prompt that ever ran in 0.5.0 (~940).
+  Now the AI gets the rule + only the last section shown, within a token budget: every card's explain prompt is
+  ≤ 900 (estimated; real Qwen tokenizer max ≈ 760). All prompts are capped centrally too (`js/budget.js`).
+- **Cause 2 — twice:** after an error the button came back and a second tap added a *second* box. Now one box per
+  answer, a double tap does nothing, and one generation runs at a time.
+- **Device lost:** the AI is reloaded ONCE in a light mode (context 2048, prefill 256, prompts ≤ 650 tokens), then
+  if it fails again ONE error is shown — and it no longer tells someone already on the 0.5B to “use the 0.5B”.
+- **Cause 3 — always hidden:** the “foreign concept” check treated ordinary words (valeur, méthode, opération,
+  solution, résultat…) as concepts from other cards. On 50 real Qwen2.5-0.5B answers (run on a computer,
+  `tests/fixtures/qwen05-card-explanations.json`) the 0.5.1 rules showed 13, 0.5.2 shows 37; wrong German / wrong tense
+  examples stay hidden. When an explanation is not shown after a complete card or calculation, a small grey line
+  “IA indisponible pour cette question” replaces the big orange warning (the reason is under “Pourquoi ?”).
+- The AI never runs by itself after a card: only when you tap the button.
+
 ## Version 0.5.1 — hotfix: real methods instead of dead ends
 
 - **ARI's bug (iPhone, v0.5.0 · 44382b):** “Comment factoriser avec une identité remarquable ?” got the card's

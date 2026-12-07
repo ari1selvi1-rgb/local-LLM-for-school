@@ -12,6 +12,7 @@
 // watchdog timeouts, and GPU device-lost messages from the worker.
 import { errorKey as _errorKey, errorDetail as _errorDetail } from "./errors.js";
 import { BUILD } from "./build.js";
+import { fitPrompt, promptTokens, MAX_PROMPT_TOKENS } from "./budget.js";
 
 export const MODELS = {
   small: {
@@ -202,6 +203,7 @@ export function simulateWorkerCrash() {
 }
 
 /** For tests only: what iOS does to the worker. */
+export const testHooks = () => hooks;
 export function debugKillWorker() { try { session.worker?.terminate?.(); } catch { /* ignore */ } if (session.engine) session.engine.hung = true; }
 export function debugUnloadInPlace() { return session.engine?.unload?.(); } // worker alive but model gone → real ModelNotLoadedError
 
@@ -344,6 +346,19 @@ function watchWorker(worker) {
 
 /** Keep GPU memory small: 4k context (Qwen allows 32k, which reserves far more memory) and small prefill steps. */
 export const CHAT_OPTS = { context_window_size: 4096, prefill_chunk_size: 512 };
+/**
+ * v0.5.2: after the GPU stopped the AI ("device lost"), it is reloaded ONCE in a lighter mode: a smaller context and
+ * smaller prefill steps (less GPU memory and shorter GPU work per step), and shorter prompts. Kept for the session
+ * and remembered on this device (localStorage), so the next start is light too.
+ */
+export const LITE_OPTS = { context_window_size: 2048, prefill_chunk_size: 256 };
+export const LITE_PROMPT_TOKENS = 650;
+const LITE_KEY = "school-ai-lite";
+let lite = (() => { try { return typeof localStorage !== "undefined" && localStorage.getItem(LITE_KEY) === "1"; } catch { return false; } })();
+export const isLite = () => lite;
+export function setLite(on) { lite = !!on; try { if (on) localStorage.setItem(LITE_KEY, "1"); else localStorage.removeItem(LITE_KEY); } catch { /* ignore */ } }
+export const chatOpts = () => (lite ? { ...LITE_OPTS } : { ...CHAT_OPTS });
+export const promptBudget = () => (lite ? LITE_PROMPT_TOKENS : MAX_PROMPT_TOKENS);
 
 async function realLoad(id, onProgress) {
   hooks.loadCount = (hooks.loadCount || 0) + 1;
@@ -353,7 +368,7 @@ async function realLoad(id, onProgress) {
   const workerName = `school-${Date.now()}-${++workerCount}`;
   const worker = new Worker(new URL(`./llm-worker.js?v=${BUILD}`, import.meta.url), { type: "module", name: workerName });
   try {
-    const engine = await w.CreateWebWorkerMLCEngine(worker, id, { initProgressCallback: (r) => onProgress?.(r) }, { ...CHAT_OPTS });
+    const engine = await w.CreateWebWorkerMLCEngine(worker, id, { initProgressCallback: (r) => onProgress?.(r) }, chatOpts());
     watchWorker(worker);
     return { engine, id, worker, workerName };
   } catch (e) {
@@ -418,6 +433,7 @@ async function doLoad(wantedId, onProgress) {
   Object.assign(session, { loaded: false, suspect: false });
   notify();
   crumbSet(wantedId, "load");
+  hooks.lastChatOpts = chatOpts();
   let result;
   try {
     result = await loadEngineResolved(wantedId, onProgress);
@@ -443,6 +459,8 @@ export const DEFAULT_GEN = { temperature: 0.5, top_p: 0.9, frequency_penalty: 0.
 
 async function generate(engine, messages, onToken, gen = {}) {
   active = engine;
+  messages = fitPrompt(messages, promptBudget());
+  hooks.lastPromptTokens = promptTokens(messages);
   try {
     const stream = await withTimeout(engine.chat.completions.create({ ...DEFAULT_GEN, ...gen, messages, stream: true }), hooks.firstTokenMs, "start of answer");
     const it = stream[Symbol.asyncIterator]();
@@ -486,6 +504,7 @@ function withEngine(id, { onProgress, onRetry } = {}, run) {
       if (!isEngineLost(e)) throw e;
       onRetry?.(e);
       session.recoveries += 1;
+      if (isDeviceLost(e)) setLite(true); // the GPU stopped the AI: reload once in the lighter mode, never in a loop
       session.suspect = true; session.loaded = false; notify();
       await ensureEngineNow(want, { onProgress, forceReload: true });
       crumbSet(want, "answer");
@@ -503,11 +522,13 @@ export function streamChat(messages, onToken, opts = {}) {
 
 export function jsonChat(messages, opts = {}) {
   return withEngine(opts.id, opts, async (engine) => {
-    const res = await withTimeout(engine.chat.completions.create({ messages, temperature: 0.4, max_tokens: 1200, response_format: { type: "json_object" } }), hooks.firstTokenMs * 2, "quiz");
+    const res = await withTimeout(engine.chat.completions.create({ messages: fitPrompt(messages, promptBudget()), temperature: 0.4, max_tokens: 1200, response_format: { type: "json_object" } }), hooks.firstTokenMs * 2, "quiz");
     return res.choices?.[0]?.message?.content || "";
   });
 }
 
+/** The GPU itself stopped (device lost / disposed), as opposed to a worker that only lost the model. */
+export const isDeviceLost = (e) => /disposed|device (was )?lost|Instance reference|Instance dropped|DeviceLost/i.test(`${e?.name || ""} ${e?.message || e}`);
 export const errorKey = _errorKey;
 export const errorDetail = _errorDetail;
 
@@ -515,7 +536,7 @@ function exposeTest() {
   if (typeof window === "undefined" || !hooks.mock) return;
   window.__schoolTest = {
     simulateWorkerCrash, markSuspect, isLoaded, isLoading, isSuspect, getSession, debugKillWorker, debugUnloadInPlace,
-    configureLlm, currentEngineId, ensureEngine, unloadSession, streamChat, hooks, onGpuLost, lastRunCrashed, clearCrash,
+    configureLlm, currentEngineId, ensureEngine, unloadSession, streamChat, hooks, onGpuLost, lastRunCrashed, clearCrash, isLite, setLite,
   };
 }
 exposeTest();
