@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-Fnco7P5nU7dCAbM1FNjnlrCDjGI0zbEiDT8O1IofUJo=' 'wasm-unsafe-eval' blob:; worker-src 'self' blob:; connect-src 'self' blob: data: https://huggingface.co https://*.huggingface.co https://*.hf.co https://raw.githubusercontent.com; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-Q7szhjpAfSKLz7uTNAv5cKHO4waRLy/ppucPBdyMUlA=' 'wasm-unsafe-eval' blob:; worker-src 'self' blob:; connect-src 'self' blob: data: https://huggingface.co https://*.huggingface.co https://*.hf.co https://raw.githubusercontent.com; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
   <title>Local LLM for school</title>
   <meta name="description" content="Your lessons and a small AI that runs on your phone. Offline and private.">
@@ -20,12 +20,12 @@
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="stylesheet" href="vendor/katex/katex.min.css">
   <!-- IMPORTMAP-START -->
-  <script type="importmap">{"imports":{"./js/aicheck.js":"./js/aicheck.js?v=e0eff05936ef","./js/app.js":"./js/app.js?v=e0eff05936ef","./js/attach.js":"./js/attach.js?v=e0eff05936ef","./js/book.js":"./js/book.js?v=e0eff05936ef","./js/bookui.js":"./js/bookui.js?v=e0eff05936ef","./js/boot.js":"./js/boot.js?v=e0eff05936ef","./js/budget.js":"./js/budget.js?v=e0eff05936ef","./js/build.js":"./js/build.js?v=e0eff05936ef","./js/chunking.js":"./js/chunking.js?v=e0eff05936ef","./js/devices.js":"./js/devices.js?v=e0eff05936ef","./js/errors.js":"./js/errors.js?v=e0eff05936ef","./js/importers.js":"./js/importers.js?v=e0eff05936ef","./js/ineqsys.js":"./js/ineqsys.js?v=e0eff05936ef","./js/knowledge.js":"./js/knowledge.js?v=e0eff05936ef","./js/lang.js":"./js/lang.js?v=e0eff05936ef","./js/llm-worker.js":"./js/llm-worker.js?v=e0eff05936ef","./js/llm.js":"./js/llm.js?v=e0eff05936ef","./js/markdown.js":"./js/markdown.js?v=e0eff05936ef","./js/mathengine.js":"./js/mathengine.js?v=e0eff05936ef","./js/pack/an.js":"./js/pack/an.js?v=e0eff05936ef","./js/pack/bi.js":"./js/pack/bi.js?v=e0eff05936ef","./js/pack/ch2.js":"./js/pack/ch2.js?v=e0eff05936ef","./js/pack/chem.js":"./js/pack/chem.js?v=e0eff05936ef","./js/pack/de-m1.js":"./js/pack/de-m1.js?v=e0eff05936ef","./js/pack/de.js":"./js/pack/de.js?v=e0eff05936ef","./js/pack/ec.js":"./js/pack/ec.js?v=e0eff05936ef","./js/pack/fr-m1.js":"./js/pack/fr-m1.js?v=e0eff05936ef","./js/pack/fr.js":"./js/pack/fr.js?v=e0eff05936ef","./js/pack/ge.js":"./js/pack/ge.js?v=e0eff05936ef","./js/pack/hi.js":"./js/pack/hi.js?v=e0eff05936ef","./js/pack/in.js":"./js/pack/in.js?v=e0eff05936ef","./js/pack/it.js":"./js/pack/it.js?v=e0eff05936ef","./js/pack/k.js":"./js/pack/k.js?v=e0eff05936ef","./js/pack/la.js":"./js/pack/la.js?v=e0eff05936ef","./js/pack/maths-m1a.js":"./js/pack/maths-m1a.js?v=e0eff05936ef","./js/pack/maths-m1b.js":"./js/pack/maths-m1b.js?v=e0eff05936ef","./js/pack/maths-m1c.js":"./js/pack/maths-m1c.js?v=e0eff05936ef","./js/pack/maths-m1d.js":"./js/pack/maths-m1d.js?v=e0eff05936ef","./js/pack/maths.js":"./js/pack/maths.js?v=e0eff05936ef","./js/pack/methods.js":"./js/pack/methods.js?v=e0eff05936ef","./js/pack/ph.js":"./js/pack/ph.js?v=e0eff05936ef","./js/pack/pl.js":"./js/pack/pl.js?v=e0eff05936ef","./js/physics.js":"./js/physics.js?v=e0eff05936ef","./js/prompts.js":"./js/prompts.js?v=e0eff05936ef","./js/quiz.js":"./js/quiz.js?v=e0eff05936ef","./js/retrieval.js":"./js/retrieval.js?v=e0eff05936ef","./js/safe.js":"./js/safe.js?v=e0eff05936ef","./js/store.js":"./js/store.js?v=e0eff05936ef"}}</script>
+  <script type="importmap">{"imports":{"./js/aicheck.js":"./js/aicheck.js?v=8fe69f779fb5","./js/app.js":"./js/app.js?v=8fe69f779fb5","./js/attach.js":"./js/attach.js?v=8fe69f779fb5","./js/book.js":"./js/book.js?v=8fe69f779fb5","./js/bookui.js":"./js/bookui.js?v=8fe69f779fb5","./js/boot.js":"./js/boot.js?v=8fe69f779fb5","./js/budget.js":"./js/budget.js?v=8fe69f779fb5","./js/build.js":"./js/build.js?v=8fe69f779fb5","./js/chunking.js":"./js/chunking.js?v=8fe69f779fb5","./js/devices.js":"./js/devices.js?v=8fe69f779fb5","./js/errors.js":"./js/errors.js?v=8fe69f779fb5","./js/feedback.js":"./js/feedback.js?v=8fe69f779fb5","./js/importers.js":"./js/importers.js?v=8fe69f779fb5","./js/ineqsys.js":"./js/ineqsys.js?v=8fe69f779fb5","./js/knowledge.js":"./js/knowledge.js?v=8fe69f779fb5","./js/lang.js":"./js/lang.js?v=8fe69f779fb5","./js/llm-worker.js":"./js/llm-worker.js?v=8fe69f779fb5","./js/llm.js":"./js/llm.js?v=8fe69f779fb5","./js/markdown.js":"./js/markdown.js?v=8fe69f779fb5","./js/mathengine.js":"./js/mathengine.js?v=8fe69f779fb5","./js/pack/an.js":"./js/pack/an.js?v=8fe69f779fb5","./js/pack/bi.js":"./js/pack/bi.js?v=8fe69f779fb5","./js/pack/ch2.js":"./js/pack/ch2.js?v=8fe69f779fb5","./js/pack/chem.js":"./js/pack/chem.js?v=8fe69f779fb5","./js/pack/de-m1.js":"./js/pack/de-m1.js?v=8fe69f779fb5","./js/pack/de.js":"./js/pack/de.js?v=8fe69f779fb5","./js/pack/ec.js":"./js/pack/ec.js?v=8fe69f779fb5","./js/pack/fr-m1.js":"./js/pack/fr-m1.js?v=8fe69f779fb5","./js/pack/fr.js":"./js/pack/fr.js?v=8fe69f779fb5","./js/pack/ge.js":"./js/pack/ge.js?v=8fe69f779fb5","./js/pack/hi.js":"./js/pack/hi.js?v=8fe69f779fb5","./js/pack/in.js":"./js/pack/in.js?v=8fe69f779fb5","./js/pack/it.js":"./js/pack/it.js?v=8fe69f779fb5","./js/pack/k.js":"./js/pack/k.js?v=8fe69f779fb5","./js/pack/la.js":"./js/pack/la.js?v=8fe69f779fb5","./js/pack/maths-m1a.js":"./js/pack/maths-m1a.js?v=8fe69f779fb5","./js/pack/maths-m1b.js":"./js/pack/maths-m1b.js?v=8fe69f779fb5","./js/pack/maths-m1c.js":"./js/pack/maths-m1c.js?v=8fe69f779fb5","./js/pack/maths-m1d.js":"./js/pack/maths-m1d.js?v=8fe69f779fb5","./js/pack/maths.js":"./js/pack/maths.js?v=8fe69f779fb5","./js/pack/methods.js":"./js/pack/methods.js?v=8fe69f779fb5","./js/pack/ph.js":"./js/pack/ph.js?v=8fe69f779fb5","./js/pack/pl.js":"./js/pack/pl.js?v=8fe69f779fb5","./js/physics.js":"./js/physics.js?v=8fe69f779fb5","./js/prompts.js":"./js/prompts.js?v=8fe69f779fb5","./js/quiz.js":"./js/quiz.js?v=8fe69f779fb5","./js/retrieval.js":"./js/retrieval.js?v=8fe69f779fb5","./js/safe.js":"./js/safe.js?v=8fe69f779fb5","./js/store.js":"./js/store.js?v=8fe69f779fb5"}}</script>
   <!-- IMPORTMAP-END -->
-  <link rel="stylesheet" href="css/app.css?v=e0eff05936ef">
+  <link rel="stylesheet" href="css/app.css?v=8fe69f779fb5">
   <script src="vendor/katex/katex.min.js" defer></script>
-  <script src="js/boot.js?v=e0eff05936ef"></script>
-  <script type="module" src="js/app.js?v=e0eff05936ef"></script>
+  <script src="js/boot.js?v=8fe69f779fb5"></script>
+  <script type="module" src="js/app.js?v=8fe69f779fb5"></script>
 </head>
 <body>
   <header class="top">
@@ -179,6 +179,32 @@
         <p class="hint">Your lessons, questions and answers never leave this device. No account, no tracking, no ads. The only download is the AI model itself (from Hugging Face, the first time).</p>
         <p class="hint">Version <b class="app-version"></b> · updates install by themselves when the app is opened with internet.</p>
       </div>
+      <div class="card" id="feedbackEntry">
+        <h3 id="fbEntryTitle">Feedback</h3>
+        <p class="hint" id="fbEntryHint">Une idée pour l'app, ou un problème à signaler ? Ça ouvre l'app Mail de ton téléphone. Rien n'est envoyé tout seul.</p>
+        <button type="button" id="openFeedback" class="ghost">✉️ Écrire un feedback</button>
+      </div>
+    </section>
+
+    <section id="tab-feedback" class="panel hidden" aria-label="Feedback">
+      <button type="button" id="fbBack" class="ghost">← Retour</button>
+      <h2 id="fbTitle">Feedback</h2>
+      <p class="hint" id="fbIntro"></p>
+      <div class="fb-types" role="radiogroup" aria-label="Type" id="fbTypes">
+        <button type="button" class="fb-type active" data-kind="idea" id="fbIdea" aria-pressed="true">💡 Idée</button>
+        <button type="button" class="fb-type" data-kind="problem" id="fbProblem" aria-pressed="false">🐞 Problème</button>
+      </div>
+      <label class="fb-label" for="fbText" id="fbTextLabel">Ton message</label>
+      <textarea id="fbText" rows="7" maxlength="1500"></textarea>
+      <label class="fb-tech"><input type="checkbox" id="fbTech"> <span id="fbTechLabel">Joindre les infos techniques</span></label>
+      <p class="hint" id="fbTechHint"></p>
+      <pre id="fbTechPreview" class="fb-preview hidden"></pre>
+      <p class="hint" id="fbPrivacy"></p>
+      <div class="row-btns fb-actions">
+        <a id="fbSend" class="primary" href="#">Envoyer par e-mail</a>
+        <button type="button" id="fbCopy" class="ghost">Copier le message</button>
+      </div>
+      <p id="fbStatus" class="msg hidden" role="status"></p>
     </section>
   </main>
 

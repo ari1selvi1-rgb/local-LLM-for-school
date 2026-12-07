@@ -837,6 +837,30 @@ const shot = (page, name) => page.screenshot({ path: join(shots, name) });
   // A new chat after a reload: Explain mode setting kept, the device too
   await page.reload(); await ready(page);
   check(await page.isChecked("#explainMode") && (await page.evaluate(() => window.__app.state.deviceId)) === "iphone16", "Explain mode and the chosen device are remembered");
+  // Feedback page (from the AI / settings tab, not a 5th tab): mailto to ARI, optional technical info, copy fallback
+  await tab(page, "ai");
+  await page.locator("#openFeedback").scrollIntoViewIfNeeded();
+  check(await page.locator("#openFeedback").count() === 1 && /feedback/i.test(await page.locator("#openFeedback").innerText()), "AI / settings tab has a Feedback button (no 5th tab)");
+  check(await page.locator(".tabbar .tab").count() === 4, "still exactly 4 tabs in the bar (Feedback is a page, not a tab)");
+  await page.click("#openFeedback");
+  await page.waitForSelector("#tab-feedback:not(.hidden)");
+  check(await page.isVisible("#fbText") && /Idée/.test(await page.locator("#fbIdea").innerText()) && /Problème/.test(await page.locator("#fbProblem").innerText()), "Feedback page: type choice (💡 Idée / 🐞 Problème) and a text area, in French");
+  await page.click("#fbProblem");
+  await page.fill("#fbText", "L'IA s'arrête après deux questions & ça pose problème");
+  await page.check("#fbTech");
+  const href = await page.getAttribute("#fbSend", "href");
+  check(/^mailto:ari1\.selvi1@gmail\.com\?subject=/.test(href), `Send is a mailto: to ARI's address: “${String(href).slice(0, 80)}…”`);
+  const mail = new URL(href);
+  const sub = mail.searchParams.get("subject");
+  const body = mail.searchParams.get("body");
+  check(/\[School Helper v0\.6\.0\] Problème : L'IA s'arrête/.test(sub), `prefilled subject: “${sub}”`);
+  check(/L'IA s'arrête après deux questions & ça pose problème/.test(body) && /iphone16/i.test(body) && /v0\.6\.0/.test(body) && !/photosynthèse|Résous 3x/.test(body), "the body has the message and technical info (version, device, model), no lesson content");
+  check(href.length <= 2000, `the mailto URL stays under the iOS cap (${href.length} characters)`);
+  check(await page.locator("#fbCopy").count() === 1, "a “Copier le message” fallback is there for when Mail is not set up");
+  await shot(page, "65-feedback-page.png");
+  await page.click("#fbBack");
+  await page.waitForSelector("#tab-ai:not(.hidden)");
+  check(await page.isVisible("#openFeedback"), "Back from Feedback returns to the AI tab");
   await ctx.close(); await browser.close();
 }
 

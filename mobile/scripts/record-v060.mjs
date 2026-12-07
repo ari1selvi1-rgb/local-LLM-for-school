@@ -64,7 +64,16 @@ k = await answers();
 await page.click("#send");
 await waitMore(k); await lastExplained(); await pause(800);
 for (let i = 0; i < 8; i++) { await page.mouse.wheel(0, 260); await pause(700); }
-await pause(2000);
+await pause(1500);
+// 5. Feedback page (from the AI tab)
+await page.click(".tab[data-tab='ai']"); await pause(800);
+await page.locator("#openFeedback").scrollIntoViewIfNeeded(); await pause(1200);
+await page.click("#openFeedback"); await pause(1000);
+await page.click("#fbProblem"); await pause(600);
+await page.click("#fbText");
+await page.keyboard.type("L'IA s'arrête après deux questions.", { delay: 35 });
+await page.check("#fbTech"); await pause(1500);
+await page.locator("#fbSend").scrollIntoViewIfNeeded(); await pause(2000);
 const video = page.video();
 await ctx.close();
 console.log(await video.path());

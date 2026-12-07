@@ -102,7 +102,7 @@ mark { background: #ffe27a; color: #222; border-radius: 3px; padding: 0 1px; }
 /* forms & cards */
 .field { width: 100%; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; background: var(--card); font-size: 16px; margin: 6px 0; }
 .field.small { width: 90px; flex: none; }
-button:not(.tab):not(.pill):not(.cite):not(.x):not(.send):not(.big-btn):not(.lesson-del):not(.attach):not(.att-x) {
+button:not(.tab):not(.pill):not(.cite):not(.x):not(.send):not(.big-btn):not(.lesson-del):not(.attach):not(.att-x):not(.fb-type) {
   border: 0; border-radius: 12px; padding: 11px 16px; background: var(--accent); color: var(--accent-ink); font-weight: 600; min-height: 44px;
 }
 button.ghost { background: var(--soft) !important; color: var(--accent) !important; }
@@ -263,3 +263,18 @@ progress { width: 100%; height: 10px; accent-color: var(--accent); }
 /* v0.5.3: the AI's answer is always shown; doubts are a small amber note above it */
 .ai-explain .ai-doubt { color: #9a5b00; background: #fff4e0; border-radius: 8px; padding: 6px 8px; font-size: 12.5px; margin: 6px 0; }
 @media (prefers-color-scheme: dark) { .ai-explain .ai-doubt { color: #ffcf80; background: #3a2a10; } }
+
+/* v0.6.0: Feedback page (opened from the AI / settings tab, not a 5th tab) */
+.fb-types { display: flex; gap: 8px; margin: 10px 0 12px; }
+.fb-type { flex: 1; appearance: none; -webkit-appearance: none; border: 1.5px solid var(--line); background: var(--card); color: var(--ink); border-radius: 12px; padding: 10px 8px; min-height: 44px; }
+.fb-type.active { border-color: var(--accent); background: var(--accent); color: var(--accent-ink); font-weight: 600; }
+.fb-label { display: block; font-size: 13px; color: var(--muted); margin: 4px 0; }
+#fbText { width: 100%; min-height: 140px; resize: vertical; border: 1px solid var(--line); border-radius: 12px; padding: 10px; background: var(--card); }
+.fb-tech { display: flex; align-items: flex-start; gap: 8px; margin: 12px 0 4px; font-size: 15px; }
+.fb-tech input { margin-top: 3px; }
+.fb-preview { white-space: pre-wrap; font-size: 12px; background: var(--soft); padding: 8px; border-radius: 8px; max-height: 160px; overflow: auto; }
+#fbBack { margin: 0 0 8px; padding: 6px 10px; border: 0; }
+a.primary { display: inline-flex; align-items: center; justify-content: center; flex: 1; min-height: 44px; padding: 10px 14px; border-radius: 12px; background: var(--accent); color: var(--accent-ink); text-decoration: none; font-weight: 600; text-align: center; }
+a.primary[aria-disabled="true"] { opacity: .45; pointer-events: none; }
+.fb-actions { margin-top: 12px; }
+.fb-actions .ghost { flex: 1; min-height: 44px; border-radius: 12px; border: 1px solid var(--line); }

@@ -10,6 +10,7 @@ import { DEVICES, TIERS, deviceById, guessDevice, tierOf, modelsForTier, guardMo
 import { attachKind, attachError, cleanOcr, solveFromText, combinedQuestion, ocrLangsFor, MAX_PDF_PAGES, MAX_OCR_PDF_PAGES } from "./attach.js";
 import { createBooks, MAX_BOOK_BYTES } from "./bookui.js";
 import { BUILD } from "./build.js";
+import { FEEDBACK_EMAIL, fbT, fbLang, techInfo, composeFeedback } from "./feedback.js";
 import { cleanQuiz, offlineCards, parseJsonLoose } from "./quiz.js";
 import { kindOf, titleFromName, decodeText, docxText, pdfPages, UserError, MAX_FILE_BYTES } from "./importers.js";
 import { markdown, esc, highlight } from "./markdown.js";
@@ -28,7 +29,7 @@ const state = {
   downloaded: {}, lessons: [], selected: new Set(), history: [], busy: false,
   lang: langFrom(typeof navigator !== "undefined" ? navigator.language : "en"), // language of error messages
   autoReloads: 0, lastMath: null, lastPhys: null, swBuild: null, reloadWhenIdle: false, convLang: null, lastCard: null,
-  deviceId: null, explainMode: false,
+  deviceId: null, explainMode: false, lastAiError: null,
 };
 const isFree = (key = state.modelKey) => !!llm.MODELS[key]?.free; // models trusted to answer without a lesson card
 
@@ -50,7 +51,8 @@ function showTab(name) {
   document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("active", t.dataset.tab === name));
   document.querySelectorAll(".panel").forEach((p) => p.classList.toggle("hidden", p.id !== `tab-${name}`));
   if (name === "quiz") fillQuizLessons();
-  if (name === "ai") renderAi();
+  if (name === "ai") { renderAi(); renderFeedbackEntry(); }
+  if (name === "feedback") renderFeedback();
 }
 document.querySelectorAll(".tab").forEach((t) => (t.onclick = () => showTab(t.dataset.tab)));
 
@@ -97,6 +99,7 @@ function gpuMessage() {
 }
 
 function renderAi() {
+  renderFeedbackEntry();
   $("gpuBox").innerHTML = gpuMessage();
   $("gpuBox").className = `card ${state.gpu && !state.gpu.ok ? "bad" : ""}`;
   const list = $("modelList");
@@ -188,8 +191,13 @@ async function renderStorage() {
 }
 
 /** Show an error in a box: friendly text in the user's language, raw technical text behind "Details". */
+function rememberAiError(e) {
+  if (!e) return;
+  state.lastAiError = { key: errorKey(e, { modelKey: state.modelKey }), detail: errorDetail(e).slice(0, 200), at: Date.now() };
+}
 function showFriendlyError(el, e, { retry } = {}) {
   console.error(e);
+  rememberAiError(e);
   const key = errorKey(e, { modelKey: state.modelKey });
   el.className = "msg bad";
   el.textContent = "";
@@ -677,6 +685,7 @@ function explainBox(host) {
   return box;
 }
 function explainFailed(e, box, button, lang) {
+  rememberAiError(e);
   box.innerHTML = errorBubbleHtml(e, lang, "x").replace(/<button[\s\S]*<\/button>/, "");
   box.dataset.error = errorKey(e, { modelKey: state.modelKey });
   if (llm.isDeviceLost(e)) button?.remove();
@@ -1656,4 +1665,105 @@ async function init() {
   watchLifecycle();
 }
 init();
-window.__app = { state, ask: submitQuestion, importFiles, showTab, llm, chooseDevice, currentTier };
+// ---------- Feedback (v0.6.0): a page opened from the AI tab, sent with mailto: (no server) ----------
+function fbUiLang() { return fbLang(state.lang); }
+function collectTech() {
+  const m = llm.MODELS[state.modelKey];
+  const d = typeof deviceById === "function" ? deviceById(state.deviceId) : null;
+  let modelId = state.engineId || "";
+  try { if (!modelId && m) modelId = llm.modelId(state.modelKey, state.f16); } catch { /* ignore */ }
+  return {
+    version: APP_VERSION,
+    build: String(BUILD || "").slice(0, 6),
+    modelKey: state.modelKey || "",
+    modelLabel: m ? `${m.label} · ${m.base}` : "",
+    modelId,
+    deviceId: state.deviceId || "",
+    deviceName: d?.name || "",
+    ua: typeof navigator !== "undefined" ? navigator.userAgent : "",
+    lastError: state.lastAiError,
+    lite: typeof llm.isLite === "function" ? !!llm.isLite() : false,
+    f16: state.f16 !== false,
+  };
+}
+function currentFeedback() {
+  const lang = fbUiLang();
+  const kind = document.querySelector(".fb-type.active")?.dataset.kind || "idea";
+  const text = $("fbText")?.value || "";
+  const includeTech = !!$("fbTech")?.checked;
+  return composeFeedback({ kind, version: APP_VERSION, text, includeTech, tech: includeTech ? techInfo(collectTech(), lang) : "", lang });
+}
+function renderFeedbackEntry() {
+  const t = fbT(fbUiLang());
+  if ($("fbEntryTitle")) $("fbEntryTitle").textContent = `✉️ ${t.entryTitle}`;
+  if ($("fbEntryHint")) $("fbEntryHint").textContent = t.entryHint;
+  if ($("openFeedback")) $("openFeedback").textContent = t.entryBtn;
+}
+function renderFeedback() {
+  const lang = fbUiLang();
+  const t = fbT(lang);
+  $("fbBack").textContent = t.back;
+  $("fbTitle").textContent = t.title;
+  $("fbIntro").textContent = t.intro;
+  $("fbIdea").textContent = t.idea;
+  $("fbProblem").textContent = t.problem;
+  $("fbTextLabel").textContent = t.textLabel;
+  $("fbText").placeholder = t.placeholder;
+  $("fbTechLabel").textContent = t.tech;
+  $("fbTechHint").textContent = t.techHint;
+  $("fbPrivacy").textContent = t.privacy;
+  $("fbSend").textContent = t.send;
+  $("fbCopy").textContent = t.copy;
+  const includeTech = !!$("fbTech").checked;
+  $("fbTechPreview").classList.toggle("hidden", !includeTech);
+  if (includeTech) $("fbTechPreview").textContent = techInfo(collectTech(), lang);
+  const has = ($("fbText").value || "").trim().length >= 2;
+  const mail = currentFeedback();
+  const a = $("fbSend");
+  if (has) { a.href = mail.url; a.removeAttribute("aria-disabled"); }
+  else { a.href = "#"; a.setAttribute("aria-disabled", "true"); }
+  a.dataset.to = mail.to;
+}
+$("openFeedback").onclick = () => showTab("feedback");
+$("fbBack").onclick = () => showTab("ai");
+document.querySelectorAll(".fb-type").forEach((b) => {
+  b.onclick = () => {
+    document.querySelectorAll(".fb-type").forEach((x) => { x.classList.toggle("active", x === b); x.setAttribute("aria-pressed", x === b ? "true" : "false"); });
+    if (b.dataset.kind === "problem" && $("fbTech") && !$("fbText").dataset.touchedTech) $("fbTech").checked = true;
+    renderFeedback();
+  };
+});
+$("fbText").addEventListener("input", renderFeedback);
+$("fbTech").addEventListener("change", renderFeedback);
+$("fbSend").addEventListener("click", (e) => {
+  if (($("fbText").value || "").trim().length < 2) {
+    e.preventDefault();
+    const t = fbT(fbUiLang());
+    $("fbStatus").textContent = t.needText;
+    $("fbStatus").className = "msg";
+    $("fbStatus").classList.remove("hidden");
+  }
+});
+$("fbCopy").onclick = async () => {
+  const t = fbT(fbUiLang());
+  const text = ($("fbText").value || "").trim();
+  $("fbStatus").classList.remove("hidden");
+  if (text.length < 2) { $("fbStatus").textContent = t.needText; $("fbStatus").className = "msg"; return; }
+  const mail = currentFeedback();
+  let ok = false;
+  try { await navigator.clipboard.writeText(mail.copy); ok = true; } catch { /* fallback */ }
+  if (!ok) {
+    try {
+      const ta = document.createElement("textarea");
+      ta.value = mail.copy; ta.setAttribute("readonly", ""); ta.style.position = "fixed"; ta.style.left = "-9999px";
+      document.body.append(ta); ta.select(); ok = document.execCommand("copy"); ta.remove();
+    } catch { ok = false; }
+  }
+  if (ok) { $("fbStatus").textContent = t.copied; $("fbStatus").className = "msg ok"; }
+  else { $("fbStatus").textContent = `${t.copyFail}
+
+${mail.copy}`; $("fbStatus").className = "msg"; }
+};
+
+window.__app = { state, ask: submitQuestion, importFiles, showTab, llm, chooseDevice, currentTier, collectTech, currentFeedback };
+
