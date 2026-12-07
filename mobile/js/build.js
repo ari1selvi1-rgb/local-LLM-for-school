@@ -1,2 +1,2 @@
 // Written by scripts/precache.mjs. The id of this build of the app (shown next to the version).
-export const BUILD = "15a139c5fb3d";
+export const BUILD = "1967635e50f1";
