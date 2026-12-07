@@ -15,7 +15,7 @@ page.on("pageerror", (e) => errors.push(e.message));
 const ready = () => page.waitForSelector("html[data-ready='1']", { timeout: 30000 });
 await page.goto(url); await ready();
 const ver = (await page.textContent(".app-version")).trim();
-check(new RegExp(`^v0\\.5\\.2 · ${want || "[0-9a-f]{6}"}$`).test(ver), `live header shows ${ver}`);
+check(new RegExp(`^v0\\.5\\.3 · ${want || "[0-9a-f]{6}"}$`).test(ver), `live header shows ${ver}`);
 await page.waitForFunction(() => navigator.serviceWorker.controller, null, { timeout: 30000 }).catch(() => {});
 check(await page.evaluate(() => !!navigator.serviceWorker.controller), "service worker installed and controls the page");
 await page.fill("#question", "Du coup si j'ai (5-3)^2 c'est égale à quoi en utilisant les identités remarquables?");
