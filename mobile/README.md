@@ -38,12 +38,15 @@ After the first download it works with no internet at all.
 - Memory: the small AI needs ~1 GB while running (most iPhones from the last few years); the better one ~1.7 GB (best on iPhone 15 Pro, 16, 17 or an iPad with 8 GB).
 - **Wi-Fi for the first AI download only.**
 
-## The two AI models
+## The AI models
 
-| Choice | Model | Download | Memory while running |
-|---|---|---|---|
-| Small & safe (default) | Qwen2.5-0.5B-Instruct (4-bit, MLC) | ~280 MB | ~0.95 GB |
-| Smarter (big) | Qwen2.5-1.5B-Instruct (4-bit, MLC) | ~870 MB | ~1.65 GB |
+| Choice | Model | Download | Memory while running | Where |
+|---|---|---|---|---|
+| Small & safe (default) | Qwen2.5-0.5B-Instruct (4-bit, MLC) | ~280 MB | ~0.95 GB | every iPhone with WebGPU |
+| Smarter (big), recommended on 8 GB iPhones | Qwen2.5-1.5B-Instruct | ~870 MB | ~1.65 GB | iPhone 15 Pro / 16 / 17, iPad |
+| Qwen 3.5 light (0.8B, new) | Qwen3.5-0.8B | ~450 MB | ~1.65 GB | iPhone 15 Pro / 16 / 17, iPad |
+| Smartest (iPad only) | Qwen3.5-4B | ~2.4 GB | ~3.9 GB (16-bit GPUs only) | iPad with M1 or newer |
+| Strong (iPad only) | Qwen3-4B | ~2.3 GB | ~3.45 GB (16-bit GPUs only) | iPad with M1 or newer |
 
 The *Smarter* model asks for confirmation first: only on an iPhone with 8 GB of memory (iPhone 15 Pro, 16 or 17).
 If iOS closes the app while it is working, the next open shows a safe-mode box and goes back to the small model.
@@ -70,6 +73,17 @@ them in the browser cache. You can delete them in the **AI** tab.
 - Scanned *lesson* PDFs (pictures of pages) can't be read: take photos and use *Photo of notes*. (Scanned *books* are read with OCR, slowly: see 0.5.0.)
 - Photo reading (OCR) works best on clear, printed or neat handwriting; messy handwriting gives poor text.
 - The phone models are small: they are fine for explanations and simple maths, weaker at long calculations.
+
+## Version 0.6.0 — 📎 photo/PDF in the chat, Explain mode, device picker, Qwen 3.5 (local build, not published yet)
+
+- **📎 Attach a photo or a PDF of an exercise in the chat.** It is read on the device (OCR for photos, the PDF text layer, or OCR for scanned PDFs), shown in "Ce que j'ai lu (vérifie)", and **never saved**. Then the same order as typed questions: (1) the app's own checker (maths, physics, systems of inequalities, even when written on several lines), with every step; (2) a lesson card; (3) only then the AI, with the text that was read. A .docx is refused with a hint (use a photo or a PDF).
+- **🧠 Explain mode** (remembered): after a calculation the app checked, the AI explanation starts by itself and must give real steps (a one-liner is asked again once). After a complete lesson card it does **not** start by itself (the button is there).
+- **The AI is never hidden** (from 0.5.3): always labelled "🤖 IA (peut se tromper)", with an amber "⚠️ À vérifier" note when the app has doubts, and the app's verified result named when the AI gives another one. Only blank or garbage output is left out, with the reason.
+- **Device picker** (AI tab): choose your iPhone/iPad; the app shows only the models that fit its memory. iPhones with 8 GB: small, 1.5B and Qwen3.5-0.8B. iPads with M1 or newer also get Qwen3.5-4B and Qwen3-4B (with a memory warning first; refused on GPUs without 16-bit floats, where the 32-bit build would need ~4.3–4.7 GB of the ~5 GB iPadOS allows).
+- **Why the 1.5B stays the recommended iPhone model, not Qwen3.5-0.8B:** Qwen's published scores for the 1.5B are higher (MMLU-Pro 32.4 vs 29.7, MMLU-Redux 50.7 vs 48.5, and much higher in maths, GSM8K 73.2 vs about 35). The 0.8B is offered as a lighter download (~450 MB instead of ~870 MB). On iPad, Qwen3.5-4B is recommended (MMLU-Pro 79.1 vs 74.0 for Qwen3-4B-2507) and Qwen3-4B is the fallback with 0.45 GB more headroom.
+- **Qwen 3 / 3.5 support in the bundled WebLLM:** the models use the ChatML ("qwen2") template; "thinking" is switched off with `enable_thinking: false` (Qwen3.5 does not understand the `/no_think` text; Qwen3 gets both). Thinking tags are stripped if they appear anyway.
+- The 0.5.2 safety caps apply to every model: prompt ≤ 900 tokens (2000 for the 4B models on iPad), small prefill steps, one AI job at a time, one automatic light-mode reload after a GPU "device lost".
+- **Not tested on a real iPhone or iPad yet**, in particular the Qwen3.5 models: they were tested with the fake AI and the request format only.
 
 ## Version 0.5.2 — hotfix: the small AI on iPhone (GPU stops, explanations always hidden)
 

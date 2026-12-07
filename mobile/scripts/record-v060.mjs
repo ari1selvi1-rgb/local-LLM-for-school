@@ -15,7 +15,7 @@ await ctx.addInitScript(() => localStorage.setItem("mock-ai-downloaded", "Qwen2.
 const page = await ctx.newPage();
 page.on("dialog", (d) => d.accept());
 const pause = (ms) => page.waitForTimeout(ms);
-const lastExplained = () => page.waitForFunction(() => [...document.querySelectorAll(".bubble.ai")].pop()?.querySelector(".ai-explain .meta, .ai-explain .warn"), null, { timeout: 60000 });
+const lastExplained = () => page.waitForFunction(() => [...document.querySelectorAll(".bubble.ai")].pop()?.querySelector(".ai-explain .meta, .ai-explain .ai-off"), null, { timeout: 60000 });
 const answers = () => page.locator(".bubble.ai .answer-meta").count();
 const waitMore = (k) => page.waitForFunction((k) => document.querySelectorAll(".bubble.ai .answer-meta").length > k, k, { timeout: 60000 });
 const type = async (t) => { await page.click("#question"); await page.keyboard.type(t, { delay: 45 }); };
@@ -25,6 +25,9 @@ await pause(1500);
 // 1. Choose the device on the AI tab
 await page.click(".tab[data-tab='ai']"); await pause(1200);
 await page.locator("#deviceBox").scrollIntoViewIfNeeded(); await pause(800);
+await page.selectOption("#deviceSel", "ipadm"); await pause(1500);
+await page.locator(".model").last().scrollIntoViewIfNeeded(); await pause(2000);
+await page.locator("#deviceBox").scrollIntoViewIfNeeded(); await pause(600);
 await page.selectOption("#deviceSel", "iphone16"); await pause(2200);
 await page.locator(".model").first().scrollIntoViewIfNeeded(); await pause(2000);
 await page.click(".tab[data-tab='ask']"); await pause(1000);
@@ -45,6 +48,13 @@ await type("Résous 2x + 3 = 11");
 await page.click("#send");
 await waitMore(k); await lastExplained(); await pause(800);
 for (let i = 0; i < 6; i++) { await page.mouse.wheel(0, 260); await pause(700); }
+await pause(1500);
+// 3b. a system of inequalities: solved by the app (intersection), then explained by the AI, labelled "peut se tromper"
+k = await answers();
+await type("Résous 2x-1>3 et x+4<=9");
+await page.click("#send");
+await waitMore(k); await lastExplained(); await pause(800);
+for (let i = 0; i < 7; i++) { await page.mouse.wheel(0, 260); await pause(700); }
 await pause(1500);
 // 4. 📎 a PDF worksheet (physics) with a typed question
 await page.setInputFiles("#chatFile", fx("exercice-physique.pdf"));

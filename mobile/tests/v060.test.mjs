@@ -182,3 +182,13 @@ test("v0.6 explain paths (maths, physics, cards, attachments) never hide the AI:
   assert.doesNotMatch(run, /hiddenText\(/);
   assert.match(app, /verified: math\.finalTex \|\| math\.resultTex/);
 });
+
+test("a photo of a system of inequalities written on two lines is solved together (intersection), not line by line", async () => {
+  const { solveFromText } = await import("../js/attach.js");
+  const { solveMath } = await import("../js/mathengine.js");
+  const { solvePhysics } = await import("../js/physics.js");
+  const r = solveFromText("Exercice 3 : résous le système\n2x - 1 > 3\nx + 4 ≤ 9", { lang: "fr", solveMath, solvePhysics });
+  assert.equal(r.res.kind, "ineqsys");
+  assert.equal(r.res.finalTex, "S = ]2 ; 5]");
+  assert.equal(solveFromText("Résous 3x - 5 = 10", { lang: "fr", solveMath, solvePhysics }).res.kind, "solve");
+});

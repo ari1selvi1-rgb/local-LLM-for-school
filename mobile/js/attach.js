@@ -64,6 +64,12 @@ export function solveFromText(text, { lang = "fr", solveMath, solvePhysics } = {
     if (p) return { kind: "physics", res: p, line: whole };
   }
   const lines = String(text).split("\n").map(stripEnumerator).filter(Boolean);
+  // v0.6: a system of inequalities written on several lines (a photo of "2x-1>3" above "x+4≤9") → solved together
+  const ineqLines = lines.filter((l) => /[<>≤≥]/.test(l) && looksMath(l));
+  if (ineqLines.length >= 2) {
+    const m = tryMath(ineqLines.join(" ; "));
+    if (m?.kind === "ineqsys") return { kind: "math", res: m, line: ineqLines.join(" ; ") };
+  }
   for (const line of lines) {
     const p = tryPhys(line);
     if (p) return { kind: "physics", res: p, line };
