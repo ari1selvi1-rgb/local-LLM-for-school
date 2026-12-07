@@ -1,3 +1,4 @@
+import { solveInequalitySystem } from "./ineqsys.js";
 // Deterministic maths: a tiny computer-algebra engine that runs on the phone, with no AI and no internet.
 // It finds a calculation in the question (expand, factor, solve, evaluate, "identités remarquables"),
 // computes the TRUE result with exact fractions, and writes school-style steps in French, German or English.
@@ -1170,6 +1171,8 @@ function solveExtra(question, found, lang) {
  */
 export function solveMath(question, { lang = "fr", prev = null } = {}) {
   DEC_COMMA = lang !== "en";
+  // v0.5.3: a system of linear inequalities ("2x-1>3 et x+4<=9") → solved with the interval intersection
+  try { const sys = solveInequalitySystem(question, lang); if (sys) { sys.src = question; return sys; } } catch { /* not a system */ }
   let found;
   try { found = findExpressions(question); } catch { found = []; }
   const extra = solveExtra(question, found, lang);

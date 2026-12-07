@@ -246,3 +246,11 @@ the app public (anyone with the link can open it; their lessons stay on their ow
 
 WebLLM (Apache-2.0), pdf.js (Apache-2.0), mammoth (BSD-2-Clause), Tesseract.js + core (Apache-2.0),
 Tesseract language data (Apache-2.0 data, packaged by @tesseract.js-data under MIT), KaTeX (MIT). Their license files are in `vendor/`. Models: Qwen2.5 (Apache-2.0).
+
+## v0.5.3 (hotfix)
+
+- **The AI's answer is never hidden any more** (ARI's request). It is always shown, labelled "🤖 IA (peut se tromper)". When the app's checks have doubts, a small amber note goes above it ("⚠️ À vérifier : …"). When the app computed a result and the AI gives a different one, the note gives the app's verified result. Only blank or garbage output (a lone word like "POURQUOI ?", a loop) is left out, and the app says why.
+- New card **Systèmes d'inéquations / Systems of inequalities / Ungleichungssysteme** (FR/EN/DE). It gives the method (solve each inequality, then take the intersection), two worked examples (one has no solution) and the 2-variable regions.
+- New **solver for systems of linear inequalities** (`js/ineqsys.js`), for inputs like "{2x-1>3; x+4≤9}", "résous 2x-1>3 et x+4<=9" or "1 < 2x+3 <= 7". It shows the steps, says so when the sign flips, and gives the intersection, ∅ included. The answer is checked by the app.
+- Card routing fixes: "system of inequations" goes to the systems card (it used to go to the single-inequality card), "inequality" goes to Inéquations (it used to go to Développement), "équation du second degré" goes to the 2nd-degree card, and "German cases" goes to the Akkusativ card.
+- "Other concepts" check made much less strict. General words never count. Only real off-topic matter does. On 70 real Qwen2.5-0.5B answers covering 35 questions, 55 get no note, and most of the 15 notes are on answers that really are wrong.

@@ -150,6 +150,9 @@ const index = CARDS.map((c) => {
 });
 const VOCAB = new Set();
 const KW_VOCAB = new Set(index.flatMap((d) => [...d.kw]));
+// v0.5.3: which subjects use each key word (a word of the card's own subject is never "off-topic")
+const KW_SUBJ = new Map();
+for (const d of index) for (const t of d.kw) { if (!KW_SUBJ.has(t)) KW_SUBJ.set(t, new Set()); KW_SUBJ.get(t).add(d.card.s); }
 const DF = new Map();
 for (const d of index) {
   const all = new Set([...d.kw, ...d.body]);
@@ -235,7 +238,30 @@ export function rank(question) {
  * Find the lesson card for a question. `prev` = the card id of the previous card answer (for follow-ups).
  * Returns { card, score, followUp } or null when nothing matches well (then the AI answers, with a "not sure" bias).
  */
+// v0.5.3: near-misses found by an audit ("system of inequations" → the single-inequality card; "solve an inequality"
+// → the geography card about social inequalities; "équation du second degré" → the 1st-degree card). When a question
+// names the topic this explicitly, these rules decide before the word ranking. Most specific first. Text is folded.
+const INEQ = /\b(in[e]?quation|inequalit|inegalit[e]?s? (?:du|de degre|a resoudre|lineaire)|ungleichung)/;
+const SYST = /\b(systeme|system|systems|plusieurs|several|multiple|simultan|gleichungssystem|ungleichungssystem|both)/;
+const ROUTES = [
+  { id: "ma-systemes-inequations", test: (q) => /ungleichungssystem|ungleichungen/.test(q) || (INEQ.test(q) && SYST.test(q)) },
+  { id: "m1-inequations-rationnelles", test: (q) => INEQ.test(q) && /\b(rationnel|quotient|fraction)/.test(q) },
+  { id: "m1-inequations", test: (q) => INEQ.test(q) && /(\b2e\b|\b2eme\b|second|deuxieme|quadrati|tableau de signes|trinome|x\^?2|x²)/.test(q) },
+  { id: "ma-inequations", test: (q) => INEQ.test(q) && !/\b(idh|developpement|pays|richesse|social|sociale|revenu|monde|world|countr)/.test(q) },
+  { id: "m1-systemes-3x3", test: (q) => SYST.test(q) && /equation|gleichung/.test(q) && /(\b3\b|trois|three|gauss|3x3|drei)/.test(q) },
+  { id: "ma-systemes", test: (q) => (SYST.test(q) && /equation|gleichung/.test(q)) || /(deux|two|zwei) (equations|gleichungen)/.test(q) },
+  { id: "ma-equation2", test: (q) => /equation|gleichung/.test(q) && /(\b2e\b|\b2eme\b|second|deuxieme|quadrati|discriminant|delta|ax2|x\^2|x²)/.test(q) },
+  { id: "de-akkusativ", test: (q) => /\b(german|allemand|deutsch)/.test(q) && /\b(cases|les cas|kasus|faelle|falle)\b/.test(q) },
+];
+export function routeCard(question) {
+  const q = fold(question);
+  for (const r of ROUTES) if (r.test(q)) { const card = byId(r.id); if (card) return card; }
+  return null;
+}
+
 export function findCard(question, { prev = null } = {}) {
+  const routed = routeCard(question);
+  if (routed) return { card: routed, score: 99, followUp: routed.id === prev, routed: true };
   const ranked = rank(question);
   const best = ranked[0];
   // A question with words the pack doesn't know ("Reformation", "Australia") that matches a card on one word only
@@ -321,7 +347,7 @@ export function focusedPart(card, question, lang, prevQuestion = "") {
   return bestScore >= 3 && best ? best.replace(/^\s*[-•]\s+/, "").trim() : null;
 }
 
-const pick = (obj, lang) => obj?.[lang === "fr" || lang === "de" ? "fr" : "en"] ?? obj?.fr ?? "";
+const pick = (obj, lang) => (lang === "de" && obj?.de) || obj?.[lang === "fr" || lang === "de" ? "fr" : "en"] || obj?.fr || "";
 export const cardTitle = (card, lang) => pick(card.t, lang);
 export const subjectName = (card, lang) => SUBJECTS[card.s]?.[lang] || SUBJECTS[card.s]?.en || card.s;
 
@@ -414,7 +440,7 @@ export function groundedCheck(text, card) {
 // v0.5.2: ordinary school / explanation words are never a "foreign concept", even if some card has them as a key word.
 // Real Qwen2.5-0.5B explanations were hidden 18 times out of 30 only because of words like these (valeur, méthode,
 // opération, solution, résultat, expression…). Wrong facts are still caught by the number, contradiction and example checks.
-const EXPLAIN_WORDS = ("reponse reponses resultat resultats exercice exercices demande demander question questions phrase phrases entier entiere " +
+const EXPLAIN_WORDS = ("object objects objet objets position positions amount state states written without second third fourth first during information region regions région régions solving solve solved solves either whether infinity infinite infini infinie unendlich number numbers line lines values value satisfy satisfies common overlap overlapping shaded shade graph graphs plane half boundary condition conditions together simultaneously separately intersection interval intervals inclusive exclusive greater smaller bigger larger positive negative variable variables unknown process approach technique strategy concept concepts important understand understanding practice remember general generally specific particular different similar following involves involve called known means describe describes represents represent determine identify consider notice result results correct answer reponse reponses resultat resultats exercice exercices demande demander question questions phrase phrases entier entiere " +
   "exemple exemples methode methodes etape etapes regle regles verifier verification controle controler calcul calculer donnee donnees formule " +
   "simple simplement simplifier important attention piege erreur erreurs retenir valeur valeurs inferieur inferieure superieur superieure nul nulle " +
   "resolution resoudre complexe complexes exister existe lorsque lorsqu resume resumer savoir signe signes oppose opposee operation operations " +
@@ -430,13 +456,21 @@ export function foreignTerms(text, card, extraText = "") {
   EXPLAIN_STEMS ||= new Set(EXPLAIN_WORDS.map((w) => norm(w)));
   const have = new Set((fold(`${card.t.fr} ${card.t.en} ${card.kw} ${cardText(card)} ${extraText}`).match(/[a-z0-9]+/g) || []).map((w) => w.slice(0, 5)));
   const out = new Set();
+  const same = new Set();
+  let content = 0, onCard = 0;
   for (const w of words(text)) {
+    if (w.length >= 6) { content += 1; if (have.has(w.slice(0, 5))) onCard += 1; }
     if (w.length < 6 || have.has(w.slice(0, 5))) continue;
     const t = norm(w);
     if (EXPLAIN_STEMS.has(t)) continue;
-    if (KW_VOCAB.has(t) && idf(t) >= 2.5) out.add(t);
+    if (!(KW_VOCAB.has(t) && idf(t) >= 2.5)) continue;
+    // v0.5.3: a key word of the card's OWN subject is much weaker evidence than one from another subject
+    if (KW_SUBJ.get(t)?.has(card.s)) same.add(t); else out.add(t);
   }
-  return [...out];
+  const res = [...out, ...same];
+  res.off = out.size;
+  res.onCard = content ? onCard / content : 1; // share of the long words that the card (or the question) also uses
+  return res;
 }
 export const cardPlainText = (card) => `${card.fr} ${card.en} ${(card.more || []).map((m) => `${m.fr} ${m.en}`).join(" ")}`;
 
