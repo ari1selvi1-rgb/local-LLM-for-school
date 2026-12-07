@@ -254,9 +254,15 @@ function showLoadProgress(r) {
 async function userStartModel(key, isDownload) {
   if (state.loading) return;
   const m = llm.MODELS[key];
-  const guard = guardModel(currentTier(), m);
-  if (!guard.ok) { alert(`${m.label}: too big for this device. iOS would close the app.`); return; }
-  if (m.risky && !confirm(`${tr("model.bigWarn", state.lang)}\n\n(${fmtMB(m.memoryMB)})`)) return;
+  const f16 = state.gpu?.f16 !== false && state.f16 !== false;
+  const guard = guardModel(currentTier(), m, { f16 });
+  if (!guard.ok) {
+    alert(guard.reason === "f32"
+      ? `${m.label}: this device's graphics chip has no 16-bit mode, so this AI would need about ${fmtMB(m.memoryMB32)}: too much, iPadOS would close the app. Use a smaller AI.`
+      : `${m.label}: too big for this device. iOS would close the app.`);
+    return;
+  }
+  if (m.risky && !confirm(`${tr(/^ipad/.test(m.key) ? "model.bigWarnIpad" : "model.bigWarn", state.lang)}\n\n(${fmtMB(!f16 && m.memoryMB32 ? m.memoryMB32 : m.memoryMB)}${guard.atLimit ? " — at the limit of what this device allows: close other apps first" : ""})`)) return;
   if (isDownload) {
     const conn = navigator.connection;
     const cell = conn && (conn.type === "cellular" || conn.saveData);
@@ -1235,7 +1241,7 @@ $("chatFile").onchange = async () => {
 function submitAttachment(typed, file, thumb) {
   const kind = attachKind(file.name, file.type);
   const head = thumb ? `<img class="att-thumb" src="${thumb}" alt="">` : `<span class="att-file">${kind === "pdf" ? "📄" : "🖼️"} ${esc(file.name)}</span>`;
-  const item = { question: typed || file.name, userBubble: addBubble("user attach", head + esc(typed)), note: null, run: () => answerAttachment(typed, file) };
+  const item = { question: typed || file.name, userBubble: addBubble("user attached", head + esc(typed)), note: null, run: () => answerAttachment(typed, file) };
   if (running || queue.length) item.note = addBubble("note", `⏳ ${tr("ui.queued", detectLanguage(typed || "") || state.lang)}`);
   queue.push(item);
   updateComposer();

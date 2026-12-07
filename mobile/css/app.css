@@ -242,7 +242,7 @@ progress { width: 100%; height: 10px; accent-color: var(--accent); }
 .explain-toggle input { position: absolute; opacity: 0; pointer-events: none; }
 .explain-toggle span { display: block; padding: 6px 11px; border-radius: 999px; border: 1px solid var(--line); font-size: 13px; background: var(--bg); }
 .explain-toggle input:checked + span { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
-.attach { flex: none; width: 42px; height: 42px; border-radius: 50%; border: 1px solid var(--line); background: var(--bg); font-size: 19px; padding: 0; align-self: flex-end; }
+#attach, .attach-btn { flex: none; width: 42px; height: 42px; border-radius: 50%; border: 1px solid var(--line); background: var(--bg); font-size: 19px; padding: 0; align-self: flex-end; }
 .attach-chip { display: flex; align-items: center; gap: 8px; background: var(--soft); border-radius: 12px; padding: 6px 8px; margin-bottom: 6px; font-size: 13px; }
 .attach-chip img { width: 40px; height: 40px; object-fit: cover; border-radius: 8px; }
 .attach-chip #attachName { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

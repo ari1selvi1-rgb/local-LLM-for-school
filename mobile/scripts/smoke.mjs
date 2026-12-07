@@ -128,9 +128,10 @@ const shot = (page, name) => page.screenshot({ path: join(shots, name) });
   await ready(page);
   await page.evaluate(() => { window.__app.state.freeAi = true; }); // free-form AI path (the small model is card-only by default)
   await tab(page, "ai");
-  check((await page.locator(".model").count()) === 2, "two model choices shown (small / better)");
-  const sizes = await page.locator(".model .size").allTextContents();
-  check(sizes.join("|") === "280 MB download|870 MB download", `download sizes shown: ${sizes.join(", ")}`);
+  check((await page.locator(".model:not(.unavailable)").count()) === 3, "three model choices for an iPhone 8 GB+ (small / better / experimental Qwen3.5-0.8B)");
+  check((await page.locator(".model.unavailable").count()) === 2 && /iPad/.test(await page.locator(".model.unavailable").first().innerText()), "the two 4B models (Qwen 3.5 and Qwen 3) are shown greyed out, “iPad only”");
+  const sizes = await page.locator(".model:not(.unavailable) .size").allTextContents();
+  check(sizes.join("|") === "280 MB download|870 MB download|450 MB download", `download sizes shown: ${sizes.join(", ")}`);
   await shot(page, "06-model-choice-dark.png");
   const dialogs = [];
   page.on("dialog", (d) => dialogs.push(d.message()));
@@ -674,6 +675,125 @@ const shot = (page, name) => page.screenshot({ path: join(shots, name) });
   check(/à l'envers/.test(sysM) || /Reverse|backwards/.test(sysM), "“Explique-moi autrement (IA)” gives the AI the method too, not only the rule");
   const boxT = (await b1.locator(".ai-explain").innerText()).replace(/\s+/g, " ");
   check(await b1.locator(".ai-explain .warn").count() === 0 && boxT.length > 40, `…and the (fake) AI explanation is shown, not hidden: “${boxT.slice(0, 120)}…”`);
+  await ctx.close(); await browser.close();
+}
+
+// ---------- 2i. v0.6: device picker, 📎 photo/PDF of a problem (never saved), Explain mode ----------
+{
+  const browser = await chromium.launch({ executablePath: CHROME });
+  const { ctx, page } = await newContext(browser, { locale: "fr-CH" });
+  page.on("dialog", (d) => d.accept());
+  const small16 = "Qwen2.5-0.5B-Instruct-q4f16_1-MLC";
+  await page.addInitScript((id) => { try { if (!localStorage.getItem("mock-ai-downloaded")) localStorage.setItem("mock-ai-downloaded", id); } catch { /* ignore */ } }, small16);
+  await page.goto(`${url}?mock-ai&no-sw&mock-token-ms=2&mock-load-ms=20`);
+  await ready(page);
+  // Device picker: the AI sizes follow what iOS allows on that device
+  await tab(page, "ai");
+  const avail = () => page.locator(".model:not(.unavailable)").count();
+  check(/could be: .*iPhone 15.*iPhone 16|Please choose/.test(await page.textContent("#deviceNote")), `screen 393×852 → asks which iPhone: “${(await page.textContent("#deviceNote")).slice(0, 90)}…”`);
+  await page.selectOption("#deviceSel", "iphone15");
+  check(await avail() === 1 && /6 GB/.test(await page.textContent("#deviceNote")), "iPhone 15 (6 GB) → only the small AI offered");
+  await page.selectOption("#deviceSel", "iphone16");
+  check(await avail() === 3, "iPhone 16 (8 GB) → small, 1.5B and experimental Qwen3.5-0.8B");
+  await page.selectOption("#deviceSel", "ipadm");
+  check(await avail() === 5 && /Qwen 3\.5 4B/.test(await page.locator(".model:not(.unavailable)").nth(3).innerText()) && /Qwen 3 4B/.test(await page.locator(".model:not(.unavailable)").nth(4).innerText()), "iPad (M1+) → also Qwen3.5-4B and Qwen3-4B");
+  await shot(page, "60-device-ipad.png");
+  // Qwen3.5-4B on the iPad: memory warning, then every request switches thinking off (enable_thinking: false)
+  const warn = [];
+  page.on("dialog", (d) => warn.push(d.message()));
+  await page.locator(".model[data-key='ipad35'] button").click();
+  await page.waitForFunction(() => /ready/.test(document.querySelector("#status").textContent), null, { timeout: 30000 });
+  check(warn.some((m) => /3\.9 GB|3900|3 900/.test(m) && /limit/.test(m)), `Qwen3.5-4B → memory warning “at the limit” first: “${(warn.find((m) => /limit/.test(m)) || warn[0] || "").replace(/\s+/g, " ").slice(0, 90)}…”`);
+  await tab(page, "ask");
+  await page.fill("#question", "Comment factoriser avec une identité remarquable?");
+  await page.click("#send");
+  await page.waitForSelector(".bubble.ai .answer-meta", { timeout: 30000 });
+  await page.locator(".bubble.ai").last().locator("button.explain").click();
+  await page.waitForFunction(() => window.__lastRequest && document.querySelector(".bubble.ai .ai-explain .meta, .bubble.ai .ai-explain .warn"), null, { timeout: 30000 });
+  const req35 = await page.evaluate(() => window.__lastRequest);
+  check(/^Qwen3\.5-4B-q4f16_1/.test(req35.id) && req35.extra_body?.enable_thinking === false && !/no_think/.test(req35.messages.at(-1).content), `Qwen3.5 request: ${req35.id}, enable_thinking: ${req35.extra_body?.enable_thinking}, no “/no_think” text`);
+  await page.evaluate(() => { document.querySelector("#chat").innerHTML = ""; });
+  await tab(page, "ai");
+  await page.selectOption("#deviceSel", "iphone16");
+  await tab(page, "ask");
+  let n = 0;
+  const waitAnswer = async () => { n += 1; await page.waitForFunction((k) => document.querySelectorAll(".bubble.ai .answer-meta, .bubble.ai.notfound").length >= k, n, { timeout: 60000 }); return page.locator(".bubble.ai").last(); };
+  // 📎 a photo of an exercise → read on the phone (OCR) → solved and checked by the app
+  await page.setInputFiles("#chatFile", fx("exercice-photo.jpg"));
+  await page.waitForSelector("#attachChip:not(.hidden) #attachThumb:not(.hidden)");
+  check(true, "📎 photo attached → chip with a thumbnail before sending");
+  await shot(page, "61-attach-chip.png");
+  await page.click("#send");
+  check(await page.locator(".bubble.user.attached img.att-thumb").count() === 1, "the question bubble shows the photo");
+  check(await page.locator(".bubble.user.attached").last().evaluate((e) => e.getBoundingClientRect().width) > 150, "…at a readable size (not squeezed into the 📎 button style)");
+  const a1 = await waitAnswer();
+  const a1t = (await a1.innerText()).replace(/[−–]/g, "-").replace(/\s+/g, " ");
+  check(await a1.getAttribute("data-attachment") === "image" && /x\s*=\s*5/.test(a1t) && /vérifié par l'app/i.test(a1t), `photo “Résous 3x − 5 = 10” → read, solved by the app with steps, x = 5: “${a1t.slice(0, 110)}…”`);
+  const readT = await a1.locator(".read-text pre").textContent();
+  check(/3x/.test(readT) && /n.est enregistré|not saved/i.test(await a1.locator(".read-text").textContent()), `…the text read from the photo can be checked (“${readT.replace(/\s+/g, " ").slice(0, 60)}”), and says it is not saved`);
+  await shot(page, "62-attach-photo-solved.png");
+  // Explain mode: the AI explains the verified steps (fake AI here), automatically
+  await page.check("#explainMode", { force: true });
+  await page.fill("#question", "Résous 2x + 3 = 11");
+  await page.click("#send");
+  const e1 = await waitAnswer();
+  await page.waitForFunction(() => { const b = [...document.querySelectorAll(".bubble.ai")].pop(); return b?.querySelector(".ai-explain .meta"); }, null, { timeout: 30000 });
+  const sys1 = await page.evaluate(() => window.__lastMessages[0].content);
+  const box1 = e1.locator(".ai-explain");
+  check(await box1.getAttribute("data-steps") === "true" && !(await box1.getAttribute("data-hidden")), "Explain mode → the AI explanation starts by itself, with real steps (not a one-liner)");
+  check(/EXPLICATION DÉTAILLÉE/.test(sys1) && /CALCUL VÉRIFIÉ/.test(sys1) && /x = 4|x=4/.test(sys1.replace(/\s/g, " ")), "…the AI gets the app's verified steps and result (x = 4) to explain");
+  check(/simulée/.test(await box1.innerText()), "…(this is the fake AI: the real model is not tested here)");
+  await shot(page, "63-explain-mode.png");
+  // A one-liner from the AI → asked again for a real explanation
+  await page.evaluate(() => window.__schoolTest.configureLlm({ explainShort: 1 }));
+  await page.fill("#question", "Résous 5x - 7 = 3x + 9");
+  await page.click("#send");
+  const e2 = await waitAnswer();
+  await page.waitForFunction(() => { const b = [...document.querySelectorAll(".bubble.ai")].pop(); return b?.querySelector(".ai-explain .meta"); }, null, { timeout: 30000 });
+  check(await e2.locator(".ai-explain").getAttribute("data-steps") === "true", "a one-line AI answer is asked again → a real step-by-step explanation is shown");
+  // A wrong AI result is hidden, the app's checked steps stay
+  await page.evaluate(() => window.__schoolTest.configureLlm({ mathWrong: true }));
+  await page.fill("#question", "Calcule (5-3)^2");
+  await page.click("#send");
+  const e3 = await waitAnswer();
+  await page.waitForFunction(() => { const b = [...document.querySelectorAll(".bubble.ai")].pop(); return b?.querySelector(".ai-explain .warn, .ai-explain .meta"); }, null, { timeout: 30000 });
+  check(await e3.locator(".ai-explain .warn").count() === 1 && /= 4|=4/.test((await e3.innerText()).replace(/\s/g, "")), "AI explanation with a wrong result (0 instead of 4) → hidden, the app's checked answer stays");
+  await page.evaluate(() => window.__schoolTest.configureLlm({ mathWrong: false }));
+  // 📎 a PDF worksheet (text PDF) with Explain mode on → the physics engine + explanation
+  await page.setInputFiles("#chatFile", fx("exercice-physique.pdf"));
+  await page.waitForSelector("#attachChip:not(.hidden)");
+  await page.fill("#question", "Aide-moi pour cet exercice");
+  await page.click("#send");
+  const p1 = await waitAnswer();
+  const p1t = (await p1.innerText()).replace(/\s+/g, " ");
+  check(await p1.getAttribute("data-attachment") === "pdf" && /49[0-9]/.test(p1t), `PDF “poids d'une masse de 50 kg” → physics engine: P ≈ 491 N: “${p1t.slice(0, 100)}…”`);
+  await page.waitForFunction(() => { const b = [...document.querySelectorAll(".bubble.ai")].pop(); return b?.querySelector(".ai-explain .meta, .ai-explain .warn"); }, null, { timeout: 30000 });
+  check(await p1.locator(".ai-explain .meta").count() === 1, "…and Explain mode explains it");
+  await shot(page, "64-attach-pdf-physics.png");
+  // A file type that is not supported → clear message, nothing attached
+  const msgs = [];
+  page.on("dialog", (d) => msgs.push(d.message()));
+  await page.setInputFiles("#chatFile", fx("lesson.docx"));
+  await page.waitForTimeout(300);
+  check(msgs.some((m) => /PDF/.test(m)) && await page.locator("#attachChip.hidden").count() === 1, "a .docx in the chat → “use a photo or a PDF”, nothing attached");
+  // Attachments are never saved
+  const idb = await page.evaluate(async () => { const out = []; for (const d of (await indexedDB.databases?.()) || []) out.push(d.name); return out.join(","); });
+  const blobs = await page.evaluate(async () => {
+    let found = 0;
+    for (const { name } of (await indexedDB.databases?.()) || []) {
+      const db = await new Promise((r, j) => { const q = indexedDB.open(name); q.onsuccess = () => r(q.result); q.onerror = j; });
+      for (const s of db.objectStoreNames) {
+        const all = await new Promise((r) => { const q = db.transaction(s).objectStore(s).getAll(); q.onsuccess = () => r(q.result); q.onerror = () => r([]); });
+        found += all.filter((v) => /exercice-photo|exercice-physique|Résous 3x/.test(JSON.stringify(v) || "")).length;
+      }
+      db.close();
+    }
+    return found;
+  });
+  check(blobs === 0, `the photo/PDF and the text read from them are not stored anywhere (IndexedDB: ${idb || "none"})`);
+  // A new chat after a reload: Explain mode setting kept, the device too
+  await page.reload(); await ready(page);
+  check(await page.isChecked("#explainMode") && (await page.evaluate(() => window.__app.state.deviceId)) === "iphone16", "Explain mode and the chosen device are remembered");
   await ctx.close(); await browser.close();
 }
 

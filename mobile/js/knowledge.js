@@ -403,12 +403,17 @@ export function groundedCheck(text, card) {
  * Subject words in an AI text that belong to OTHER cards (a rare key word of the pack, e.g. "inertie" in a gravitation explanation)
  * and are neither on this card nor in the question: the small model dragged in a concept the card doesn't have.
  */
+// Ordinary words of any explanation ("réponse", "résultat", "because"…): never a sign of a foreign concept, even if some card uses them as a key word.
+const EXPLAIN_WORDS = "reponse reponses resultat resultats exercice exercices demande demander question questions phrase phrases entier entiere exemple exemples methode etape etapes regle regles verifier verification controle controler calcul calculer donnee donnees formule simple simplement important attention piege erreur erreurs retenir answer answers result results exercise because sound sounds sentence sentences whole example examples method step steps rule rules check checking mistake mistakes remember important problem antwort ergebnis aufgabe beispiel regel schritt schritte satz fehler weil".split(" ");
+let EXPLAIN_STEMS = null;
 export function foreignTerms(text, card, extraText = "") {
+  EXPLAIN_STEMS ||= new Set(EXPLAIN_WORDS.map((w) => norm(w)));
   const have = new Set((fold(`${card.t.fr} ${card.t.en} ${card.kw} ${cardText(card)} ${extraText}`).match(/[a-z0-9]+/g) || []).map((w) => w.slice(0, 5)));
   const out = new Set();
   for (const w of words(text)) {
     if (w.length < 6 || have.has(w.slice(0, 5))) continue;
     const t = norm(w);
+    if (EXPLAIN_STEMS.has(t)) continue;
     if (KW_VOCAB.has(t) && idf(t) >= 2.5) out.add(t);
   }
   return [...out];

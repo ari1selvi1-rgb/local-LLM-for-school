@@ -25,21 +25,33 @@ export const MODELS = {
     downloadMB: 870, memoryMB: 1650, risky: true, free: true,
   },
   exp: {
-    key: "exp", base: "Qwen3.5-0.8B", label: "Experimental (Qwen 3.5)", params: "0.8B", experimental: true,
-    detail: "Qwen3.5 0.8B, a newer model family. Not tested on a real iPhone yet: try it and compare it with the others. Uses about as much memory as the 1.5B.",
+    key: "exp", base: "Qwen3.5-0.8B", label: "Qwen 3.5 light (0.8B, new)", params: "0.8B", experimental: true,
+    detail: "Qwen3.5 0.8B, the newest model family: half the download of the 1.5B, but Qwen's own scores are a bit lower than the 1.5B (and much lower in maths). Uses about as much memory as the 1.5B. Not tested on a real iPhone yet: try it and compare.",
     downloadMB: 450, memoryMB: 1650, risky: true, free: false,
   },
+  ipad35: {
+    key: "ipad35", base: "Qwen3.5-4B", label: "Smartest (Qwen 3.5 4B, iPad only)", params: "4B",
+    detail: "Qwen3.5 4B, the newest and strongest model here. Only on iPad (M1 or newer) or a computer. Needs about 3.9 GB of the ~5 GB iPadOS gives a web app: close other apps first. Big download (2.4 GB), use Wi-Fi.",
+    downloadMB: 2390, memoryMB: 3900, memoryMB32: 4700, risky: true, free: true,
+  },
   ipad4b: {
-    key: "ipad4b", base: "Qwen3-4B", label: "Smartest (4B, iPad only)", params: "4.0B",
-    detail: "Qwen3 4B. Much better reasoning and multi-step explanations. Only on iPad (M1 or newer) or a computer: iPhones limit a web app to about 2 GB. Big download, use Wi-Fi.",
-    downloadMB: 2270, memoryMB: 3450, risky: true, free: true,
+    key: "ipad4b", base: "Qwen3-4B", label: "Strong (Qwen 3 4B, iPad only)", params: "4.0B",
+    detail: "Qwen3 4B. Very good reasoning, and about 0.45 GB less memory than the Qwen 3.5 4B: choose it if the iPad closes the app with the 3.5. Only on iPad (M1 or newer) or a computer. Big download, use Wi-Fi.",
+    downloadMB: 2270, memoryMB: 3450, memoryMB32: 4350, risky: true, free: true,
   },
 };
 
-/** Qwen3 / Qwen3.5 "think" before answering by default (slow, and the thinking would be shown): switch it off. */
+/**
+ * Qwen3 / Qwen3.5 "think" before answering by default (slow, and the thinking would be shown): switch it off.
+ * The bundled WebLLM supports extra_body.enable_thinking = false: it pre-fills an empty <think></think> block, exactly like
+ * the models' own chat template does with enable_thinking=False. Qwen3.5 does NOT support the "/no_think" soft switch
+ * (Qwen3.5 model card), so that is only added for Qwen3 as a second safety net. <think> blocks are stripped anyway.
+ */
 export const thinks = (id) => /^Qwen3(\.5)?-/.test(String(id || ""));
+export const isQwen35 = (id) => /^Qwen3\.5-/.test(String(id || ""));
+export const thinkingOff = (id) => (thinks(id) ? { extra_body: { enable_thinking: false } } : {});
 export function prepareMessages(id, messages) {
-  if (!thinks(id) || !messages.length) return messages;
+  if (!thinks(id) || isQwen35(id) || !messages.length) return messages;
   const out = messages.map((m) => ({ ...m }));
   const last = out[out.length - 1];
   if (last.role === "user" && !/\/no_think\s*$/.test(last.content)) last.content = `${last.content} /no_think`;
@@ -279,8 +291,8 @@ function mockText(req, id) {
     const result = (sys.match(/(?:recopie exactement le résultat vérifié|schreib das geprüfte Ergebnis genau ab|copy the verified result exactly)\s*:\s*(.+)/) || [])[1] || "";
     const mock = L === "fr" ? "_(Réponse de test : IA simulée)_" : L === "de" ? "_(Testantwort: simulierte KI)_" : "_(Test answer: simulated AI)_";
     if (card) {
-      const ex = (sys.split("\n").find((l) => /^- .+ — /.test(l)) || "").slice(2).split(" — ")[0].trim();
-      if (L === "fr") return `1. **L'idée** : la fiche donne une règle simple, et on l'applique toujours dans le même ordre.\n2. **La règle, étape par étape** :\n   1. On repère le mot important de la phrase, parce que c'est lui que la règle concerne.\n   2. On applique la règle de la fiche, parce qu'elle dit exactement quoi faire.\n   3. On relit la phrase entière, pour voir si elle sonne juste.\n3. **Exemple de la fiche** : « ${ex} ». Ici on voit la règle appliquée.\n4. **Piège à éviter** : aller trop vite et oublier une des étapes.\n\n${mock}`;
+      const ex = ((sys.split("\n").find((l) => /^- .+ — /.test(l)) || sys.split("\n").find((l) => /^- \S/.test(l)) || "").slice(2).split(" — ")[0].trim());
+      if (L === "fr") return `1. **L'idée** : la fiche donne une règle, et on l'applique toujours dans le même ordre.\n2. **La règle, étape par étape** :\n   1. On regarde ce que l'exercice demande, parce que la règle de la fiche dépend de ça.\n   2. On applique la règle de la fiche, parce qu'elle dit exactement quoi faire.\n   3. On contrôle le résultat avec l'exemple de la fiche, pour voir si tout est juste.\n3. **Exemple de la fiche** : « ${ex} ». Ici on voit la règle appliquée.\n4. **Piège à éviter** : aller trop vite et oublier une des étapes.\n\n${mock}`;
       return `1. **The idea**: the card gives a simple rule, and you always apply it in the same order.\n2. **The rule, step by step**:\n   1. Find the important word of the sentence, because the rule is about it.\n   2. Apply the rule from the card, because it says exactly what to do.\n   3. Read the whole sentence again, to see if it sounds right.\n3. **Example from the card**: "${ex}". Here you can see the rule applied.\n4. **Trap to avoid**: going too fast and forgetting one of the steps.\n\n${mock}`;
     }
     if (L === "fr") return `1. **Ce qu'on cherche** : ${calc ? "le résultat demandé par l'énoncé" : "la réponse à la question de l'élève"}.\n2. **Ce qu'on sait** : les données de l'énoncé.\n3. **Étapes** :\n   - Étape 1 : on écrit ce qu'on connaît et ce qu'on cherche, pour ne rien oublier.\n   - Étape 2 : on applique la règle du cours, parce qu'elle relie les données à l'inconnue.\n   - Étape 3 : on simplifie, pour que le résultat soit facile à lire.\n4. **Vérification** : on remplace le résultat dans l'énoncé et on contrôle que tout est cohérent.\n5. **Réponse** : ${result || "voir les étapes ci-dessus (je ne suis pas sûr : vérifie avec ton prof)"}\n\n${mock}`;
@@ -327,7 +339,7 @@ function mockEngine(id) {
           if (hooks.failNext > 0) { hooks.failNext -= 1; throw notLoadedError(); }
           if (hooks.disposedNext > 0) { hooks.disposedNext -= 1; engine.dead = true; throw disposedError(); }
           stop = false;
-          hooks.requests.push({ id, messages: req.messages, temperature: req.temperature, frequency_penalty: req.frequency_penalty, presence_penalty: req.presence_penalty, repetition_penalty: req.repetition_penalty, max_tokens: req.max_tokens });
+          hooks.requests.push({ id, extra_body: req.extra_body, messages: req.messages, temperature: req.temperature, frequency_penalty: req.frequency_penalty, presence_penalty: req.presence_penalty, repetition_penalty: req.repetition_penalty, max_tokens: req.max_tokens });
           if (typeof window !== "undefined") { window.__lastMessages = req.messages; window.__lastRequest = hooks.requests.at(-1); }
           if (req.response_format?.type === "json_object") {
             const json = JSON.stringify({
@@ -492,7 +504,7 @@ async function generate(engine, messages, onToken, gen = {}) {
   active = engine;
   try {
     const id = engine.id || session.id;
-    const stream = await withTimeout(engine.chat.completions.create({ ...DEFAULT_GEN, ...gen, messages: prepareMessages(id, messages), stream: true }), hooks.firstTokenMs, "start of answer");
+    const stream = await withTimeout(engine.chat.completions.create({ ...DEFAULT_GEN, ...gen, ...thinkingOff(id), messages: prepareMessages(id, messages), stream: true }), hooks.firstTokenMs, "start of answer");
     const it = stream[Symbol.asyncIterator]();
     let text = "";
     for (;;) {

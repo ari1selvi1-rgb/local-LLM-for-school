@@ -16,11 +16,11 @@ export const TIERS = {
     note: "iPhone 15 / 15 Plus and older iPhones: only the small AI is safe (iOS may give a web app only ~1.5 GB here)." },
   iphone8: { key: "iphone8", label: "iPhone with 8–12 GB", capMB: 2048, budgetMB: 1650, models: ["small", "better", "exp"],
     note: "iOS lets a web app use about 2 GB, whatever the phone's RAM. The 1.5B AI uses about 1.65 GB: it fits, but it is at the limit." },
-  ipad: { key: "ipad", label: "iPad (M1 chip or newer)", capMB: 5120, budgetMB: 3850, models: ["small", "better", "exp", "ipad4b"],
-    note: "An iPad lets a web app use up to about 5 GB, so the 4B AI fits there." },
+  ipad: { key: "ipad", label: "iPad (M1 chip or newer)", capMB: 5120, budgetMB: 4000, models: ["small", "better", "exp", "ipad35", "ipad4b"],
+    note: "An iPad lets a web app use up to about 5 GB, so the 4B AIs fit there (the Qwen 3.5 4B with only ~1.2 GB to spare: close other apps)." },
   unknown: { key: "unknown", label: "Not chosen yet", capMB: 2048, budgetMB: 1650, models: ["small", "better", "exp"],
     note: "Choose your device so the app can offer the right AI sizes." },
-  computer: { key: "computer", label: "Computer / Android", capMB: null, budgetMB: 4000, models: ["small", "better", "exp", "ipad4b"],
+  computer: { key: "computer", label: "Computer / Android", capMB: null, budgetMB: 4000, models: ["small", "better", "exp", "ipad35", "ipad4b"],
     note: "On a computer the limit depends on the browser and graphics card." },
 };
 
@@ -79,7 +79,7 @@ export function modelsForTier(tier, models) {
   const shown = Object.keys(models).filter((k) => tier.models.includes(k));
   const hidden = Object.keys(models).filter((k) => !tier.models.includes(k)).map((k) => ({
     key: k,
-    why: k === "ipad4b" ? "Only on iPad or a computer: iOS lets a web app on iPhone use about 2 GB, and this AI needs about 3.4 GB."
+    why: k === "ipad4b" || k === "ipad35" ? `Only on iPad or a computer: iOS lets a web app on iPhone use about 2 GB, and this AI needs about ${(models[k].memoryMB / 1000).toFixed(1)} GB.`
       : "Too big for this device: iOS would close the app.",
   }));
   return { shown, hidden };
@@ -88,9 +88,12 @@ export function modelsForTier(tier, models) {
 /**
  * Memory guard before loading a model. ok=false → do not load. atLimit → warn first (it may still be closed by iOS).
  */
-export function guardModel(tier, model) {
+export function guardModel(tier, model, { f16 = true } = {}) {
   if (!tier.models.includes(model.key)) return { ok: false, reason: "tier" };
-  const atLimit = model.memoryMB > tier.budgetMB * 0.9;
+  // Without shader-f16 the f32 build is used, which needs more memory (the 4B ones no longer fit an iPad).
+  const mem = !f16 && model.memoryMB32 ? model.memoryMB32 : model.memoryMB;
+  if (tier.capMB && mem > tier.budgetMB) return { ok: false, reason: "f32" };
+  const atLimit = mem > tier.budgetMB * 0.9;
   return { ok: true, atLimit };
 }
 
