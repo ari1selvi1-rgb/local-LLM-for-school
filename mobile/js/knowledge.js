@@ -55,6 +55,7 @@ calculate calculer calcul compute rechnen berechnen find trouver show montrer wr
 quoi quel cest est-ce qu-est-ce
 quand wann quando utiliser utilise utilisent emploie employer verwenden benutzen usare uso
 spiegami spiegare spiega spiegazione che cosa come perche dimmi parlami racconta funziona funktioniert funktionieren bedeutet heisst erzahl erzahle raconte
+fonctionne fonctionnent fonctionner fonctionnement sert servent decris decrire presente parler parle formule formules formula formulas formel
 coup donc alors oui ca cela celle celui ceux elles ils egal egale egaux equal equals equalling vaut valent combien dann allora quindi
 wer who qui chi example examples exemple exemples beispiel beispiele esempio esempi another autre simplement simply simple einfach semplice semplicemente brievement briefly kurz
 `.split(/\s+/).filter(Boolean));

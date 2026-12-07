@@ -32,7 +32,7 @@ function prep(text) {
   s = s.replace(/²/g, "^2").replace(/³/g, "^3");
   s = s.toLowerCase().replace(/ß/g, "ss").normalize("NFKD").replace(/\p{M}/gu, "").replace(/[’'`]/g, " ").replace(/·/g, "*").replace(/×/g, "x");
   s = s.replace(/\b(m|cm|dm)\s*\^\s*3\b/g, "$13").replace(/\bm\/s\s*\^\s*2\b/g, "m/s2");
-  s = s.replace(/\b(\d+)\s*h\s*(\d{1,2})(?![\d.,a-z])/g, "$1 h $2 min").replace(/\bkm\/h\b/g, "km/h");
+  s = s.replace(/\b(\d+)\s*h\s*(\d{1,2})(?![\da-z]|[.,]\d)/g, "$1 h $2 min").replace(/\bkm\/h\b/g, "km/h");
   return s;
 }
 const NUM = String.raw`(-?\d+(?:[.,]\d+)?)(?:\s*(?:\*|x|fois|times)\s*10\s*\^\s*(-?\d+)|\s*e\s*(-?\d+)(?![a-z]))?`;
@@ -90,7 +90,7 @@ export function fmt(x, lang = "fr", n = 3) {
 }
 
 // ---------- parameters ----------
-const SUBJECT_PLANET = new RegExp(String.raw`\b(?:poids|masse|weight|mass|gewicht|peso)\s+(?:de |du |d |of |der )?(?:la |le |l |the )?(terre|earth|lune|moon|mars|jupiter|venus|mercure|mercury|saturne|saturn|uranus|neptune|soleil|sun)\b|\b(?:combien|how much)\s+(?:pese|pesent|peser|does|do)\s+(?:la |le |l |the )?(terre|earth|lune|moon|mars|jupiter|venus|mercure|mercury|saturne|saturn|uranus|neptune|soleil|sun)(?:\s+weigh)?\b|\bhow heavy (?:is|are)\s+(?:the )?(terre|earth|moon|mars|jupiter|venus|mercury|saturn|uranus|neptune|sun)\b|\b(terre|earth|lune|moon|soleil|sun|mars|jupiter)\s+(?:pese|weighs|wiegt)\b`);
+const SUBJECT_PLANET = new RegExp(String.raw`\b(?:poids|masse|weight|mass|gewicht|peso)\s+(?:de |du |d |of |der )?(?:la |le |l |the )?(terre|earth|erde|lune|moon|mond|mars|jupiter|venus|mercure|mercury|saturne|saturn|uranus|neptune|soleil|sun|sonne)\b|\b(?:combien|how much)\s+(?:pese|pesent|peser|does|do)\s+(?:la |le |l |the )?(terre|earth|lune|moon|mars|jupiter|venus|mercure|mercury|saturne|saturn|uranus|neptune|soleil|sun)(?:\s+weigh)?\b|\bhow heavy (?:is|are)\s+(?:the )?(terre|earth|moon|mars|jupiter|venus|mercury|saturn|uranus|neptune|sun)\b|\b(terre|earth|lune|moon|soleil|sun|mars|jupiter)\s+(?:pese|weighs|wiegt)\b`);
 const WEIGHT_WORD = /\b(poids|weight|pese\w*|peser|gewicht|wiegt|peso)\b|\bp\s*=\s*m\s*\*?\s*g\b|\bw\s*=\s*m\s*\*?\s*g\b/;
 const MASS_WORD = /\b(masse|mass|masa)\b/;
 const ASKS_VALUE = /\b(egal\w*|equals?|vaut|valent|combien|how much|how many|what is it|what s it|resultat|result|valeur|value|donne|gives?)\b/;
@@ -125,6 +125,7 @@ export function parseParams(question) {
   return p;
 }
 
+const near1 = (a, b) => Math.abs(a - b) < 1e-9 * Math.max(1, Math.abs(a));
 const bodyName = (k, lang) => BODIES[k][lang === "en" ? "en" : "fr"];
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
@@ -408,6 +409,12 @@ export function detect(question) {
   const [pl1, pl2] = raw.planets;
   const P = { planet: pl1, planet2: pl2, m: raw.masses[0], m2: raw.masses[1], d: undefined, g: raw.gs[0], R: undefined, h: undefined, F: raw.forces[0], V: raw.volumes[0], rho: raw.rhos[0], a: raw.accels[0], t: raw.time, x: raw.lengths[0], v: raw.velocities[0], v0: undefined, v1: undefined, fall: /\b(chute libre|free fall|tombe|lache|dropped|falls?|fallen|freier fall)\b/.test(f) };
   const hasQ = (re) => re.test(f);
+  const v0m = f.match(new RegExp(String.raw`(?:\bv\s*0\s*=|vitesse initiale(?: de| of)?|initial (?:speed|velocity)(?: of)?)\s*${NUM}\s*(km/h|m/s)?`));
+  if (v0m) {
+    P.v0 = numOf(v0m[1], v0m[2], v0m[3]) * (v0m[4] === "km/h" ? 1 / 3.6 : 1);
+    const i = raw.velocities.findIndex((x) => near1(x, P.v0));
+    if (i >= 0) { raw.velocities.splice(i, 1); P.v = raw.velocities[0]; }
+  }
   // density
   if (hasQ(/\b(masse volumique|densite|density|dichte|rho)\b/) && (P.m != null || P.V != null || P.rho != null)) return { intent: "density", P };
   // altitude

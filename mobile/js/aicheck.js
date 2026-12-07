@@ -30,7 +30,7 @@ function justified(n, pool) {
 /** "g = 10" in the AI text while the card says "g = 9,81": same symbol, different value. */
 function assignments(text) {
   const out = [];
-  for (const m of String(text).replace(/\*\*/g, "").matchAll(/(?:^|[^\p{L}\d])([A-Za-zρσΔ][\w₀₁₂]{0,2})\s*(?:=|≈)\s*(\d+(?:[.,]\d+)?)(?!\d)/gu)) out.push([m[1].toLowerCase(), parseFloat(m[2].replace(",", "."))]);
+  for (const m of String(text).replace(/\*\*/g, "").matchAll(/(?:^|[^\p{L}\d])([A-Za-zρσΔ][\w₀₁₂]{0,2})\s*(?:=|≈)\s*(\d+(?:[.,]\d+)?)(?!\d)(?!\s*[×·*/+\-^]\s*[\d(])/gu)) out.push([m[1].toLowerCase(), parseFloat(m[2].replace(",", "."))]);
   return out;
 }
 
@@ -43,6 +43,7 @@ export function checkAi(text, { question = "", card = null, kind = "free", prevQ
   if (!t) return { ok: false, reason: "empty" };
   const min = minWords ?? (kind === "card" ? 12 : kind === "math" ? 8 : 4);
   if (wc(t) < min) return { ok: false, reason: "short" };
+  if (wc(t) < 12 && /^(je ne sais pas|je sais pas|i don t know|i do not know|i dont know|i am not sure|ich weiss nicht|non lo so|desole|sorry)/.test(fold(t).replace(/[^a-z ]+/g, " ").replace(/\s+/g, " ").trim())) return { ok: false, reason: "short" };
   // only questions ("POURQUOI ?", "Que veux-tu savoir ?")
   const sentences = t.split(/(?<=[.!?])\s+/).filter((s) => wc(s));
   if (sentences.length && sentences.every((s) => /\?\s*$/.test(s))) return { ok: false, reason: "question" };
