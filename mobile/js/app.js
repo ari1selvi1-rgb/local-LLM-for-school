@@ -1,7 +1,7 @@
 // Local LLM for school, phone version. Everything runs on the device.
 import { chunkPages } from "./chunking.js";
 import { search, matchedTerms, fold } from "./retrieval.js";
-import { buildMessages, quizMessages, GEN, GEN_RETRY, GEN_CARD, isRepeat, isLooping, explainMessages, explainOk, GEN_EXPLAIN, GEN_EXPLAIN_RETRY } from "./prompts.js";
+import { buildMessages, quizMessages, GEN, GEN_RETRY, GEN_CARD, isRepeat, isLooping, explainMessages, explainOk, GEN_EXPLAIN, GEN_EXPLAIN_RETRY, sizeOf, genFor } from "./prompts.js";
 import { asksHow, bestHowSection, practiceHead, findCard, nearestCards, nextSection, focusedPart, isAnaphoric, pointsBack, ASKS_VALUE, renderCard, cardMeta, cardFacts, cardHistoryText, groundedCheck, cardsBySubject, cardTitle, searchCards, SUBJECTS, CARDS } from "./knowledge.js";
 import { solveMath, renderSolution, factsFor, contradicts } from "./mathengine.js";
 import { solvePhysics, renderPhysics } from "./physics.js";
@@ -32,6 +32,8 @@ const state = {
   deviceId: null, explainMode: false, lastAiError: null,
 };
 const isFree = (key = state.modelKey) => !!llm.MODELS[key]?.free; // models trusted to answer without a lesson card
+/** v0.6.0: answer size of the chosen model ("s" 0.5B, "m" 1.5B / 0.8B, "l" 4B): longer, structured answers for bigger models. */
+const ansSize = () => sizeOf(state.modelKey);
 
 // ---------- small helpers ----------
 const isStandalone = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
@@ -718,11 +720,11 @@ function aiUnavailable(box, lang, reason, text = "") {
 // Only truly empty / garbage output (blank, a lone word like "POURQUOI ?", the same words over and over) is not shown,
 // and the reason is said.
 const AI_LABEL = {
-  fr: { title: "🤖 IA (peut se tromper)", doubt: "⚠️ À vérifier : la réponse de l'IA s'éloigne peut-être de la fiche.", doubtBook: "⚠️ À vérifier : l'IA a peut-être ajouté des noms ou des faits qui ne sont pas dans le livre.", wrong: (r) => `⚠️ À vérifier : l'IA donne un autre résultat. Le résultat vérifié par l'app est $${r}$ : c'est celui-là qui est juste.`,
+  fr: { title: "🤖 IA (peut se tromper)", doubtFree: "⚠️ À vérifier : l'app a un doute sur cette réponse de l'IA (peut-être incomplète ou à côté de la question). Vérifie dans ton cours.", doubt: "⚠️ À vérifier : la réponse de l'IA s'éloigne peut-être de la fiche.", doubtBook: "⚠️ À vérifier : l'IA a peut-être ajouté des noms ou des faits qui ne sont pas dans le livre.", wrong: (r) => `⚠️ À vérifier : l'IA donne un autre résultat. Le résultat vérifié par l'app est $${r}$ : c'est celui-là qui est juste.`,
     garbage: { empty: "L'IA n'a rien répondu.", short: "L'IA n'a donné qu'un mot ou deux, rien d'utile.", question: "L'IA a seulement posé une question au lieu de répondre.", looping: "L'IA a répété les mêmes mots en boucle." } },
-  de: { title: "🤖 KI (kann sich irren)", doubt: "⚠️ Bitte prüfen: Die Antwort der KI weicht vielleicht von der Lernkarte ab.", doubtBook: "⚠️ Bitte prüfen: Die KI hat vielleicht Namen oder Fakten hinzugefügt, die nicht im Buch stehen.", wrong: (r) => `⚠️ Bitte prüfen: Die KI nennt ein anderes Ergebnis. Das von der App geprüfte Ergebnis ist $${r}$: das ist das richtige.`,
+  de: { title: "🤖 KI (kann sich irren)", doubtFree: "⚠️ Bitte prüfen: Die App zweifelt an dieser Antwort der KI (vielleicht unvollständig oder an der Frage vorbei). Schau in deinen Unterlagen nach.", doubt: "⚠️ Bitte prüfen: Die Antwort der KI weicht vielleicht von der Lernkarte ab.", doubtBook: "⚠️ Bitte prüfen: Die KI hat vielleicht Namen oder Fakten hinzugefügt, die nicht im Buch stehen.", wrong: (r) => `⚠️ Bitte prüfen: Die KI nennt ein anderes Ergebnis. Das von der App geprüfte Ergebnis ist $${r}$: das ist das richtige.`,
     garbage: { empty: "Die KI hat nichts geantwortet.", short: "Die KI hat nur ein, zwei Wörter gegeben.", question: "Die KI hat nur eine Frage gestellt statt zu antworten.", looping: "Die KI hat dieselben Wörter immer wiederholt." } },
-  en: { title: "🤖 AI (may be wrong)", doubt: "⚠️ Check this: the AI's answer may drift away from the card.", doubtBook: "⚠️ Check this: the AI may have added names or facts that are not in the book.", wrong: (r) => `⚠️ Check this: the AI gives a different result. The result checked by the app is $${r}$: that one is right.`,
+  en: { title: "🤖 AI (may be wrong)", doubtFree: "⚠️ Check this: the app has doubts about this AI answer (maybe incomplete or beside the question). Check your course.", doubt: "⚠️ Check this: the AI's answer may drift away from the card.", doubtBook: "⚠️ Check this: the AI may have added names or facts that are not in the book.", wrong: (r) => `⚠️ Check this: the AI gives a different result. The result checked by the app is $${r}$: that one is right.`,
     garbage: { empty: "The AI gave no answer.", short: "The AI only gave a word or two, nothing useful.", question: "The AI only asked a question instead of answering.", looping: "The AI repeated the same words over and over." } },
 };
 const aiL = (lang) => AI_LABEL[lang] || AI_LABEL.en;
@@ -876,7 +878,7 @@ async function runExplain({ box, button, messages, lang, title, meta, validate, 
   try {
     const id = await llm.resolveModelId(state.modelKey, state.f16);
     const opts = {
-      id, gen: GEN_EXPLAIN,
+      id, gen: genFor(GEN_EXPLAIN, ansSize(), "explain"),
       onProgress: (r) => { if (!text) box.innerHTML = `<p class="loading-note">⏳ ${esc(tr("ui.loadingAi", lang))} ${Math.round((r.progress || 0) * 100)}%</p>`; },
       onRetry: () => { if (!text) box.innerHTML = `<p class="loading-note">⏳ ${esc(tr("ui.reloading", lang))}</p>`; },
     };
@@ -889,7 +891,7 @@ async function runExplain({ box, button, messages, lang, title, meta, validate, 
       const last = messages[messages.length - 1];
       const again = [...messages.slice(0, -1), { role: "user", content: `${last.content}\n${EXPLAIN_MORE[lang] || EXPLAIN_MORE.en}` }];
       const first = text;
-      text = await llm.streamChat(again, onTok, { ...opts, gen: GEN_EXPLAIN_RETRY });
+      text = await llm.streamChat(again, onTok, { ...opts, gen: genFor(GEN_EXPLAIN_RETRY, ansSize(), "explain") });
       cancelAnimationFrame(frame); frame = 0;
       const v2 = text.trim() ? validate(text) : { ok: false, reason: "empty" };
       if (!v2.ok || (!explainOk(text).ok && first.length > text.length)) text = first;
@@ -916,7 +918,7 @@ async function runExplain({ box, button, messages, lang, title, meta, validate, 
 /** The AI explains verified maths step by step (why each step). Hidden if it contradicts the verified result. */
 function explainMath(question, math, lang, box, button, problem = "") {
   const t = EXPLAIN[lang] || EXPLAIN.en;
-  const messages = explainMessages({ kind: "calc", question, lang, facts: factsFor(math), steps: stepsText(renderSolution(math, lang)), result: mathResultText(math), problem });
+  const messages = explainMessages({ kind: "calc", question, lang, facts: factsFor(math), steps: stepsText(renderSolution(math, lang)), result: mathResultText(math), problem, size: ansSize() });
   return runExplain({
     box, button, messages, lang, title: t.title, meta: t.meta,
     validate: (text) => (contradicts(text, math) ? { ok: false, reason: "contradiction" } : checkAi(text, { question, kind: "math" })),
@@ -928,7 +930,7 @@ function explainMath(question, math, lang, box, button, problem = "") {
 function explainPhysics(question, res, lang, box, button, problem = "") {
   const t = EXPLAIN[lang] || EXPLAIN.en;
   const steps = stepsText(renderPhysics(res));
-  const messages = explainMessages({ kind: "calc", question, lang, facts: res.facts || res.recap || "", steps, result: res.recap || "", problem });
+  const messages = explainMessages({ kind: "calc", question, lang, facts: res.facts || res.recap || "", steps, result: res.recap || "", problem, size: ansSize() });
   return runExplain({
     box, button, messages, lang, title: t.title, meta: t.meta,
     validate: (text) => { const n = numbersOk(text, `${steps} ${res.facts || ""} ${res.recap || ""} ${question} ${problem}`); return n.ok ? checkAi(text, { question, kind: "math" }) : n; },
@@ -1004,7 +1006,7 @@ function answerCard(question, hit, lang, passages = []) {
 /** The AI explains a card step by step, grounded only on the card. Hidden if it contradicts it or invents examples. */
 function explainCard(question, card, lang, shown, box, button) {
   const t = CARD_EXPLAIN[cardLang(lang)];
-  const messages = explainMessages({ kind: "card", question, lang, card: cardFacts(card, lang, shown) });
+  const messages = explainMessages({ kind: "card", question, lang, card: cardFacts(card, lang, shown), size: ansSize() });
   let sane = { ok: true };
   return runExplain({
     box, button, messages, lang, title: t.title, meta: t.meta,
@@ -1181,14 +1183,15 @@ async function answer(question, { forceAi = false, problem = "" } = {}) {
   // v0.6 Explain mode (and every photo/file problem): a real multi-step explanation with a fixed plan.
   const explain = state.explainMode || !!problem;
   const messages = explain
-    ? explainMessages({ kind: "free", question, lang, problem, passages, history: state.history })
-    : buildMessages(question, passages, mode(), state.history, { lang, dropAnswers: small, noCard });
+    ? explainMessages({ kind: "free", question, lang, problem, passages, history: state.history, size: ansSize() })
+    : buildMessages(question, passages, mode(), state.history, { lang, dropAnswers: small, noCard, size: ansSize() });
   let text = "";
   let frame = 0;
   const t0 = performance.now();
   let failed = null;
   let repeated = false;
   let gaveUp = false;
+  let doubt = ""; // v0.6.0: a doubtful answer is shown with the amber note, never hidden
   const onToken = (full) => {
     text = full;
     if (!frame) frame = requestAnimationFrame(() => {
@@ -1203,7 +1206,7 @@ async function answer(question, { forceAi = false, problem = "" } = {}) {
   try {
     const id = await llm.resolveModelId(state.modelKey, state.f16);
     const opts = {
-      id, gen: explain ? GEN_EXPLAIN : GEN,
+      id, gen: explain ? genFor(GEN_EXPLAIN, ansSize(), "explain") : genFor(GEN, ansSize(), "chat"),
       onProgress: (r) => { if (!text) bubble.innerHTML = `<p class="loading-note">⏳ ${esc(tr("ui.loadingAi", lang))} ${Math.round((r.progress || 0) * 100)}%</p>`; },
       onRetry: () => { if (!text) bubble.innerHTML = `<p class="loading-note">⏳ ${esc(tr("ui.reloading", lang))}</p>`; },
     };
@@ -1214,21 +1217,32 @@ async function answer(question, { forceAi = false, problem = "" } = {}) {
     if (text && (isStale(text) || !sane(text)) || !text.trim()) {
       repeated = true;
       const firstBad = !!text && !isStale(text) && !sane(text);
+      const first = text;
       text = "";
       bubble.innerHTML = `<p class="loading-note">⏳ ${esc(tr("ui.rethink", lang))}</p>`;
       let retry;
       if (explain) {
-        retry = explainMessages({ kind: "free", question, lang, problem, passages, history: [] });
+        retry = explainMessages({ kind: "free", question, lang, problem, passages, history: [], size: ansSize() });
         retry[retry.length - 1].content += `\n${EXPLAIN_MORE[lang] || EXPLAIN_MORE.en}`;
       } else {
-        retry = buildMessages(question, passages, mode(), state.history, { lang, dropAnswers: true, noCard });
-        retry.push({ role: "user", content: lang === "fr" ? `${question}\n(Réponds par une explication complète en 2 à 4 phrases, pas par une question.)` : `${question}\n(Answer with a complete explanation in 2 to 4 sentences, not with a question.)` });
+        retry = buildMessages(question, passages, mode(), state.history, { lang, dropAnswers: true, noCard, size: ansSize() });
+        retry.push({ role: "user", content: ansSize() === "s" ? (lang === "fr" ? `${question}\n(Réponds par une explication complète en 2 à 4 phrases, pas par une question.)` : `${question}\n(Answer with a complete explanation in 2 to 4 sentences, not with a question.)`) : lang === "fr" ? `${question}\n(Réponds par une explication complète, avec l'idée principale, le pourquoi et un exemple, pas par une question.)` : `${question}\n(Answer with a complete explanation, with the main idea, the why and an example, not with a question.)` });
         retry.splice(retry.length - 2, 1);
       }
-      text = await llm.streamChat(retry, onToken, { ...opts, gen: explain ? GEN_EXPLAIN_RETRY : GEN_RETRY });
+      text = await llm.streamChat(retry, onToken, { ...opts, gen: explain ? genFor(GEN_EXPLAIN_RETRY, ansSize(), "explain") : genFor(GEN_RETRY, ansSize(), "chat") });
+      const retryText = text;
       if (text && isStale(text)) text = firstBad ? "" : tr("ui.stuck", lang);
       else if (!sane(text)) { gaveUp = true; text = ""; }
       if (!text.trim() && !gaveUp && firstBad) gaveUp = true;
+      // v0.6.0 (ARI: never hide the AI's answer): rather than "nothing shown", show the better of the two answers,
+      // labelled, with the amber note. Only real garbage (empty, a lone word, a loop, a copy of an earlier answer) is left out.
+      if (gaveUp) {
+        const cand = [retryText, first].find((t) => t && t.trim() && !aiGarbage(t, question) && !isStale(t));
+        if (cand) {
+          const v = checkAi(cand, { question, kind: "free", minWords: small || forceAi ? 4 : 2 });
+          text = cand; gaveUp = false; doubt = v.ok ? "rejected" : `${v.reason}${v.detail ? ` (${v.detail})` : ""}`;
+        }
+      }
     }
   } catch (e) {
     failed = e;
@@ -1259,7 +1273,9 @@ async function answer(question, { forceAi = false, problem = "" } = {}) {
     return;
   }
   if (explain) bubble.dataset.steps = String(explainOk(text).ok);
-  bubble.innerHTML = markdown(text || "(no answer)") + sourcesHtml(passages)
+  const L = aiL(lang);
+  if (doubt) { bubble.dataset.doubt = doubt; logAi(doubt, text, "doubt"); }
+  bubble.innerHTML = (doubt ? `<p class="meta ai-doubt">${esc(L.doubtFree)}</p><h4>${esc(L.title)}</h4>` : "") + markdown(text || "(no answer)") + sourcesHtml(passages)
     + `<div class="meta answer-meta${noCard ? " warn" : ""}">On-device AI${explain ? " · 🧠" : ""} · ${secs}s${repeated ? " · 🔁" : ""} · ${noCard ? (lang === "fr" || lang === "de" ? "pas dans les fiches de l'app : vérifie dans ton cours" : "not in the app's lesson cards: check your course") : "check important answers"}</div>`;
   bubble.querySelectorAll(".cite").forEach((b) => (b.onclick = () => {
     const d = bubble.querySelector("details"); if (d) { d.open = true; bubble.querySelector(`#src-${b.dataset.cite}`)?.scrollIntoView({ block: "center", behavior: "smooth" }); }

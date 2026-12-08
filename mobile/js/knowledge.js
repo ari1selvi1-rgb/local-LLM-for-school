@@ -418,6 +418,10 @@ export function groundedCheck(text, card) {
   const f = fold(text);
   for (const d of card.deny || []) if (new RegExp(d, "i").test(f)) return { ok: false, reason: `contradicts the card (${d})` };
   if (card.s === "de" || card.s === "fr") {
+    // v0.6.0: a bold heading of the answer plan ("**La règle, étape par étape** :", "**Piège à éviter**") is not a quoted
+    // example: bold text followed by ":" or at the end of its line is dropped before looking for invented examples.
+    // (A bolded example sentence — ending with . ! ? or longer than 6 words — is still checked.)
+    text = String(text).replace(/\*\*([^*\n]{1,60})\*\*(?=[ \t]*(?::|$))/gm, (m, h) => (/[.!?]\s*$/.test(h) || h.trim().split(/\s+/).length > 6 ? m : h));
     const quoted = [...String(text).matchAll(/[„"“«]([^"”“«»]{8,160})[”"“»]|\*([^*\n]{12,160})\*/g)].map((m) => m[1] || m[2]);
     // v0.5.2: "**Main clause**: Das ist der Mann, der in Genf wohnt." is the card's example with a label in front
     const lines = String(text).split("\n").map((l) => l.replace(/^\s*(\d+\.|[-*•])\s*/, "").replace(/^\*\*[^*]{1,40}\*\*\s*:?\s*|^[\p{L} ]{1,30}:\s+(?=\p{Lu})/u, "").trim());

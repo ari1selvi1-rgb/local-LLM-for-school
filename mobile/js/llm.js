@@ -418,6 +418,17 @@ export const isLite = () => lite;
 export function setLite(on) { lite = !!on; try { if (on) localStorage.setItem(LITE_KEY, "1"); else localStorage.removeItem(LITE_KEY); } catch { /* ignore */ } }
 export const chatOpts = () => (lite ? { ...LITE_OPTS } : { ...CHAT_OPTS });
 // The 4B models run only on iPad / computer (≈5 GB): they may get longer prompts (photo text + the app's steps).
+/**
+ * v0.6.0: longest answer allowed now. Longer answers need no extra GPU memory (WebLLM reserves the KV cache for the whole
+ * context window when the model loads), but prompt + answer must stay inside that window, with a margin. In light mode
+ * (after a GPU crash) answers stay at most LITE_MAX_TOKENS, so the GPU works for a shorter time per answer.
+ */
+export const LITE_MAX_TOKENS = 900;
+export function answerBudget(want, promptToks = 0) {
+  const n = Number(want) || DEFAULT_GEN.max_tokens;
+  const room = chatOpts().context_window_size - promptToks - 64;
+  return Math.min(n, lite ? LITE_MAX_TOKENS : n, Math.max(128, room));
+}
 export const promptBudget = (id = session?.id) => (lite ? LITE_PROMPT_TOKENS : /^Qwen3(\.5)?-4B/.test(String(id || "")) ? 2000 : MAX_PROMPT_TOKENS);
 
 async function realLoad(id, onProgress) {
@@ -521,9 +532,11 @@ async function generate(engine, messages, onToken, gen = {}) {
   active = engine;
   messages = fitPrompt(messages, promptBudget(engine?.id || session.id));
   hooks.lastPromptTokens = promptTokens(messages);
+  const max_tokens = answerBudget({ ...DEFAULT_GEN, ...gen }.max_tokens, hooks.lastPromptTokens);
+  hooks.lastMaxTokens = max_tokens;
   try {
     const id = engine.id || session.id;
-    const stream = await withTimeout(engine.chat.completions.create({ ...DEFAULT_GEN, ...gen, ...thinkingOff(id), messages: prepareMessages(id, messages), stream: true }), hooks.firstTokenMs, "start of answer");
+    const stream = await withTimeout(engine.chat.completions.create({ ...DEFAULT_GEN, ...gen, max_tokens, ...thinkingOff(id), messages: prepareMessages(id, messages), stream: true }), hooks.firstTokenMs, "start of answer");
     const it = stream[Symbol.asyncIterator]();
     let text = "";
     for (;;) {

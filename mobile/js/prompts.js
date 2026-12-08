@@ -66,7 +66,45 @@ function noCardBlock(noCard, lang) {
   return "\n\nCareful: this question is NOT covered by the app's lesson cards. You are a small model and often make mistakes. If you are not 100% sure, start with \"I'm not sure\" and tell the student to check their course or ask their teacher. Do not make up example sentences in other languages.";
 }
 
-export function systemPrompt(mode, passages, lang, { math = null, card = null, question = "", noCard = false } = {}) {
+// v0.6.0 (ARI: "longer, more detailed and accurate"): the answer size follows the model. Measured on the real Qwen2.5
+// 1.5B (3 seeds, questions with no lesson card): beyond ~250 words it adds more invented facts, so the 1.5B stays at
+// 120-250 words there; longer explanations are asked for where the app can check them (a card, a verified calculation). Detail comes with a fixed
+// structure (idea, explanation point by point, example, what to remember) so the small 0.5B does not ramble, and every
+// size is told that one true sentence beats a wrong detail. Only the OUTPUT grows: the prompt caps of v0.5.2 (900 /
+// 2000 / 650 tokens) stay, and WebLLM reserves the KV cache for the whole context window at load, so a longer answer
+// inside that window needs no extra GPU memory (llm.js also keeps prompt + answer inside the window).
+/** Answer size for a model: "s" = Qwen2.5 0.5B, "m" = Qwen2.5 1.5B / Qwen3.5 0.8B, "l" = the 4B models (iPad, computer). */
+export function sizeOf(keyOrId = "") {
+  const k = String(keyOrId || "");
+  if (k === "ipad35" || k === "ipad4b" || /-4B\b/i.test(k)) return "l";
+  if (k === "better" || k === "exp" || /-(1\.5B|0\.8B)\b/i.test(k)) return "m";
+  return "s";
+}
+const LENGTH = {
+  fr: { s: "- Réponds en 6 à 10 phrases.", m: "- Réponds en détail : 120 à 250 mots.", l: "- Réponds en détail : 250 à 450 mots.", short: "- Sois court : 3 à 6 phrases, ou une petite liste. Pas de hors-sujet." },
+  de: { s: "- Antworte in 6 bis 10 Sätzen.", m: "- Antworte ausführlich: 120 bis 250 Wörter.", l: "- Antworte ausführlich: 250 bis 450 Wörter.", short: "- Sei kurz: 3 bis 6 Sätze oder eine kleine Liste. Bleib beim Thema." },
+  en: { s: "- Answer in 6 to 10 sentences.", m: "- Answer in detail: 120 to 250 words.", l: "- Answer in detail: 250 to 450 words.", short: "- Be short: 3 to 6 sentences or a small list. No rambling." },
+};
+// A card or a verified calculation is already shown in full: the AI only rephrases it, briefly (and the prompt stays small).
+// v0.6.0: the 0.5B ("s") keeps its previous prompt word for word: asked for 6-10 sentences with a plan, the real 0.5B
+// got SHORTER and more wrong (3 seeds: ~94 words vs ~131, "étoiles d'Adam" for the blue sky). Only the 1.5B / 4B get more.
+const lengthRules = (lang, size, mode, fixed = false) => { const T = LENGTH[lang] || LENGTH.en; return fixed || mode === "simple" || size === "s" ? T.short : T[size]; };
+const BIG_EXPLAIN = { fr: "Explique l'idée clairement, comme un prof patient.", de: "Erkläre die Idee klar wie eine geduldige Lehrperson.", en: "Explain the idea clearly, like a patient teacher." };
+const modeText = (lang, table, mode, size) => (size !== "s" && (!mode || mode === "explain" || !table[mode]) ? BIG_EXPLAIN[lang] + chatPlan(lang, "explain", size) : table[mode] || table.explain);
+/** Explain mode (the default): a fixed plan, so detail comes with structure. */
+const CHAT_PLAN = {
+  fr: { s: " Plan : **L'idée principale** (1 ou 2 phrases), **Explication** (3 à 5 points, avec le pourquoi), **Exemple** (simple et juste).", more: ", **À retenir**.", err: ", **Erreur fréquente**" },
+  de: { s: " Plan: **Die Hauptidee** (1 oder 2 Sätze), **Erklärung** (3 bis 5 Punkte, mit dem Warum), **Beispiel** (einfach und richtig).", more: ", **Merke**.", err: ", **Typischer Fehler**" },
+  en: { s: " Plan: **The main idea** (1 or 2 sentences), **Explanation** (3 to 5 points, with the why), **Example** (simple and correct).", more: ", **To remember**.", err: ", **Common mistake**" },
+};
+function chatPlan(lang, mode, size) {
+  if (mode && mode !== "explain") return "";
+  const P = CHAT_PLAN[lang] || CHAT_PLAN.en;
+  if (size === "s") return "";
+  return `${P.s.replace(/\.$/, "")}${size === "l" ? P.err : ""}${P.more}`;
+}
+
+export function systemPrompt(mode, passages, lang, { math = null, card = null, question = "", noCard = false, size = "s" } = {}) {
   const fixed = math || card;
   if (lang === "fr") {
     return `Tu es un assistant d'étude pour un élève de 11e année (Genève, environ 15 ans). Tu fonctionnes hors ligne sur son téléphone.
@@ -74,13 +112,13 @@ export function systemPrompt(mode, passages, lang, { math = null, card = null, q
 Règles :
 - Réponds en français correct et simple. Tutoie l'élève.
 - Réponds seulement à SA DERNIÈRE question. Ne répète jamais une réponse précédente.
-- Sois court : 3 à 6 phrases, ou une petite liste. Pas de hors-sujet.
+${lengthRules("fr", size, mode, !!fixed)}
 - Si tu n'es pas sûr, dis-le : « Je ne suis pas sûr, vérifie dans ton cours. »
-- N'invente rien (pas de faits, de pages ni de citations inventés).
+${fixed || size === "s" ? "- N'invente rien (pas de faits, de pages ni de citations inventés)." : "- N'invente rien (ni fait, ni date, ni chiffre, ni page, ni citation) : mieux vaut un détail de moins qu'un détail faux."}
 - Utilise les extraits de cours ci-dessous s'ils répondent à la question et cite-les [1], [2]. Sinon, dis que ce n'est pas dans ses cours.
 - Écris les maths en LaTeX : $x^2$.
 
-${fixed ? "" : "Comment répondre : "}${fixed ? "" : MODES_FR[mode] || MODES_FR.explain}${verifiedBlock(math, lang)}${cardBlock(card, question, lang)}${noCardBlock(noCard, lang)}
+${fixed ? "" : "Comment répondre : "}${fixed ? "" : modeText("fr", MODES_FR, mode, size)}${verifiedBlock(math, lang)}${cardBlock(card, question, lang)}${noCardBlock(noCard, lang)}
 
 Extraits de cours :
 ${formatContext(passages, lang)}`;
@@ -91,13 +129,13 @@ ${formatContext(passages, lang)}`;
 Regeln:
 - Antworte in korrektem, einfachem Deutsch. Duze die Person.
 - Beantworte nur ihre LETZTE Frage. Wiederhole nie eine frühere Antwort.
-- Sei kurz: 3 bis 6 Sätze oder eine kleine Liste. Bleib beim Thema.
+${lengthRules("de", size, mode, !!fixed)}
 - Wenn du unsicher bist, sag es: „Ich bin nicht sicher, schau in deinen Unterlagen nach.“
-- Erfinde nichts (keine erfundenen Fakten, Seiten oder Zitate).
+${fixed || size === "s" ? "- Erfinde nichts (keine erfundenen Fakten, Seiten oder Zitate)." : "- Erfinde nichts (keine Fakten, Daten, Zahlen, Seiten oder Zitate): lieber ein Detail weniger als ein falsches."}
 - Benutze die Ausschnitte aus den Lektionen unten, wenn sie passen, und zitiere sie [1], [2]. Sonst sag, dass es nicht in den Lektionen steht.
 - Schreib Mathe in LaTeX: $x^2$.
 
-${fixed ? "" : "So antworten: "}${fixed ? "" : MODES_DE[mode] || MODES_DE.explain}${verifiedBlock(math, lang)}${cardBlock(card, question, lang)}${noCardBlock(noCard, lang)}
+${fixed ? "" : "So antworten: "}${fixed ? "" : modeText("de", MODES_DE, mode, size)}${verifiedBlock(math, lang)}${cardBlock(card, question, lang)}${noCardBlock(noCard, lang)}
 
 Ausschnitte aus den Lektionen:
 ${formatContext(passages, lang)}`;
@@ -107,13 +145,13 @@ ${formatContext(passages, lang)}`;
 Rules:
 - Answer in ${LANG_NAMES[lang] || "the same language as the question"}, correct and simple.
 - Answer only their LATEST question. Never repeat an earlier answer.
-- Be short: 3 to 6 sentences or a small list. No rambling.
+${lengthRules(lang, size, mode, !!fixed)}
 - If unsure, say so: "I'm not sure, check your lesson."
-- Never invent facts, page numbers or quotes.
+${fixed || size === "s" ? "- Never invent facts, page numbers or quotes." : "- Never invent facts, dates, numbers, pages or quotes: one detail less is better than a wrong one."}
 - Use the lesson passages below if they answer the question and cite them like [1] or [2]. Otherwise say it is not from their lessons.
 - Write maths with LaTeX: inline $x^2$.
 
-${fixed ? "" : "How to answer: "}${fixed ? "" : MODES[mode] || MODES.explain}${verifiedBlock(math, lang)}${cardBlock(card, question, lang)}${noCardBlock(noCard, lang)}
+${fixed ? "" : "How to answer: "}${fixed ? "" : modeText("en", MODES, mode, size)}${verifiedBlock(math, lang)}${cardBlock(card, question, lang)}${noCardBlock(noCard, lang)}
 
 Lesson passages:
 ${formatContext(passages, lang)}`;
@@ -135,9 +173,9 @@ export function shortenAnswer(text, max = HISTORY_ANSWER_CHARS) {
  * Messages for one question. History items: {role, content}. The newest question is ALWAYS the last message,
  * and is never cut or merged with anything else.
  */
-export function buildMessages(question, passages, mode = "explain", history = [], { math = null, card = null, noCard = false, lang: forced = null, dropAnswers = false } = {}) {
+export function buildMessages(question, passages, mode = "explain", history = [], { math = null, card = null, noCard = false, lang: forced = null, dropAnswers = false, size = "s" } = {}) {
   const lang = forced || detectLanguage(question);
-  let system = systemPrompt(mode, passages, lang, { math, card, question, noCard });
+  let system = systemPrompt(mode, passages, lang, { math, card, question, noCard, size });
   const prevQuestions = history.filter((t) => t.role === "user" && t.content).slice(-HISTORY_TURNS).map((t) => `« ${String(t.content).slice(0, 200)} »`);
   if (dropAnswers && prevQuestions.length) {
     system += `
@@ -166,6 +204,12 @@ export const GEN = {
 export const GEN_RETRY = { ...GEN, temperature: 0.8, frequency_penalty: 0.6, presence_penalty: 0.6 };
 export const GEN_MATH = { ...GEN, temperature: 0.4, max_tokens: 220 };
 export const GEN_CARD = { ...GEN, temperature: 0.3, max_tokens: 320 };
+/**
+ * v0.6.0: how long an answer may get, per model size (tokens). Before: 600 for a chat answer, 900 for Explain mode, for
+ * every model. The 0.5B keeps exactly that (with more room it got worse, not longer); the 1.5B and the 4B get more.
+ */
+export const MAX_OUT = { chat: { s: 600, m: 1000, l: 1400 }, explain: { s: 900, m: 1200, l: 1600 } };
+export const genFor = (base, size = "s", kind = "chat") => ({ ...base, max_tokens: MAX_OUT[kind]?.[size] ?? base.max_tokens });
 
 /** Is a new answer (nearly) the same as an earlier one? Word-pair overlap, so tiny edits still count as a repeat. */
 export function isRepeat(a, b) {
@@ -214,73 +258,83 @@ export const GEN_EXPLAIN_RETRY = { ...GEN_EXPLAIN, temperature: 0.7, frequency_p
 
 const PLAN = {
   fr: {
-    calc: (result) => `Réponds avec ce plan, en français simple (tutoie l'élève), en 120 à 250 mots :
+    calc: (result) => `Réponds avec ce plan, en français simple (tutoie l'élève), en {W} mots :
 1. **Ce qu'on cherche** : une phrase.
 2. **Ce qu'on sait** : les données de l'énoncé.
-3. **Étapes** : numérote chaque étape (Étape 1, Étape 2…). Pour chaque étape, dis ce qu'on fait ET pourquoi on le fait.
+3. **Étapes** : numérote chaque étape (Étape 1, Étape 2…). Pour chaque étape, écris le calcul de l'étape, dis ce qu'on fait ET pourquoi on le fait.
 4. **Vérification** : comment être sûr que le résultat est juste.
 5. **Réponse** : ${result ? `recopie exactement le résultat vérifié : ${result}` : "la réponse finale."}
 N'invente aucun nombre : utilise seulement ceux de l'énoncé et du calcul vérifié.`,
-    card: `Réponds avec ce plan, en français simple (tutoie l'élève), en 120 à 250 mots :
+    card: `Réponds avec ce plan, en français simple (tutoie l'élève), en {W} mots :
 1. **L'idée** : en une ou deux phrases.
 2. **La règle, étape par étape** : numérote les étapes et dis pourquoi chacune.
 3. **Exemple de la fiche** : recopie exactement un exemple de la fiche et montre où la règle s'applique.
 4. **Piège à éviter** : l'erreur la plus fréquente.
 Utilise SEULEMENT ce qui est sur la fiche. N'invente ni règle, ni exemple, ni nombre.`,
-    free: `Réponds avec ce plan, en français simple (tutoie l'élève), en 120 à 250 mots :
+    free: `Réponds avec ce plan, en français simple (tutoie l'élève), en {W} mots :
 1. **Ce qu'on cherche**
 2. **Ce qu'on sait**
-3. **Étapes** : numérote chaque étape et dis pourquoi.
+3. **Étapes** : numérote chaque étape, explique-la et dis pourquoi.
 4. **Vérification**
 5. **Réponse**
 Si tu n'es pas sûr d'une étape, dis-le clairement (« je ne suis pas sûr ») et conseille de vérifier avec le prof.`,
   },
   de: {
-    calc: (result) => `Antworte nach diesem Plan, in einfachem Deutsch (duze die Person), 120 bis 250 Wörter:
+    calc: (result) => `Antworte nach diesem Plan, in einfachem Deutsch (duze die Person), {W} Wörter:
 1. **Was wir suchen**: ein Satz.
 2. **Was wir wissen**: die Angaben der Aufgabe.
-3. **Schritte**: nummeriere jeden Schritt (Schritt 1, Schritt 2 …). Sag bei jedem Schritt, was man macht UND warum.
+3. **Schritte**: nummeriere jeden Schritt (Schritt 1, Schritt 2 …). Schreib bei jedem Schritt die Rechnung hin und sag, was man macht UND warum.
 4. **Kontrolle**: wie man prüft, dass das Ergebnis stimmt.
 5. **Antwort**: ${result ? `schreib das geprüfte Ergebnis genau ab: ${result}` : "das Endergebnis."}
 Erfinde keine Zahlen: benutze nur die aus der Aufgabe und der geprüften Rechnung.`,
-    card: `Antworte nach diesem Plan, in einfachem Deutsch (duze die Person), 120 bis 250 Wörter:
+    card: `Antworte nach diesem Plan, in einfachem Deutsch (duze die Person), {W} Wörter:
 1. **Die Idee**: ein, zwei Sätze.
 2. **Die Regel Schritt für Schritt**: nummeriere die Schritte und sag warum.
 3. **Beispiel von der Karte**: schreib ein Beispiel der Karte genau ab und zeig, wo die Regel gilt.
 4. **Typischer Fehler**: der häufigste Fehler.
 Benutze NUR, was auf der Karte steht. Erfinde keine Regeln, Beispiele oder Zahlen.`,
-    free: `Antworte nach diesem Plan, in einfachem Deutsch (duze die Person), 120 bis 250 Wörter:
+    free: `Antworte nach diesem Plan, in einfachem Deutsch (duze die Person), {W} Wörter:
 1. **Was wir suchen**
 2. **Was wir wissen**
-3. **Schritte**: nummeriere jeden Schritt und sag warum.
+3. **Schritte**: nummeriere jeden Schritt, erkläre ihn und sag warum.
 4. **Kontrolle**
 5. **Antwort**
 Wenn du bei einem Schritt unsicher bist, sag es klar („ich bin nicht sicher“) und rate, bei der Lehrperson nachzufragen.`,
   },
   en: {
-    calc: (result) => `Answer with this plan, in simple English, 120 to 250 words:
+    calc: (result) => `Answer with this plan, in simple English, {W} words:
 1. **What we are looking for**: one sentence.
 2. **What we know**: the data in the problem.
-3. **Steps**: number every step (Step 1, Step 2…). For each step say what we do AND why.
+3. **Steps**: number every step (Step 1, Step 2…). For each step write the calculation, say what we do AND why.
 4. **Check**: how to be sure the result is right.
 5. **Answer**: ${result ? `copy the verified result exactly: ${result}` : "the final answer."}
 Never invent numbers: use only those from the problem and the verified calculation.`,
-    card: `Answer with this plan, in simple English, 120 to 250 words:
+    card: `Answer with this plan, in simple English, {W} words:
 1. **The idea**: one or two sentences.
 2. **The rule, step by step**: number the steps and say why.
 3. **Example from the card**: copy one example from the card exactly and show where the rule applies.
 4. **Trap to avoid**: the most common mistake.
 Use ONLY what is on the card. Do not invent rules, examples or numbers.`,
-    free: `Answer with this plan, in simple English, 120 to 250 words:
+    free: `Answer with this plan, in simple English, {W} words:
 1. **What we are looking for**
 2. **What we know**
-3. **Steps**: number every step and say why.
+3. **Steps**: number every step, explain it and say why.
 4. **Check**
 5. **Answer**
 If you are not sure about a step, say so clearly ("I'm not sure") and suggest checking with the teacher.`,
   },
 };
 
+const TRUE_LINE = { fr: "Chaque phrase doit être juste : mieux vaut un détail de moins qu'un détail faux.", de: "Jeder Satz muss stimmen: lieber ein Detail weniger als ein falsches.", en: "Every sentence must be true: one detail less is better than a wrong one." };
+// v0.6.0: the plan wording the 0.5B had before (it keeps it; the bigger models get the more detailed steps)
+const OLD_STEPS = [
+  ["Pour chaque étape, écris le calcul de l'étape, dis ce qu'on fait ET pourquoi on le fait.", "Pour chaque étape, dis ce qu'on fait ET pourquoi on le fait."],
+  ["Schreib bei jedem Schritt die Rechnung hin und sag, was man macht UND warum.", "Sag bei jedem Schritt, was man macht UND warum."],
+  ["For each step write the calculation, say what we do AND why.", "For each step say what we do AND why."],
+  ["numérote chaque étape, explique-la et dis pourquoi.", "numérote chaque étape et dis pourquoi."],
+  ["nummeriere jeden Schritt, erkläre ihn und sag warum.", "nummeriere jeden Schritt und sag warum."],
+  ["number every step, explain it and say why.", "number every step and say why."],
+];
 const PERSONA = {
   fr: "Tu es un prof particulier patient pour un élève de 11e année (Genève, environ 15 ans). Tu fonctionnes hors ligne sur son téléphone. Tu expliques vraiment, étape par étape : jamais une seule phrase. N'invente rien. Écris les maths en LaTeX : $x^2$.",
   de: "Du bist eine geduldige Nachhilfelehrperson für eine Person der 11. Klasse (Genf, etwa 15 Jahre). Du läufst offline auf dem Handy. Du erklärst wirklich, Schritt für Schritt: nie nur ein Satz. Erfinde nichts. Schreib Mathe in LaTeX: $x^2$.",
@@ -293,10 +347,18 @@ const PERSONA = {
  *  kind "card": a lesson card (card = its facts text)
  *  kind "free": no engine, no card (problem = text read from a photo/file, passages = lesson extracts)
  */
-export function explainMessages({ kind = "free", question = "", lang = "fr", steps = "", facts = "", result = "", card = "", problem = "", passages = [], history = [] } = {}) {
+/** v0.6.0: words asked for in Explain mode, per model size (before: 120 to 250 for every model; the 0.5B keeps that). */
+export const EXPLAIN_WORDS = {
+  fr: { s: "120 à 250", m: "180 à 300", l: "250 à 450" },
+  de: { s: "120 bis 250", m: "180 bis 300", l: "250 bis 450" },
+  en: { s: "120 to 250", m: "180 to 300", l: "250 to 450" },
+};
+export function explainMessages({ kind = "free", question = "", lang = "fr", steps = "", facts = "", result = "", card = "", problem = "", passages = [], history = [], size = "s" } = {}) {
   const L = PLAN[lang] ? lang : "en";
-  const P = PLAN[L];
-  const parts = [PERSONA[L], "", `${EXPLAIN_MARK[L]} :`];
+  const W = EXPLAIN_WORDS[L][size] || EXPLAIN_WORDS[L].s;
+  const fix = (t) => { let x = t.replace("{W}", W); if (size === "s") for (const [n, o] of OLD_STEPS) x = x.replace(n, o); return x; };
+  const P = Object.fromEntries(Object.entries(PLAN[L]).map(([k, v]) => [k, typeof v === "function" ? (r) => fix(v(r)) : fix(v)]));
+  const parts = [size === "s" ? PERSONA[L] : `${PERSONA[L]} ${TRUE_LINE[L]}`, "", `${EXPLAIN_MARK[L]} :`];
   if (problem) {
     parts.push(L === "fr" ? `PROBLÈME (lu sur une photo ou un fichier ; la lecture automatique peut contenir des fautes) :\n${problem.slice(0, 1500)}`
       : L === "de" ? `AUFGABE (von einem Foto oder einer Datei gelesen; die automatische Erkennung kann Fehler enthalten):\n${problem.slice(0, 1500)}`
