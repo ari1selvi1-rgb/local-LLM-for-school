@@ -269,6 +269,14 @@ function notLoadedError() {
 }
 const disposedError = () => new Error("Object has already been disposed");
 
+const MOCK_LOOP = ["En français, les temps du récit sont des phrases qui expliquent où et quand se passe quelque chose dans la narration. Voici un exemple de 120 mots :", "",
+  "1. Hier, je suis allé au parc ; il faisait beau.", "2. Il avait oublié ses clés.", "3. Il savait qu'elle viendrait.", "4. Il faisait nuit ; le vent soufflait.",
+  "5. Il était allé au parc ; il entendit des bruits.", "6. Je suis allé au parc ; il faisait beau.", "7. Il était allé au parc ; il entendit des bruits.",
+  "8. Il s'est levé pour aller au parc.", "9. Il était allé au parc ; il entendit des bruits.", "10. Il s'est levé pour aller au parc ; il entendit des bruits.",
+  ...Array.from({ length: 10 }, (_, i) => `${i + 11}. Il était allé au parc ; il entendit des bruits.`), "21. Il savait qu'elle viendrait.", "22. Il avait oublié ses clés.",
+  ...Array.from({ length: 10 }, (_, i) => `${i + 23}. Il savait qu'elle viendrait ;`), "33. Itu, je suis arrivée à l'entrée du parc;", "",
+  "Il savait également que c'était une journée très pleine de bonheur et de chaleur, car la pluie n'avait pas encore commencée alors que nous avions décidé de partir vers le centre ville pour acheter nos bières préférées lors de notre première journée d'étude..."].join("\n");
+const MOCK_LATEX = "Pour résoudre ce système d'inéquations, on suit ces étapes :\n\n\\begin{enumerate}\n\\item \\textbf{Étape 1 :} On commence par résoudre la première inéquation : $2x - 1 > 3$ donne $x > 2$.\n\\item \\textbf{Étape 2 :} On résout la deuxième inéquation : $x + 4 < 9$ donne $x < 5$.\n\\item \\textbf{Étape 3 :} On garde les nombres qui vérifient les deux à la fois, \\emph{l'intersection}.\n\\end{enumerate}\n\n\\textbf{Réponse :} $2 < x < 5$";
 function mockText(req, id) {
   const msgs = req.messages;
   const q = msgs[msgs.length - 1].content;
@@ -280,6 +288,9 @@ function mockText(req, id) {
     if (hooks.bookWrong) return "Le héros Napoléon traverse l'Atlantique en 1492 avec trois cents soldats vers la ville de Tokyo.";
     return q.split("\n").slice(0, 3).map((l) => l.replace(/^\d+\.\s*/, "")).join(" ");
   }
+  // v0.6.1 tests: the 0.5B's looping answer from ARI's iPhone (t168) and the LaTeX list (t166), next N answers
+  if (hooks.loopNext > 0 && (req.temperature ?? 1) < (hooks.loopBelowTemp ?? 9)) { hooks.loopNext -= 1; return MOCK_LOOP; }
+  if (hooks.latexNext > 0) { hooks.latexNext -= 1; return MOCK_LATEX; }
   if (hooks.tiny > 0 && !/CALCUL VÉRIFIÉ|GEPRÜFTE RECHNUNG|VERIFIED CALCULATION|LESSON CARD|FICHE DE COURS|LERNKARTE/.test(sys)) { hooks.tiny -= 1; return "POURQUOI ?"; }
   if (hooks.cardNonsense && /LESSON CARD|FICHE DE COURS|LERNKARTE/.test(sys)) return "La gravité se décompose en deux parties : la force verticale et l'inertie (force horizontale). Le poids total de la Terre est donc égal à la force verticale du sol au centre de la Terre et à la force horizontale due à l'inertie.";
   // v0.6 Explain mode (detailed plan). The fake AI follows the plan with generic sentences and copies the verified result.
@@ -416,7 +427,19 @@ const LITE_KEY = "school-ai-lite";
 let lite = (() => { try { return typeof localStorage !== "undefined" && localStorage.getItem(LITE_KEY) === "1"; } catch { return false; } })();
 export const isLite = () => lite;
 export function setLite(on) { lite = !!on; try { if (on) localStorage.setItem(LITE_KEY, "1"); else localStorage.removeItem(LITE_KEY); } catch { /* ignore */ } }
-export const chatOpts = () => (lite ? { ...LITE_OPTS } : { ...CHAT_OPTS });
+/**
+ * v0.6.1 (ARI's iPhone 15 Pro Max, v0.6.0: "When I use the big model it says that my device doesn't have enough
+ * memory"): on an iPhone, iOS kills a web app above ~2 GB whatever the RAM, and the 1.5B ran at that edge. Every model
+ * bigger than the 0.5B now loads there with a 2k context (half the KV cache) and 256-token prefill steps, i.e. the
+ * same footprint as light mode, from the first load (not only after a crash). setPhone() is called by the app.
+ */
+export const BIG_IPHONE_OPTS = { context_window_size: 2048, prefill_chunk_size: 256 };
+let phone = false;
+export const setPhone = (on) => { phone = !!on; };
+export const isPhone = () => phone;
+export const iphoneBigOpts = () => ({ ...BIG_IPHONE_OPTS });
+const bigOnPhone = (id) => phone && !!id && keyFromId(id) !== "small";
+export const chatOpts = (id = session.id) => (lite ? { ...LITE_OPTS } : bigOnPhone(id) ? iphoneBigOpts() : { ...CHAT_OPTS });
 // The 4B models run only on iPad / computer (≈5 GB): they may get longer prompts (photo text + the app's steps).
 /**
  * v0.6.0: longest answer allowed now. Longer answers need no extra GPU memory (WebLLM reserves the KV cache for the whole
@@ -424,9 +447,10 @@ export const chatOpts = () => (lite ? { ...LITE_OPTS } : { ...CHAT_OPTS });
  * (after a GPU crash) answers stay at most LITE_MAX_TOKENS, so the GPU works for a shorter time per answer.
  */
 export const LITE_MAX_TOKENS = 900;
-export function answerBudget(want, promptToks = 0) {
+export const SWITCH_PAUSE_MS = 1500;
+export function answerBudget(want, promptToks = 0, id = session.id) {
   const n = Number(want) || DEFAULT_GEN.max_tokens;
-  const room = chatOpts().context_window_size - promptToks - 64;
+  const room = chatOpts(id).context_window_size - promptToks - 64;
   return Math.min(n, lite ? LITE_MAX_TOKENS : n, Math.max(128, room));
 }
 export const promptBudget = (id = session?.id) => (lite ? LITE_PROMPT_TOKENS : /^Qwen3(\.5)?-4B/.test(String(id || "")) ? 2000 : MAX_PROMPT_TOKENS);
@@ -439,7 +463,7 @@ async function realLoad(id, onProgress) {
   const workerName = `school-${Date.now()}-${++workerCount}`;
   const worker = new Worker(new URL(`./llm-worker.js?v=${BUILD}`, import.meta.url), { type: "module", name: workerName });
   try {
-    const engine = await w.CreateWebWorkerMLCEngine(worker, id, { initProgressCallback: (r) => onProgress?.(r) }, chatOpts());
+    const engine = await w.CreateWebWorkerMLCEngine(worker, id, { initProgressCallback: (r) => onProgress?.(r) }, chatOpts(id));
     watchWorker(worker);
     return { engine, id, worker, workerName };
   } catch (e) {
@@ -500,11 +524,14 @@ async function doLoad(wantedId, onProgress) {
     notify();
     await quietly(prev.unload?.());
     try { prevWorker?.terminate?.(); } catch { /* ignore */ }
+    // v0.6.1: on an iPhone, give iOS a moment to really free the old model's GPU memory before the next one is
+    // loaded, so the two never count together against the ~2 GB limit (switching 0.5B → 1.5B).
+    if (phone && !hooks.mock) await new Promise((r) => setTimeout(r, SWITCH_PAUSE_MS));
   }
   Object.assign(session, { loaded: false, suspect: false });
   notify();
   crumbSet(wantedId, "load");
-  hooks.lastChatOpts = chatOpts();
+  hooks.lastChatOpts = chatOpts(wantedId);
   let result;
   try {
     result = await loadEngineResolved(wantedId, onProgress);
@@ -528,22 +555,40 @@ export const stopGenerating = () => { try { active?.interruptGenerate?.(); } cat
 /** Default sampling. Temperature 0.3 with no penalty made the 0.5B model repeat its previous answer word for word. */
 export const DEFAULT_GEN = { temperature: 0.5, top_p: 0.9, frequency_penalty: 0.4, presence_penalty: 0.3, repetition_penalty: 1.1, max_tokens: 600 };
 
-async function generate(engine, messages, onToken, gen = {}) {
+/**
+ * v0.6.1: opts.stopWhen(textSoFar) → true stops the answer early (the app's loop check: no point letting a small model
+ * write 30 copies of the same line). Checked every ~60 characters; hooks.lastStopped tells the caller it was cut.
+ */
+async function generate(engine, messages, onToken, gen = {}, stopWhen = null) {
   active = engine;
   messages = fitPrompt(messages, promptBudget(engine?.id || session.id));
   hooks.lastPromptTokens = promptTokens(messages);
-  const max_tokens = answerBudget({ ...DEFAULT_GEN, ...gen }.max_tokens, hooks.lastPromptTokens);
+  const max_tokens = answerBudget({ ...DEFAULT_GEN, ...gen }.max_tokens, hooks.lastPromptTokens, engine.id || session.id);
   hooks.lastMaxTokens = max_tokens;
   try {
     const id = engine.id || session.id;
     const stream = await withTimeout(engine.chat.completions.create({ ...DEFAULT_GEN, ...gen, max_tokens, ...thinkingOff(id), messages: prepareMessages(id, messages), stream: true }), hooks.firstTokenMs, "start of answer");
     const it = stream[Symbol.asyncIterator]();
     let text = "";
+    let checked = 0;
+    let stopped = false;
+    hooks.lastStopped = false;
     for (;;) {
       const { value: chunk, done } = await withTimeout(it.next(), text ? hooks.tokenMs : hooks.firstTokenMs, "answer");
       if (done) break;
+      if (stopped) continue; // drain what the engine still sends after the stop
       const piece = chunk.choices?.[0]?.delta?.content || "";
-      if (piece) { text += piece; const shown = thinks(id) ? stripThinking(text) : text; if (shown) onToken?.(shown); }
+      if (piece) {
+        text += piece;
+        const shown = thinks(id) ? stripThinking(text) : text;
+        if (shown) onToken?.(shown);
+        if (stopWhen && shown.length - checked >= 60) {
+          checked = shown.length;
+          let stop = false;
+          try { stop = !!stopWhen(shown); } catch { /* a check must never break the answer */ }
+          if (stop) { stopped = true; hooks.lastStopped = true; try { engine.interruptGenerate?.(); } catch { /* ignore */ } }
+        }
+      }
     }
     return thinks(id) ? stripThinking(text) : text;
   } finally { if (active === engine) active = null; }
@@ -591,7 +636,7 @@ function withEngine(id, { onProgress, onRetry } = {}, run) {
 
 /** Stream an answer. onToken(fullTextSoFar). opts.gen = sampling settings. Returns the full text. */
 export function streamChat(messages, onToken, opts = {}) {
-  return withEngine(opts.id, opts, (engine) => generate(engine, messages, onToken, opts.gen));
+  return withEngine(opts.id, opts, (engine) => generate(engine, messages, onToken, opts.gen, opts.stopWhen));
 }
 
 export function jsonChat(messages, opts = {}) {

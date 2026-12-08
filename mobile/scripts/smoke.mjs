@@ -184,7 +184,7 @@ const shot = (page, name) => page.screenshot({ path: join(shots, name) });
   await page.waitForTimeout(1200);
   check(/AI downloaded/.test(await page.textContent("#status")), `cached model + new session → pill says “AI downloaded”, not Ready (“${(await page.textContent("#status")).trim()}”)`);
   check(await page.evaluate(() => window.__schoolTest.hooks.loadCount) === 0, "the AI is NOT loaded at startup (no crash loop if iOS kills it)");
-  check(/^v0\.6\.0 · [0-9a-f]{6}/.test((await page.textContent("#verBadge")).trim()), `app version + build shown in the header: ${(await page.textContent("#verBadge")).trim()}`);
+  check(/^v0\.6\.1 · [0-9a-f]{6}/.test((await page.textContent("#verBadge")).trim()), `app version + build shown in the header: ${(await page.textContent("#verBadge")).trim()}`);
   // a question sent while the AI is still loading must wait for it, then be answered
   await tab(page, "lessons");
   await page.setInputFiles("#fileInput", [join(examples, "maths-linear-equations.md")]);
@@ -376,6 +376,37 @@ const shot = (page, name) => page.screenshot({ path: join(shots, name) });
   check(await page.evaluate(() => window.__schoolTest.hooks.requests.length) === reqT, "…all three answered from the card, the AI never improvises");
   await page.waitForTimeout(800);
   await shot(page, "28-temps-du-recit.png");
+  // v0.6.1 (ARI's iPhone, t168/t166): a looping explanation is stopped, asked again, or cut; LaTeX lists render as lists
+  {
+    const cards = page.locator(".bubble.ai.card").filter({ hasText: "temps du récit" });
+    const runExplainOn = async (i, cfg) => {
+      await page.evaluate((c) => window.__schoolTest.configureLlm(c), cfg);
+      const b = cards.nth(i);
+      await b.locator("button.explain").click();
+      await b.evaluate((el) => new Promise((res) => { const t = setInterval(() => { if (el.querySelector(".ai-explain .meta") || el.querySelector(".ai-explain .ai-off")) { clearInterval(t); res(); } }, 100); }));
+      return b.locator(".ai-explain");
+    };
+    const r0 = await page.evaluate(() => window.__schoolTest.hooks.requests.length);
+    const e1 = await runExplainOn(0, { loopNext: 1, loopBelowTemp: 0.6 });
+    const t1 = await e1.innerText();
+    const reqs = await page.evaluate((r0) => window.__schoolTest.hooks.requests.slice(r0), r0);
+    check(reqs.length === 2 && reqs[1].repetition_penalty > reqs[0].repetition_penalty && reqs[1].frequency_penalty > reqs[0].frequency_penalty && !/entendit des bruits/.test(t1) && !/coupé/.test(t1),
+      "v0.6.1: ARI's looping answer (numbered lines 11–20 identical) → asked again ONCE with stronger anti-repetition; the clean second answer is shown");
+    const e2 = await runExplainOn(1, { loopNext: 2, loopBelowTemp: 9 });
+    const t2 = await e2.innerText();
+    check(/6\. Je suis allé au parc/.test(t2) || /Je suis allé au parc ; il faisait beau/.test(t2), "…if it loops twice: the useful start is kept (definition + lines 1–6)");
+    check(!/bières/.test(t2) && (t2.match(/il entendit des bruits/g) || []).length <= 1 && /J'ai coupé la suite/.test(t2) && await e2.evaluate((el) => el.dataset.cut === "1"), "…the repeated lines and the nonsense after them are cut, with the note “J'ai coupé la suite : l'IA s'est mise à répéter…”");
+    await e2.scrollIntoViewIfNeeded();
+    await shot(page, "41-v061-loop-cut.png");
+    const e3 = await runExplainOn(2, { loopNext: 0, latexNext: 1 });
+    const h3 = await e3.innerHTML();
+    const t3 = await e3.innerText();
+    check(/<ol[^>]*>\s*<li><strong>Étape 1 :<\/strong>/.test(h3) && (h3.match(/<li>/g) || []).length >= 3 && !/\\(begin|item|textbf|emph|end)\b/.test(t3) && /class="katex"/.test(h3),
+      "v0.6.1: an AI answer written as LaTeX (\\begin{enumerate} \\item \\textbf{Étape 1 :}) → a real numbered list with bold steps, maths still drawn by KaTeX, no raw code");
+    await e3.scrollIntoViewIfNeeded();
+    await shot(page, "42-v061-latex-list.png");
+    await page.evaluate(() => window.__schoolTest.configureLlm({ loopNext: 0, latexNext: 0, loopBelowTemp: 9 }));
+  }
   // Not in the pack, small model: honest "not in my cards" + close cards, no AI unless asked
   const reqN = await page.evaluate(() => window.__schoolTest.hooks.requests.length);
   const nf = await ask("Quel est le meilleur film de 2025 ?", ++k);
@@ -853,8 +884,8 @@ const shot = (page, name) => page.screenshot({ path: join(shots, name) });
   const mail = new URL(href);
   const sub = mail.searchParams.get("subject");
   const body = mail.searchParams.get("body");
-  check(/\[School Helper v0\.6\.0\] Problème : L'IA s'arrête/.test(sub), `prefilled subject: “${sub}”`);
-  check(/L'IA s'arrête après deux questions & ça pose problème/.test(body) && /iphone16/i.test(body) && /v0\.6\.0/.test(body) && !/photosynthèse|Résous 3x/.test(body), "the body has the message and technical info (version, device, model), no lesson content");
+  check(/\[School Helper v0\.6\.1\] Problème : L'IA s'arrête/.test(sub), `prefilled subject: “${sub}”`);
+  check(/L'IA s'arrête après deux questions & ça pose problème/.test(body) && /iphone16/i.test(body) && /v0\.6\.1/.test(body) && !/photosynthèse|Résous 3x/.test(body), "the body has the message and technical info (version, device, model), no lesson content");
   check(href.length <= 2000, `the mailto URL stays under the iOS cap (${href.length} characters)`);
   check(await page.locator("#fbCopy").count() === 1, "a “Copier le message” fallback is there for when Mail is not set up");
   await shot(page, "65-feedback-page.png");

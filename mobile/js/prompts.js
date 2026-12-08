@@ -4,6 +4,7 @@
 // shortened (a 0.5B model otherwise copies its previous answer word for word), and verified maths from
 // the app's calculator is given as a fact the AI must not change.
 import { detectLanguage, LANG_NAMES } from "./lang.js";
+import { latexText } from "./markdown.js";
 
 export const MODES = {
   explain: "Explain the idea clearly, like a patient teacher. Main idea first in one or two sentences, then details and a small example.",
@@ -202,6 +203,7 @@ export const GEN = {
   temperature: 0.5, top_p: 0.9, frequency_penalty: 0.4, presence_penalty: 0.3, repetition_penalty: 1.1, max_tokens: 600,
 };
 export const GEN_RETRY = { ...GEN, temperature: 0.8, frequency_penalty: 0.6, presence_penalty: 0.6 };
+export const GEN_LOOP = { ...GEN, temperature: 0.8, frequency_penalty: 0.7, presence_penalty: 0.6, repetition_penalty: 1.15 };
 export const GEN_MATH = { ...GEN, temperature: 0.4, max_tokens: 220 };
 export const GEN_CARD = { ...GEN, temperature: 0.3, max_tokens: 320 };
 /**
@@ -227,11 +229,87 @@ export function isRepeat(a, b) {
   return total > 0 && (2 * common) / total >= 0.9;
 }
 
-/** A reply stuck in a loop ("25 - 30 + 9 = 25 - 30 + 9 = …"): the same chunk 4+ times. */
-export function isLooping(text) {
+/**
+ * v0.6.1: where does an answer start going round in circles? Returns the character index where the loop starts
+ * (everything before it is kept), or -1. Two kinds of loop:
+ *  - the same line/sentence 3 times or more, compared WITHOUT its list number and punctuation, so
+ *    "11. Il était allé au parc ; il entendit des bruits." and "12. Il était allé au parc ; …" are the same line
+ *    (ARI's iPhone, 0.5B: lines 11–20 and 23–32 were identical, only the numbers changed, and v0.6.0 missed it);
+ *    the cut is at the line's SECOND appearance (the first one is kept);
+ *  - the same chunk 4+ times in a row inside one line ("25 - 30 + 9 = 25 - 30 + 9 = …").
+ * Short lines (headings like "**Réponse** :", equations like "$x = 5$") never count, so normal answers are untouched.
+ */
+const LOOP_KEY_WORDS = 4;
+const loopKey = (line) => String(line).toLowerCase()
+  .replace(/^\s*(?:(?:\d+|[a-z])[.)]|[-*•+]|#{1,6})\s+/u, "")
+  .replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+export function loopStart(text) {
   const t = String(text ?? "");
-  if (t.length < 120) return false;
-  return /(.{8,80}?)\1{3,}/s.test(t.replace(/\s+/g, " "));
+  if (t.length < 80) return -1;
+  let best = -1;
+  // 1. repeated lines (and sentences inside long lines)
+  const seen = new Map(); // key -> [offsets]
+  const re = /[^\n]+/g;
+  let m;
+  while ((m = re.exec(t))) {
+    const line = m[0];
+    const parts = line.length > 160 ? line.split(/(?<=[.!?;])\s+/) : [line];
+    let off = m.index;
+    for (const part of parts) {
+      const at = t.indexOf(part, off);
+      off = at + part.length;
+      // a heading alone on its line ("**Exemple de la fiche** :", "Étape 2 :") is not a sentence: it may come back
+      if (/^\s*(?:(?:\d+|[a-z])[.)]\s*|[-*•+]\s*|#{1,6}\s*)?(?:\*\*[^*]+\*\*|[^.!?;]{0,60}:)\s*:?\s*$/u.test(part)) continue;
+      const key = loopKey(part);
+      if (key.split(" ").length < LOOP_KEY_WORDS || key.length < 16) continue;
+      const list = seen.get(key) || [];
+      list.push(at);
+      seen.set(key, list);
+      if (list.length === 3) { best = list[1]; break; }
+    }
+    if (best >= 0) break;
+  }
+  // 2. a chunk repeated 4+ times in a row (no line breaks needed)
+  const flat = /(.{8,80}?)\1{3,}/s.exec(t);
+  if (flat && flat[1].trim()) {
+    const cut = flat.index + flat[1].length;
+    if (best < 0 || cut < best) best = cut;
+  } else {
+    // the same with line breaks / spaces in between
+    const squeezed = t.replace(/\s+/g, " ");
+    const f2 = /(.{8,80}?)\1{3,}/s.exec(squeezed);
+    if (f2 && f2[1].trim()) {
+      // map back roughly: find the second copy of the chunk's first words in the original text
+      const head = f2[1].trim().split(" ").slice(0, 3).join(" ");
+      const first = t.indexOf(head);
+      const second = first >= 0 ? t.indexOf(head, first + head.length) : -1;
+      const cut = second >= 0 ? second : first;
+      if (cut >= 0 && (best < 0 || cut < best)) best = cut;
+    }
+  }
+  return best;
+}
+/** A reply stuck in a loop (numbered or not, see loopStart). */
+export function isLooping(text) {
+  return loopStart(text) >= 0;
+}
+/**
+ * v0.6.1: keep the useful part of a looping answer. Returns { text, looped, cutWords } — text is everything before the
+ * loop (a dangling "Voici un exemple :" or list number at the very end is dropped too).
+ */
+export function trimLoop(text) {
+  const t = String(text ?? "");
+  const at = loopStart(t);
+  if (at < 0) return { text: t, looped: false, cutWords: 0 };
+  let kept = t.slice(0, at).replace(/(?:^|\n)[ \t]*(?:\d+[.)]|[-*•])[ \t]*$/u, "").trimEnd();
+  // a heading left alone at the end ("**Différence entre … :**", "Étape 3 :") has nothing under it any more
+  for (let i = 0; i < 2; i++) {
+    const lines = kept.split("\n");
+    const last = lines[lines.length - 1];
+    if (lines.length > 1 && /^\s*(?:(?:\d+|[a-z])[.)]\s*|[-*•+]\s*|#{1,6}\s*)?(?:\*\*[^*]*\*?\*?|[^.!?;]{0,60}:)\s*:?\**\s*$/u.test(last)) kept = lines.slice(0, -1).join("\n").trimEnd();
+  }
+  const words = (s) => (s.match(/[\p{L}\p{N}]+/gu) || []).length;
+  return { text: kept, looped: true, cutWords: words(t) - words(kept) };
 }
 
 export function quizMessages(title, text, n) {
@@ -255,6 +333,8 @@ ${String(text).slice(0, 3000)}`,
 export const EXPLAIN_MARK = { fr: "EXPLICATION DÉTAILLÉE", de: "AUSFÜHRLICHE ERKLÄRUNG", en: "DETAILED EXPLANATION" };
 export const GEN_EXPLAIN = { temperature: 0.4, top_p: 0.9, frequency_penalty: 0.2, presence_penalty: 0.1, repetition_penalty: 1.05, max_tokens: 900 };
 export const GEN_EXPLAIN_RETRY = { ...GEN_EXPLAIN, temperature: 0.7, frequency_penalty: 0.3 };
+/** v0.6.1: the second try after an answer that went round in circles: much stronger anti-repetition. */
+export const GEN_EXPLAIN_LOOP = { ...GEN_EXPLAIN, temperature: 0.7, frequency_penalty: 0.5, presence_penalty: 0.4, repetition_penalty: 1.15 };
 
 const PLAN = {
   fr: {
@@ -383,7 +463,7 @@ export function explainMessages({ kind = "free", question = "", lang = "fr", ste
 
 /** Is this a real explanation (several steps), not a one-liner? */
 export function explainOk(text) {
-  const t = String(text ?? "").trim();
+  const t = latexText(String(text ?? "")).trim(); // v0.6.1: "\\item …" counts as a step line, like the renderer shows it
   const words = (t.match(/[\p{L}\p{N}]+/gu) || []).length;
   if (words < 40) return { ok: false, reason: "short" };
   const stepLines = t.split("\n").filter((l) => /^\s*(\d+[.)]|[-*•]|#{1,4}\s|\*\*[^*]+\*\*\s*:?)/.test(l) || /^\s*(Étape|Schritt|Step)\s*\d/i.test(l)).length;
