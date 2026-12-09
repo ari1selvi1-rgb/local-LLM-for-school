@@ -277,6 +277,10 @@ const MOCK_LOOP = ["En français, les temps du récit sont des phrases qui expli
   ...Array.from({ length: 10 }, (_, i) => `${i + 23}. Il savait qu'elle viendrait ;`), "33. Itu, je suis arrivée à l'entrée du parc;", "",
   "Il savait également que c'était une journée très pleine de bonheur et de chaleur, car la pluie n'avait pas encore commencée alors que nous avions décidé de partir vers le centre ville pour acheter nos bières préférées lors de notre première journée d'étude..."].join("\n");
 const MOCK_LATEX = "Pour résoudre ce système d'inéquations, on suit ces étapes :\n\n\\begin{enumerate}\n\\item \\textbf{Étape 1 :} On commence par résoudre la première inéquation : $2x - 1 > 3$ donne $x > 2$.\n\\item \\textbf{Étape 2 :} On résout la deuxième inéquation : $x + 4 < 9$ donne $x < 5$.\n\\item \\textbf{Étape 3 :} On garde les nombres qui vérifient les deux à la fois, \\emph{l'intersection}.\n\\end{enumerate}\n\n\\textbf{Réponse :} $2 < x < 5$";
+// v0.6.2: the 0.5B's muddled answer from ARI's iPhone (t170): lists restarting at 1, "0,96" for everything
+const MOCK_MESSY = ["1. **Éducation** : 9 ans - 15 ans", "2. **Revenu par habitant** : 0,96", "3. **Indice de développement humain (IDH)** : 0,96",
+  "1. **Santé** : 8 ans - 12 ans", "2. **Éducation** : 7 ans - 14 ans", "3. **Niveau de vie (NLDV)** : 0,96",
+  "1. **Indice de développement humain (IDH)** : 0,96", "2. **Indice de développement social (IDS)** : 0,96", "", "Ensuite, vous pouvez continuer sur ce sujet."].join("\n");
 function mockText(req, id) {
   const msgs = req.messages;
   const q = msgs[msgs.length - 1].content;
@@ -291,6 +295,13 @@ function mockText(req, id) {
   // v0.6.1 tests: the 0.5B's looping answer from ARI's iPhone (t168) and the LaTeX list (t166), next N answers
   if (hooks.loopNext > 0 && (req.temperature ?? 1) < (hooks.loopBelowTemp ?? 9)) { hooks.loopNext -= 1; return MOCK_LOOP; }
   if (hooks.latexNext > 0) { hooks.latexNext -= 1; return MOCK_LATEX; }
+  if (hooks.messyNext > 0) { hooks.messyNext -= 1; return MOCK_MESSY; }
+  if (/CORRECTION DU TEXTE DE L'ÉLÈVE|KORREKTUR DES TEXTES|CORRECTING THE STUDENT'S TEXT/.test(sys)) {
+    const text = q.split("\n\n").slice(1).join("\n\n");
+    const first = text.split(/(?<=[.!?])\s+/)[0] || text.slice(0, 60);
+    if (/CORRECTION DU TEXTE/.test(sys)) return `**Les fautes** :\n- « a la plage » → « à la plage » : « à » est une préposition, il prend un accent.\n- « mes ami » → « mes amis » : après « mes », le nom est au pluriel.\n\n**Le texte corrigé** :\n${first.replace(/ a la /, " à la ").replace(/mes ami\b/, "mes amis")}\n\n**Un conseil** : relis chaque nom après « mes » et « les » pour vérifier le pluriel.\n\n_(Réponse de test : IA simulée)_`;
+    return `**Mistakes**:\n- "${first.slice(0, 30)}" → check the spelling.\n\n**Corrected text**:\n${first}\n\n**One tip**: read your text aloud once.\n\n_(Test answer: simulated AI)_`;
+  }
   if (hooks.tiny > 0 && !/CALCUL VÉRIFIÉ|GEPRÜFTE RECHNUNG|VERIFIED CALCULATION|LESSON CARD|FICHE DE COURS|LERNKARTE/.test(sys)) { hooks.tiny -= 1; return "POURQUOI ?"; }
   if (hooks.cardNonsense && /LESSON CARD|FICHE DE COURS|LERNKARTE/.test(sys)) return "La gravité se décompose en deux parties : la force verticale et l'inertie (force horizontale). Le poids total de la Terre est donc égal à la force verticale du sol au centre de la Terre et à la force horizontale due à l'inertie.";
   // v0.6 Explain mode (detailed plan). The fake AI follows the plan with generic sentences and copies the verified result.

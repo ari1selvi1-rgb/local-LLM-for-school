@@ -470,3 +470,89 @@ export function explainOk(text) {
   if (stepLines < 3) return { ok: false, reason: "flat" };
   return { ok: true };
 }
+
+// ---------- v0.6.2 (ARI's iPhone, t170) ----------
+/**
+ * A "degenerate" answer that is not a loop: lists that start again at 1 three times or more with short items and the
+ * same labels or values coming back, or the same number given to many different things ("Revenu par habitant : 0,96",
+ * "IDH : 0,96", "Niveau de vie : 0,96", "IDS : 0,96"). Returns { degenerate, reason }.
+ * A normal list (a card's 1–6, a step-by-step answer with one sub-list) is not degenerate.
+ */
+export function degenerateAnswer(text) {
+  const t = latexText(String(text ?? "")).replace(/\*\*|__/g, "");
+  const lines = t.split("\n").map((l) => l.trim()).filter(Boolean);
+  const foldL = (s) => s.toLowerCase().normalize("NFKD").replace(/\p{M}/gu, "").replace(/\s+/g, " ").trim();
+  const words = (s) => (s.match(/[\p{L}\p{N}]+/gu) || []).length;
+  // label : value lines ("Éducation : 9 ans - 15 ans", "- IDH = 0,96")
+  const pairs = [];
+  for (const l of lines) {
+    const m = /^(?:\d{1,2}[.)]|[-*•])?\s*([^:=]{2,60}?)\s*[:=]\s*(.+)$/u.exec(l);
+    if (m) pairs.push({ label: foldL(m[1]).replace(/\s*\([^)]*\)\s*$/, ""), value: foldL(m[2]).replace(/[.;]$/, "") });
+  }
+  // A. the same number given to 4+ different things
+  const NUM = /^[-+]?\d+(?:[.,]\d+)?\s*(?:%|ans|an|years?|jahre?|€|\$|chf)?$/;
+  const byValue = new Map();
+  for (const p of pairs) if (NUM.test(p.value)) { if (!byValue.has(p.value)) byValue.set(p.value, new Set()); byValue.get(p.value).add(p.label); }
+  for (const [value, labels] of byValue) if (labels.size >= 4) return { degenerate: true, reason: `same value ${value} for ${labels.size} items` };
+  // B. numbered lists restarting at 1 again and again, with short items
+  const runs = [];
+  for (const l of lines) {
+    const m = /^(\d{1,2})[.)]\s+(.+)$/.exec(l);
+    if (!m) continue;
+    if (!runs.length || Number(m[1]) === 1) runs.push([]);
+    runs[runs.length - 1].push(m[2]);
+  }
+  const multi = runs.filter((r) => r.length >= 2);
+  if (multi.length >= 3) {
+    const lens = multi.flat().map(words).sort((a, b) => a - b);
+    const median = lens[Math.floor(lens.length / 2)];
+    const labelOf = (s) => foldL(s.split(/[:=]/)[0]).replace(/\s*\([^)]*\)\s*$/, "");
+    const seen = new Map();
+    multi.forEach((r, i) => r.forEach((s) => { const k = labelOf(s); if (!seen.has(k)) seen.set(k, new Set()); seen.get(k).add(i); }));
+    const repeatedLabel = [...seen.values()].some((s) => s.size >= 2);
+    const valueCount = new Map();
+    for (const p of pairs) valueCount.set(p.value, (valueCount.get(p.value) || 0) + 1);
+    const repeatedValue = [...valueCount.values()].some((n) => n >= 3);
+    if (median <= 10 && (repeatedLabel || repeatedValue || multi.length >= 4)) return { degenerate: true, reason: `list restarts ${multi.length} times` };
+  }
+  return { degenerate: false, reason: "" };
+}
+export const isDegenerate = (text) => degenerateAnswer(text).degenerate;
+
+/** Marker in the correction prompt (also used by the test AI). */
+export const CORRECT_MARK = { fr: "CORRECTION DU TEXTE DE L'ÉLÈVE", de: "KORREKTUR DES TEXTES", en: "CORRECTING THE STUDENT'S TEXT" };
+// v0.6.2: tested on the real Qwen2.5-0.5B (llama.cpp, same weights, 4 seeds × 2 texts): a plan with descriptions after
+// each heading was copied word for word ("**Les fautes** : une ligne par faute, avec un tiret…") and the text was not
+// corrected. Short headings + the student's text in the user message gave real corrected texts and no echo.
+const CORRECT_SYS = {
+  fr: (photo) => `Tu es un prof de français patient pour un élève de 11e année (Genève, environ 15 ans). Tu fonctionnes hors ligne sur son téléphone. N'invente rien.
+
+${CORRECT_MARK.fr}. Ta tâche : corriger le texte que l'élève t'envoie (orthographe, accords, conjugaison, accents, ponctuation). Ne change pas ses idées et ne parle pas d'un autre sujet.${photo ? " Le texte a été lu sur une photo : un mot bizarre peut venir de la lecture." : ""} Si le texte est dans une autre langue, corrige-le dans cette langue.
+
+Réponds avec ces trois parties :
+**Les fautes** : une ligne par faute.
+**Le texte corrigé**
+**Un conseil**`,
+  de: (photo) => `Du bist eine geduldige Deutschlehrperson für eine Person der 11. Klasse (Genf, etwa 15 Jahre). Du läufst offline auf dem Handy. Erfinde nichts.
+
+${CORRECT_MARK.de}. Deine Aufgabe: den Text korrigieren, den die Person dir schickt (Rechtschreibung, Grammatik, Zeiten, Satzzeichen). Ändere ihre Ideen nicht und sprich über kein anderes Thema.${photo ? " Der Text wurde von einem Foto gelesen: ein seltsames Wort kann vom Lesen kommen." : ""} Ist der Text in einer anderen Sprache, korrigiere ihn in dieser Sprache.
+
+Antworte mit diesen drei Teilen:
+**Die Fehler**: eine Zeile pro Fehler.
+**Der korrigierte Text**
+**Ein Tipp**`,
+  en: (photo) => `You are a patient language teacher for a secondary-school student (Geneva, about 15 years old). You run offline on their phone. Never invent anything.
+
+${CORRECT_MARK.en}. Your task: correct the text the student sends you (spelling, agreement, tenses, punctuation). Don't change their ideas and don't talk about another topic.${photo ? " The text was read from a photo: an odd word may come from the reading." : ""} If the text is in another language, correct it in that language.
+
+Answer with these three parts:
+**Mistakes**: one line per mistake.
+**Corrected text**
+**One tip**`,
+};
+/** v0.6.2: messages to correct the student's own text (typed, or read from a photo/PDF). The text goes in the user message. */
+export function correctionMessages({ text = "", instruction = "", lang = "fr", fromPhoto = false } = {}) {
+  const L = CORRECT_SYS[lang] ? lang : "en";
+  const ask = String(instruction || "").trim().replace(/[\s:.!?]+$/u, "") || (L === "fr" ? "Corrige mon texte" : L === "de" ? "Korrigiere meinen Text" : "Correct my text");
+  return [{ role: "system", content: CORRECT_SYS[L](fromPhoto) }, { role: "user", content: `${ask} :\n\n${String(text).trim().slice(0, 1500)}` }];
+}

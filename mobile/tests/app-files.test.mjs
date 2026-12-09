@@ -49,7 +49,7 @@ test("service worker updates itself without reload loops; the app never starts t
   assert.match(app, /updateViaCache: "none"/);
   assert.match(app, /controllerchange/);
   assert.match(app, /mayAutoReload\(\)/, "automatic reloads are rationed");
-  assert.match(app, /export const APP_VERSION = "0\.6\.1"/);
+  assert.match(app, /export const APP_VERSION = "0\.6\.2"/);
   for (const ev of ["visibilitychange", "pageshow", "freeze", "pagehide"]) assert.ok(app.includes(`"${ev}"`), ev);
   const init = app.slice(app.indexOf("async function init()"));
   assert.ok(!/startModel\(/.test(init), "init() must not start the AI (crash loop on iPhone)");

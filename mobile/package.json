@@ -1,6 +1,6 @@
 {
   "name": "local-llm-for-school-mobile",
-  "version": "0.6.1",
+  "version": "0.6.2",
   "description": "Phone version (installable web app) of Local LLM for school. The AI runs on the device with WebGPU.",
   "scripts": {
     "vendor": "node scripts/vendor.mjs",

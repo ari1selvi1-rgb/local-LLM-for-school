@@ -1,13 +1,13 @@
 // Local LLM for school, phone version. Everything runs on the device.
 import { chunkPages } from "./chunking.js";
 import { search, matchedTerms, fold } from "./retrieval.js";
-import { buildMessages, quizMessages, GEN, GEN_RETRY, GEN_CARD, isRepeat, isLooping, trimLoop, explainMessages, explainOk, GEN_EXPLAIN, GEN_EXPLAIN_RETRY, GEN_EXPLAIN_LOOP, GEN_LOOP, sizeOf, genFor } from "./prompts.js";
+import { buildMessages, quizMessages, GEN, GEN_RETRY, GEN_CARD, isRepeat, isLooping, trimLoop, explainMessages, explainOk, GEN_EXPLAIN, GEN_EXPLAIN_RETRY, GEN_EXPLAIN_LOOP, GEN_LOOP, sizeOf, genFor, isDegenerate, correctionMessages } from "./prompts.js";
 import { asksHow, bestHowSection, practiceHead, findCard, nearestCards, nextSection, focusedPart, isAnaphoric, pointsBack, ASKS_VALUE, renderCard, cardMeta, cardFacts, cardHistoryText, groundedCheck, cardsBySubject, cardTitle, searchCards, SUBJECTS, CARDS } from "./knowledge.js";
 import { solveMath, renderSolution, factsFor, contradicts } from "./mathengine.js";
 import { solvePhysics, renderPhysics } from "./physics.js";
 import { checkAi, numbersOk } from "./aicheck.js";
 import { DEVICES, TIERS, deviceById, guessDevice, tierOf, modelsForTier, guardModel, mustUnloadForOcr, migrateSettings } from "./devices.js";
-import { attachKind, attachError, cleanOcr, solveFromText, combinedQuestion, ocrLangsFor, MAX_PDF_PAGES, MAX_OCR_PDF_PAGES } from "./attach.js";
+import { attachKind, attachError, cleanOcr, solveFromText, combinedQuestion, ocrLangsFor, MAX_PDF_PAGES, MAX_OCR_PDF_PAGES, wantsCorrection, correctionBody, ocrQuality } from "./attach.js";
 import { createBooks, MAX_BOOK_BYTES } from "./bookui.js";
 import { BUILD } from "./build.js";
 import { FEEDBACK_EMAIL, fbT, fbLang, techInfo, composeFeedback } from "./feedback.js";
@@ -19,7 +19,7 @@ import * as llm from "./llm.js";
 import { tr, langFrom, errorKey, errorDetail } from "./errors.js";
 import { detectLanguage } from "./lang.js";
 
-export const APP_VERSION = "0.6.1";
+export const APP_VERSION = "0.6.2";
 const $ = (id) => document.getElementById(id);
 const base = new URL("..", import.meta.url); // the app folder, works under any path (GitHub Pages)
 const asset = (p) => new URL(p, base).href;
@@ -486,6 +486,8 @@ function loadScript(src, globalName) {
 const getMammoth = () => (mammothP ||= loadScript(asset("vendor/mammoth/mammoth.browser.min.js"), "mammoth"));
 const getTesseract = () => (tesseractP ||= loadScript(asset("vendor/tesseract/tesseract.min.js"), "Tesseract"));
 
+/** v0.6.2: the OCR's own confidence for the pages read for the current attachment (blurry handwriting ≈ 40-50). */
+let ocrConfidences = [];
 /** Read a photo of notes with OCR (Tesseract), fully on the device. */
 async function ocrImage(file, onProgress, langs = $("ocrLangSel").value) {
   const Tesseract = await getTesseract();
@@ -502,6 +504,7 @@ async function ocrImage(file, onProgress, langs = $("ocrLangSel").value) {
     const bitmap = await downscale(file);
     try {
       const { data } = await worker.recognize(bitmap);
+      if (typeof data.confidence === "number" && (data.text || "").trim()) ocrConfidences.push(data.confidence); // v0.6.2
       return data.text || "";
     } finally {
       if (bitmap && "width" in bitmap && bitmap !== file) { bitmap.width = 0; bitmap.height = 0; } // free the canvas memory now
@@ -748,7 +751,8 @@ function aiGarbage(text, question = "") {
 /** Show the AI's text (always), with an amber note above it when the app has doubts. */
 function showAi(box, lang, text, { doubt = "", verifiedTex = "", meta = "", book = false, cut = false } = {}) {
   const L = aiL(lang);
-  const note = verifiedTex ? L.wrong(verifiedTex) : doubt ? (book ? L.doubtBook : L.doubt) : "";
+  // v0.6.2: a muddled answer (lists restarting, one value for everything) gets the general "check this" note
+  const note = verifiedTex ? L.wrong(verifiedTex) : doubt ? (/^degenerate/.test(doubt) ? L.doubtFree : book ? L.doubtBook : L.doubt) : "";
   box.innerHTML = `${note ? `<p class="meta ai-doubt">${markdown(note).replace(/^<p>|<\/p>$/g, "")}</p>` : ""}<h4>${esc(L.title)}</h4>${markdown(text)}${cut ? `<p class="meta ai-cut">${esc(L.cut)}</p>` : ""}${meta ? `<div class="meta">${esc(meta)}</div>` : ""}`;
   if (cut) box.dataset.cut = "1"; else delete box.dataset.cut;
   if (doubt || verifiedTex) box.dataset.doubt = doubt || "different result";
@@ -877,7 +881,7 @@ const LOOP_MIN_WORDS = 25;
  * v0.6 Explain mode: a detailed, multi-step AI explanation in `box`. validate(text) → {ok, reason}: a text that fails is
  * hidden (hiddenText(v)). A one-liner is asked again once with the plan repeated.
  */
-async function runExplain({ box, button, messages, lang, title, meta, validate, hiddenText, verified = "", book = false }) {
+async function runExplain({ box, button, messages, lang, title, meta, validate, hiddenText, verified = "", book = false, shallowRetry = true }) {
   box.innerHTML = `<p class="loading-note">⏳ ${esc(tr("ui.loadingAi", lang))}</p>`;
   let text = "";
   let frame = 0;
@@ -911,8 +915,23 @@ async function runExplain({ box, button, messages, lang, title, meta, validate, 
         logAi("loop", text, "cut");
       }
     }
+    // v0.6.2 (ARI's iPhone, t170): a muddled answer that is not a loop (lists starting again at 1, "0,96" for
+    // everything) is asked again ONCE with the anti-repetition settings. If it is still muddled it is shown anyway
+    // (never hidden), with the amber "check this" note above it.
+    let degenerate = false;
+    if (!cut && isDegenerate(text)) {
+      box.innerHTML = `<p class="loading-note">⏳ ${esc(tr("ui.messyRetry", lang))}</p>`;
+      const first = text;
+      text = await llm.streamChat(messages, onTok, { ...opts, gen: genFor(GEN_EXPLAIN_LOOP, ansSize(), "explain") });
+      cancelAnimationFrame(frame); frame = 0;
+      const again = trimLoop(text);
+      if (again.looped) text = usableLength(again.text) >= LOOP_MIN_WORDS ? again.text : first;
+      if (!text.trim()) text = first;
+      cut = again.looped && text === again.text;
+      degenerate = isDegenerate(text);
+    }
     let v = text.trim() ? validate(text) : { ok: false, reason: "empty" };
-    let shallow = v.ok && !explainOk(text).ok;
+    let shallow = shallowRetry && !degenerate && v.ok && !explainOk(text).ok;
     if (shallow) {
       box.innerHTML = `<p class="loading-note">⏳ ${esc(tr("ui.rethink", lang))}</p>`;
       const last = messages[messages.length - 1];
@@ -927,10 +946,12 @@ async function runExplain({ box, button, messages, lang, title, meta, validate, 
       else { v = v2; cut = t2.looped; }
       shallow = !explainOk(text).ok;
     }
+    degenerate = isDegenerate(text);
+    if (degenerate && v.ok) v = { ok: false, reason: "degenerate" };
     box.dataset.steps = String(explainOk(text).ok);
     // v0.5.3 (ARI): never hide the AI's answer — label + amber note when in doubt; only garbage is left out (with why)
     const junk = cut && usableLength(text) < LOOP_MIN_WORDS ? "looping" : aiGarbage(text);
-    const fullMeta = `${meta}${shallow && !cut ? ` · ${EXPLAIN_SHORT[lang] || EXPLAIN_SHORT.en}` : ""}`;
+    const fullMeta = `${meta}${shallow && shallowRetry && !cut ? ` · ${EXPLAIN_SHORT[lang] || EXPLAIN_SHORT.en}` : ""}`;
     if (junk) aiUnavailable(box, lang, junk, text);
     else if (!v.ok && v.reason === "contradiction" && verified) { showAi(box, lang, text, { verifiedTex: verified, meta: fullMeta, cut }); logAi("contradiction", text, "doubt"); }
     else showAi(box, lang, text, { doubt: v.ok ? "" : `${v.reason || "rejected"}${v.detail ? ` (${v.detail})` : ""}`, meta: fullMeta, book, cut });
@@ -1168,6 +1189,13 @@ async function answer(question, { forceAi = false, problem = "" } = {}) {
   prevQuestionText = prevQ;
   state.lastQuestion = question;
 
+  // v0.6.2: "Corrige mon texte : …" (or a text written in "Check my work" mode) → the student's text is corrected,
+  // never a lesson card about one of its words.
+  if (!forceAi) {
+    const own = correctionWanted(question);
+    if (own !== null) { await answerCorrection({ instruction: question, text: own, lang, kind: "text" }); return; }
+  }
+
   // 0a. Questions about an imported book ("résume le chapitre 3", "qui est Pangloss ?").
   if (state.hasBooks && !forceAi) {
     let b = null;
@@ -1246,12 +1274,13 @@ async function answer(question, { forceAi = false, problem = "" } = {}) {
     // 2. Never show the same answer twice, an answer stuck in a loop, or a non-answer ("POURQUOI ?", 1-2 words, the question
     //    repeated): try once more without earlier answers, more varied. If that is still bad, say so honestly (below).
     const sane = (t) => checkAi(t, { question, kind: "free", minWords: small || forceAi ? 4 : 2 }).ok;
-    if (text && (isStale(text) || !sane(text)) || !text.trim()) {
+    const firstMessy = !!text && !isStale(text) && isDegenerate(text); // v0.6.2: lists restarting, one value for everything
+    if (text && (isStale(text) || !sane(text) || firstMessy) || !text.trim()) {
       repeated = true;
       const firstBad = !!text && !isStale(text) && !sane(text);
       const first = text;
       text = "";
-      bubble.innerHTML = `<p class="loading-note">⏳ ${esc(tr("ui.rethink", lang))}</p>`;
+      bubble.innerHTML = `<p class="loading-note">⏳ ${esc(tr(firstMessy ? "ui.messyRetry" : "ui.rethink", lang))}</p>`;
       let retry;
       if (explain) {
         retry = explainMessages({ kind: "free", question, lang, problem, passages, history: [], size: ansSize() });
@@ -1261,7 +1290,7 @@ async function answer(question, { forceAi = false, problem = "" } = {}) {
         retry.push({ role: "user", content: ansSize() === "s" ? (lang === "fr" ? `${question}\n(Réponds par une explication complète en 2 à 4 phrases, pas par une question.)` : `${question}\n(Answer with a complete explanation in 2 to 4 sentences, not with a question.)`) : lang === "fr" ? `${question}\n(Réponds par une explication complète, avec l'idée principale, le pourquoi et un exemple, pas par une question.)` : `${question}\n(Answer with a complete explanation, with the main idea, the why and an example, not with a question.)` });
         retry.splice(retry.length - 2, 1);
       }
-      const loopGen = firstLoop.looped ? (explain ? genFor(GEN_EXPLAIN_LOOP, ansSize(), "explain") : genFor(GEN_LOOP, ansSize(), "chat")) : null;
+      const loopGen = firstLoop.looped || firstMessy ? (explain ? genFor(GEN_EXPLAIN_LOOP, ansSize(), "explain") : genFor(GEN_LOOP, ansSize(), "chat")) : null;
       text = await llm.streamChat(retry, onToken, { ...opts, gen: loopGen || (explain ? genFor(GEN_EXPLAIN_RETRY, ansSize(), "explain") : genFor(GEN_RETRY, ansSize(), "chat")) });
       const retryText = text;
       // v0.6.1: both answers loop → show the useful start of the better one, with a note, rather than nothing
@@ -1282,6 +1311,8 @@ async function answer(question, { forceAi = false, problem = "" } = {}) {
         }
       }
     }
+    // v0.6.2: still muddled after the second try → shown (never hidden) with the amber "check this" note
+    if (text && !doubt && isDegenerate(text)) doubt = "degenerate";
   } catch (e) {
     failed = e;
   }
@@ -1446,6 +1477,61 @@ async function readPdfAttachment(file, lang, bubble, setNote) {
   }
 }
 
+// ---------- v0.6.2: correcting the student's own text (typed, or read from a photo / PDF) ----------
+const CORR = {
+  fr: { head: "✍️ Correction de ton texte", mine: "Ton texte", unreadable: "📷 Je n'arrive pas à lire ton texte sur cette photo : l'écriture est trop floue pour moi, alors je ne vais pas inventer une correction.", unreadableAny: "📷 Je n'arrive pas à lire le texte sur cette photo : ce que j'ai lu n'a pas de sens, alors je préfère ne rien inventer.", tip: "Prends une photo plus près, bien à plat et bien éclairée (sans ombre), ou tape ton texte ici : je le corrige tout de suite.", askText: "✍️ Envoie-moi ton texte : tape-le ici ou prends-le en photo (📎), et je le corrige.", noAi: "Pour corriger ton texte, il faut l'IA : télécharge-la dans l'onglet AI.", noGpu: "Pour corriger ton texte, il faut l'IA, et elle ne peut pas fonctionner sur cet appareil.", meta: "Correction par l'IA : elle peut se tromper, vérifie avec ton prof." },
+  de: { head: "✍️ Korrektur deines Textes", mine: "Dein Text", unreadable: "📷 Ich kann deinen Text auf diesem Foto nicht lesen: die Schrift ist für mich zu unscharf, also erfinde ich keine Korrektur.", unreadableAny: "📷 Ich kann den Text auf diesem Foto nicht lesen: was ich gelesen habe, ergibt keinen Sinn, also erfinde ich nichts.", tip: "Mach ein Foto von näher, flach und gut beleuchtet (ohne Schatten), oder tippe deinen Text hier ein: dann korrigiere ich ihn sofort.", askText: "✍️ Schick mir deinen Text: tippe ihn hier ein oder mach ein Foto (📎), dann korrigiere ich ihn.", noAi: "Zum Korrigieren braucht es die KI: lade sie im Tab AI herunter.", noGpu: "Zum Korrigieren braucht es die KI, und sie läuft auf diesem Gerät nicht.", meta: "Korrektur durch die KI: sie kann sich irren, frag im Zweifel die Lehrperson." },
+  en: { head: "✍️ Correcting your text", mine: "Your text", unreadable: "📷 I can't read your text in this photo: the writing is too blurry for me, so I won't make up a correction.", unreadableAny: "📷 I can't read the text in this photo: what I read makes no sense, so I won't make anything up.", tip: "Take a closer, flat, well-lit photo (no shadow), or type your text here and I'll correct it right away.", askText: "✍️ Send me your text: type it here or take a photo (📎), and I'll correct it.", noAi: "Correcting your text needs the AI: download it in the AI tab.", noGpu: "Correcting your text needs the AI, and it can't run on this device.", meta: "Correction by the AI: it may be wrong, check with your teacher." },
+};
+const corrT = (lang) => CORR[lang] || CORR.en;
+const proseWords = (t) => (String(t || "").match(/\p{L}{2,}/gu) || []).length;
+/**
+ * A typed message that asks for a correction: returns the student's text to correct ("" when they sent only the request),
+ * or null when it is not a correction request. In "Check my work" mode a written answer of 8+ words (not a question) counts too.
+ */
+function correctionWanted(question) {
+  if (wantsCorrection(question)) {
+    const body = correctionBody(question);
+    if (proseWords(body) >= 4) return body;
+    if (!body.trim()) return "";
+    return null; // "corrige : 2x+3=11 x=4" → the maths engine checks it
+  }
+  if (mode() === "check" && proseWords(question) >= 8 && !/\?\s*$/.test(question.trim()) && !/[=<>≤≥]/.test(question)) return question;
+  return null;
+}
+/** The photo gave only noise: say so honestly, with the tip. No lesson card, no AI answer in its place. */
+function unreadablePhoto(lang, kind, readHtml, paused, correcting, typed = "") {
+  const c = corrT(lang);
+  state.lastCard = null; state.lastMath = null; state.lastPhys = null;
+  const b = addBubble("ai notfound unreadable", `<p><b>${esc(correcting ? c.unreadable : c.unreadableAny)}</b></p><p class="hint">${esc(c.tip)}</p>${readHtml}${paused && !readHtml.includes("paused") ? paused : ""}`);
+  b.dataset.attachment = kind; b.dataset.unreadable = "1";
+  state.history.push({ role: "user", content: (typed || kind).slice(0, 200) });
+  return b;
+}
+/** The AI corrects the student's text: the text read is shown (so they can check it), then the AI's correction. */
+async function answerCorrection({ instruction = "", text = "", lang, kind = "text", readHtml = "" }) {
+  const c = corrT(lang);
+  state.lastCard = null; state.lastMath = null; state.lastPhys = null;
+  if (!text.trim()) {
+    addBubble("ai notfound", `<p>${esc(c.askText)}</p>`);
+    state.history.push({ role: "user", content: instruction.slice(0, 300) });
+    return;
+  }
+  const bubble = addBubble("ai correction", `<p><b>${esc(c.head)}</b></p>${readHtml}<div class="meta answer-meta">${esc(c.meta)}</div>`);
+  bubble.dataset.correction = "1";
+  if (kind !== "text") bubble.dataset.attachment = kind;
+  state.history.push({ role: "user", content: `${instruction ? `${instruction}\n` : ""}${text}`.slice(0, 600) });
+  if (!state.gpu?.ok || !cached()) {
+    bubble.insertBefore(Object.assign(document.createElement("p"), { textContent: state.gpu?.ok ? c.noAi : c.noGpu }), bubble.querySelector(".answer-meta"));
+    return;
+  }
+  const box = document.createElement("div"); box.className = "ai-explain";
+  bubble.insertBefore(box, bubble.querySelector(".answer-meta"));
+  const textLang = detectLanguage(text, null) || lang;
+  const messages = correctionMessages({ text, instruction, lang: CORR[lang] ? lang : textLang, fromPhoto: kind !== "text" });
+  await runExplain({ box, button: null, messages, lang, title: c.head, meta: "", validate: () => ({ ok: true }), hiddenText: () => "", shallowRetry: false });
+}
+
 async function answerAttachment(typed, file) {
   const typedLang = detectLanguage(typed || "", null);
   let lang = typedLang || state.convLang || langFrom(navigator.language || "fr");
@@ -1454,6 +1540,7 @@ async function answerAttachment(typed, file) {
   const bubble = addBubble("ai typing reading", `<p class="loading-note">${kind === "pdf" ? "📄" : "📷"} ${esc(kind === "pdf" ? t0.readingPdf : t0.reading)}</p>`);
   const setNote = (txt) => { const n = bubble.querySelector(".loading-note"); if (n) n.textContent = txt; };
   let read = "";
+  ocrConfidences = [];
   try {
     if (kind === "image") {
       await freeMemoryForReading(lang, bubble);
@@ -1468,7 +1555,8 @@ async function answerAttachment(typed, file) {
     return;
   }
   read = cleanOcr(read);
-  if (!typedLang && read) { const l = detectLanguage(read, null); if (l) { lang = l; state.convLang = l; } }
+  const confidence = ocrConfidences.length ? ocrConfidences.reduce((a, b) => a + b, 0) / ocrConfidences.length : null; // null: a text PDF, not OCR
+  if (!typedLang && read && ocrQuality(read, { confidence }).ok) { const l = detectLanguage(read, null); if (l) { lang = l; state.convLang = l; } } // v0.6.2: never from OCR noise
   state.lang = lang;
   const t = attT(lang);
   const paused = bubble.querySelector(".paused")?.outerHTML || "";
@@ -1483,10 +1571,25 @@ async function answerAttachment(typed, file) {
   const question = combinedQuestion(typed, read);
   prevQuestionText = state.lastQuestion || "";
   state.lastQuestion = question;
+  // v0.6.2 (ARI's iPhone, t170): "Corrige mon expression écrite" + a photo, or "Check my work" with a photo → the text
+  // read is corrected. Before, the OCR noise of his handwriting matched a lesson card (IDH), and the AI explained that card.
+  const quality = ocrQuality(read, { confidence });
+  const correcting = wantsCorrection(typed) || mode() === "check";
+  if (correcting) {
+    // a photo of maths work (few words): the app's own engines still solve it, checked, with every step
+    const solvedWork = quality.words < 8 ? solveFromText(read, { lang, solveMath, solvePhysics }) : null;
+    if (solvedWork?.kind === "physics") { state.lastCard = null; state.lastMath = null; addRead(answerPhysics(solvedWork.line, solvedWork.res, lang, { problem: read })); return; }
+    if (solvedWork?.kind === "math") { state.lastCard = null; state.lastPhys = null; addRead(answerMath(solvedWork.line, solvedWork.res, lang, { problem: read })); return; }
+    if (!quality.ok) { unreadablePhoto(lang, kind, readHtml, paused, true, typed); return; }
+    await answerCorrection({ instruction: typed, text: read, lang, kind, readHtml: readHtml.replace('<details class="read-text">', '<details class="read-text" open>') });
+    return;
+  }
   // 1. A calculation the app can check (physics, then maths), with every step.
   const solved = solveFromText(read, { lang, solveMath, solvePhysics }) || (typed ? solveFromText(question, { lang, solveMath, solvePhysics }) : null);
   if (solved?.kind === "physics") { state.lastCard = null; state.lastMath = null; addRead(answerPhysics(solved.line, solved.res, lang, { problem: read })); return; }
   if (solved?.kind === "math") { state.lastCard = null; state.lastPhys = null; addRead(answerMath(solved.line, solved.res, lang, { problem: read })); return; }
+  // v0.6.2: only noise was read (blurry handwriting): say so, never a lesson card picked by a noise word
+  if (!quality.ok && quality.words >= 6) { unreadablePhoto(lang, kind, readHtml, paused, false, typed); return; }
   // 2. A lesson card about it.
   let hit = null;
   try { hit = findCard(question); } catch (e) { console.warn("lesson pack", e); }

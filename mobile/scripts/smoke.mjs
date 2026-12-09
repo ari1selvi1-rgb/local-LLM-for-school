@@ -184,7 +184,7 @@ const shot = (page, name) => page.screenshot({ path: join(shots, name) });
   await page.waitForTimeout(1200);
   check(/AI downloaded/.test(await page.textContent("#status")), `cached model + new session → pill says “AI downloaded”, not Ready (“${(await page.textContent("#status")).trim()}”)`);
   check(await page.evaluate(() => window.__schoolTest.hooks.loadCount) === 0, "the AI is NOT loaded at startup (no crash loop if iOS kills it)");
-  check(/^v0\.6\.1 · [0-9a-f]{6}/.test((await page.textContent("#verBadge")).trim()), `app version + build shown in the header: ${(await page.textContent("#verBadge")).trim()}`);
+  check(/^v0\.6\.2 · [0-9a-f]{6}/.test((await page.textContent("#verBadge")).trim()), `app version + build shown in the header: ${(await page.textContent("#verBadge")).trim()}`);
   // a question sent while the AI is still loading must wait for it, then be answered
   await tab(page, "lessons");
   await page.setInputFiles("#fileInput", [join(examples, "maths-linear-equations.md")]);
@@ -844,6 +844,78 @@ const shot = (page, name) => page.screenshot({ path: join(shots, name) });
   await page.waitForFunction(() => { const b = [...document.querySelectorAll(".bubble.ai")].pop(); return b?.querySelector(".ai-explain .meta, .ai-explain .ai-off"); }, null, { timeout: 30000 });
   check(await p1.locator(".ai-explain .meta").count() === 1, "…and Explain mode explains it");
   await shot(page, "64-attach-pdf-physics.png");
+  // v0.6.2 (ARI's iPhone, t170): "Corrige mon expression écrite" + a photo of his handwritten page → the IDH card's review
+  // and a muddled AI explanation of that card. Now: a correction request is corrected, unreadable photos are said so.
+  {
+    await page.check("input[name=mode][value=explain]", { force: true });
+    await page.fill("#question", "C'est quoi l'IDH ?");
+    await page.click("#send");
+    const idh = await waitAnswer();
+    check(await idh.getAttribute("data-card") === "ge-developpement", `(setup) the IDH card is shown first, like in ARI's chat (${await idh.getAttribute("data-card")})`);
+    const cardsBefore = await page.locator(".bubble.ai.card").count();
+    const reqU = await page.evaluate(() => window.__schoolTest.hooks.requests.length);
+    await page.setInputFiles("#chatFile", fx("t170-handwriting-blurry.jpg"));
+    await page.waitForSelector("#attachChip:not(.hidden)");
+    await page.fill("#question", "Corrige mon expression écrite");
+    await page.click("#send");
+    const u = await waitAnswer();
+    const ut = (await u.innerText()).replace(/\s+/g, " ");
+    check(await u.getAttribute("data-unreadable") === "1" && /Je n'arrive pas à lire ton texte/.test(ut) && /plus près, bien à plat et bien éclairée/.test(ut) && /tape ton texte/.test(ut),
+      `v0.6.2: blurry handwriting + “Corrige mon expression écrite” → says honestly it can't read it, with the tip: “${ut.slice(0, 150)}…”`);
+    check(await page.locator(".bubble.ai.card").count() === cardsBefore && !/Je reprends la fiche|IDH/.test(ut) && await page.evaluate(() => window.__schoolTest.hooks.requests.length) === reqU,
+      "…no lesson card (not the IDH review), and no AI answer invented in place of the correction");
+    check(await u.locator(".read-text").count() === 1, "…what was read can still be opened (“Ce que j'ai lu”)");
+    await u.scrollIntoViewIfNeeded();
+    await shot(page, "43-v062-unreadable-photo.png");
+    // a readable photo of the student's text → the AI gets the text read + the correction instruction
+    await page.setInputFiles("#chatFile", fx("t170-texte-eleve.png"));
+    await page.waitForSelector("#attachChip:not(.hidden)");
+    await page.fill("#question", "Corrige mon expression écrite");
+    await page.click("#send");
+    const c1 = await waitAnswer();
+    await page.waitForFunction(() => { const b = [...document.querySelectorAll(".bubble.ai")].pop(); return b?.querySelector(".ai-explain h4, .ai-explain .ai-off, .ai-explain .err-details") && document.querySelector("#stop").classList.contains("hidden"); }, null, { timeout: 30000 });
+    const sysC = await page.evaluate(() => window.__lastMessages[0].content);
+    const userC = await page.evaluate(() => window.__lastMessages.at(-1).content);
+    check(await c1.getAttribute("data-correction") === "1" && /CORRECTION DU TEXTE DE L'ÉLÈVE/.test(sysC) && !/FICHE DE COURS|EXPLICATION DÉTAILLÉE/.test(sysC) && /^Corrige mon expression écrite :/.test(userC) && /plage/.test(userC) && /mes ami/.test(userC),
+      "v0.6.2: a readable photo + “Corrige mon expression écrite” → the AI gets the text read from the photo and the correction instruction (no lesson card)");
+    check(await c1.locator(".read-text[open] pre").count() === 1 && /plage/.test(await c1.locator(".read-text pre").textContent()), "…the text read is shown open, so the student can check it");
+    check(/Les fautes/.test(await c1.locator(".ai-explain").innerText()) && await c1.locator(".ai-explain .ai-doubt").count() === 0 && await page.locator(".bubble.ai.card").count() === cardsBefore, "…and the AI's correction is shown (fake AI here), no card");
+    await c1.scrollIntoViewIfNeeded();
+    await shot(page, "44-v062-correction.png");
+    // "Check my work" + a photo, nothing typed → a correction too
+    await page.check("input[name=mode][value=check]", { force: true });
+    await page.evaluate(() => window.__schoolTest.configureLlm({ messyNext: 2 }));
+    const r2 = await page.evaluate(() => window.__schoolTest.hooks.requests.length);
+    await page.setInputFiles("#chatFile", fx("t170-texte-eleve.png"));
+    await page.waitForSelector("#attachChip:not(.hidden)");
+    await page.click("#send");
+    const c2 = await waitAnswer();
+    await page.waitForFunction(() => { const b = [...document.querySelectorAll(".bubble.ai")].pop(); return b?.querySelector(".ai-explain h4, .ai-explain .ai-off") && document.querySelector("#stop").classList.contains("hidden"); }, null, { timeout: 30000 });
+    const reqs2 = await page.evaluate((r) => window.__schoolTest.hooks.requests.slice(r), r2);
+    const c2t = await c2.locator(".ai-explain").innerText();
+    check(await c2.getAttribute("data-correction") === "1", "v0.6.2: “Check my work” + a photo (nothing typed) → corrected too");
+    check(reqs2.length === 2 && reqs2[1].repetition_penalty > reqs2[0].repetition_penalty && reqs2[1].frequency_penalty > reqs2[0].frequency_penalty,
+      `v0.6.2: ARI's muddled answer (lists restarting at 1, “0,96” for everything) → asked again ONCE with stronger anti-repetition (${reqs2.length} requests)${reqs2.length === 2 ? "" : " " + JSON.stringify(c2t.slice(0, 300))}`);
+    check(/0,96/.test(c2t) && await c2.locator(".ai-explain .ai-doubt").count() === 1 && /À vérifier/.test(c2t) && await c2.locator(".ai-explain").getAttribute("data-doubt") === "degenerate",
+      "…still muddled the second time → shown anyway (never hidden), with the amber “À vérifier” note above it");
+    await c2.locator(".ai-explain").scrollIntoViewIfNeeded();
+    await shot(page, "45-v062-muddled-note.png");
+    await page.evaluate(() => window.__schoolTest.configureLlm({ messyNext: 1 }));
+    await page.check("input[name=mode][value=explain]", { force: true });
+    // typed text: "Corrige mon texte : …" → corrected (muddled once → the clean second answer is shown, no note)
+    await page.fill("#question", "Corrige mon texte : Hier, je suis allé a la plage avec mes ami. Il faisait très beau.");
+    await page.click("#send");
+    const c3 = await waitAnswer();
+    await page.waitForFunction(() => { const b = [...document.querySelectorAll(".bubble.ai")].pop(); return b?.querySelector(".ai-explain h4, .ai-explain .ai-off") && document.querySelector("#stop").classList.contains("hidden"); }, null, { timeout: 30000 });
+    const c3t = await c3.locator(".ai-explain").innerText();
+    check(await c3.getAttribute("data-correction") === "1" && await c3.locator(".read-text").count() === 0 && /Les fautes/.test(c3t) && !/0,96/.test(c3t) && await c3.locator(".ai-explain .ai-doubt").count() === 0,
+      "v0.6.2: typed “Corrige mon texte : …” → corrected; a muddled first try is replaced by the clean second one (no note)");
+    await page.fill("#question", "Corrige mon texte");
+    await page.click("#send");
+    const c4 = await waitAnswer();
+    check(/Envoie-moi ton texte/.test(await c4.innerText()), "“Corrige mon texte” with no text → asks for the text (type it or take a photo)");
+    await page.evaluate(() => window.__schoolTest.configureLlm({ messyNext: 0 }));
+  }
   // A file type that is not supported → clear message, nothing attached
   const msgs = [];
   page.on("dialog", (d) => msgs.push(d.message()));
@@ -884,8 +956,8 @@ const shot = (page, name) => page.screenshot({ path: join(shots, name) });
   const mail = new URL(href);
   const sub = mail.searchParams.get("subject");
   const body = mail.searchParams.get("body");
-  check(/\[School Helper v0\.6\.1\] Problème : L'IA s'arrête/.test(sub), `prefilled subject: “${sub}”`);
-  check(/L'IA s'arrête après deux questions & ça pose problème/.test(body) && /iphone16/i.test(body) && /v0\.6\.1/.test(body) && !/photosynthèse|Résous 3x/.test(body), "the body has the message and technical info (version, device, model), no lesson content");
+  check(/\[School Helper v0\.6\.2\] Problème : L'IA s'arrête/.test(sub), `prefilled subject: “${sub}”`);
+  check(/L'IA s'arrête après deux questions & ça pose problème/.test(body) && /iphone16/i.test(body) && /v0\.6\.2/.test(body) && !/photosynthèse|Résous 3x/.test(body), "the body has the message and technical info (version, device, model), no lesson content");
   check(href.length <= 2000, `the mailto URL stays under the iOS cap (${href.length} characters)`);
   check(await page.locator("#fbCopy").count() === 1, "a “Copier le message” fallback is there for when Mail is not set up");
   await shot(page, "65-feedback-page.png");
