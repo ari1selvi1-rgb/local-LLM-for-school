@@ -469,7 +469,7 @@ function sentencesOfText(text) {
  * Scenes in reading order with their key sentences. scenes: how many (default from length); charsPerScene: what one AI
  * call may read. Returns [{part, label, text}] — label is Début / Développement / Tournant / Fin.
  */
-export function keyBeats(text, { scenes = 0, charsPerScene = 1200, names = null, lang = "fr", maxSentences = 99 } = {}) {
+function sceneBeats(text, { scenes = 0, charsPerScene = 1200, names = null, lang = "fr", maxSentences = 99 } = {}) {
   const sents = sentencesOfText(text);
   const n = scenes || Math.max(4, Math.min(10, Math.round(String(text).length / 2800)));
   const who = (names || storyNames(text)).map((x) => fold(x.name));
@@ -483,6 +483,7 @@ export function keyBeats(text, { scenes = 0, charsPerScene = 1200, names = null,
   const df = new Map(), tfs = Array.from({ length: n }, () => new Map());
   sents.forEach((s, i) => { for (const w of new Set(words(s))) tfs[sceneOf[i]].set(w, (tfs[sceneOf[i]].get(w) || 0) + 1); });
   for (const m of tfs) for (const w of m.keys()) df.set(w, (df.get(w) || 0) + 1);
+  const opening = sents.map((s, i) => i).filter((i) => i < 12 && who.some((w) => fold(sents[i]).split(" ").includes(w))).slice(0, 2); // the first lines with a character set the story up
   const lastIdx = sents.map((_, i) => i).filter((i) => sceneOf[i] === n - 1);
   const lastFrom = lastIdx.length ? lastIdx[Math.floor(lastIdx.length * 0.6)] : Infinity;
   const score = (s, sc, i = -1) => {
@@ -502,7 +503,8 @@ export function keyBeats(text, { scenes = 0, charsPerScene = 1200, names = null,
     if (!named && sc !== n - 1 && !/^[«"“—–-]/.test(s.trim()) && !/\b(il|elle|ils|elles)\b/i.test(s)) v -= 0.6; // pure description
     if (/\b(vous|votre|vos)\b/.test(f) && !named && sc !== n - 1) v -= 1.5; // narration that talks to the reader (ads, slogans)
     if (s.length > 330) v -= 0.5;
-    if (sc === n - 1 && i >= lastFrom) v += 0.8; // the very end of the story: the outcome / twist
+    if (sc === n - 1 && i >= lastFrom) v += 0.8;
+    if (opening.includes(i)) v += 1.5; // the story's first lines set it up (not an ad slogan) // the very end of the story: the outcome / twist
     return v;
   };
   const L = { fr: ["Début", "Développement", "Tournant", "Fin"], en: ["Beginning", "Development", "Turning point", "Ending"], de: ["Anfang", "Entwicklung", "Wendepunkt", "Ende"] }[lang] || ["Début", "Développement", "Tournant", "Fin"];
@@ -521,24 +523,104 @@ export function keyBeats(text, { scenes = 0, charsPerScene = 1200, names = null,
   }
   return out;
 }
+
+/**
+ * Cleans what OCR left in a story before the AI reads it: footnotes ("1. Allusion à un poème…" + the quoted line),
+ * footnote marks read as "?", "!" or "®" after a word, "4" read for "à", and junk tokens like "5tlgtaea".
+ */
+export function cleanStoryText(text) {
+  const lines = String(text).split("\n");
+  const out = [];
+  for (let i = 0; i < lines.length; i++) {
+    const l = lines[i].trim();
+    if (/^\d{1,2}\s?[.)]\s+\p{Lu}/u.test(l) && l.length < 220) { // a footnote; its quoted continuation goes too
+      while (i + 1 < lines.length && /^[«"“]/.test(lines[i + 1].trim()) && /[»"”]\s*\.?$/.test(lines[i + 1].trim()) && lines[i + 1].length < 200) i++;
+      continue;
+    }
+    out.push(lines[i]);
+  }
+  let t = out.join("\n");
+  t = t.replace(/^[|¦]\s*/gm, "").replace(/(^|[}|]\s*)\d{0,2}[05]\s+(?=[«"“—\p{L}])/gmu, "$1").replace(/\s[}|]\s/g, " ").replace(/(\p{Ll})[!?®°]+(?=\s+\p{Ll})/gu, "$1") // "Veda! dans", "frein? jusqu'à"
+    .replace(/(\p{Ll})[!?®°]+([.,;:])/gu, "$1$2") // "volupté?."
+    .replace(/(^|[\s(—–-])4 (?=\p{Ll})/gu, "$1à ") // "4 grand-peine", "tout 4 coup"
+    .replace(/(?:\p{Lu}\p{Ll}+,\s?)?\S*(?:\d\p{L}{2,}|\p{L}{2,}\d)\S*/gu, (m) => (/^\d+(e|er|ère|ème|es|ᵉ)\b/.test(m) || /^[A-Z]{1,3}\d/.test(m) || /\d[\/:,.]\d/.test(m) ? m : "")) // "Neagittayemi,5tlgtaea"
+    .replace(/(\p{L})%(\p{L})/gu, "$1a$2") // "Jo%o" (ã read as %)
+    .replace(/\b(con|re|aper|dé|de|lan|commen|pla|effa|fa|gar|fran|le|ma|rempla|mena|annon|pronon)c(u|us|ue|ues|on|ons|ais|aise|a|ant|ait)\b/giu, (m, a, b) => (/^(c|re|de)$/i.test(a) && /^(on|ons|a)$/.test(b) ? m : `${a}ç${b}`)) // "concu" → "conçu" (ç read as c)
+    .replace(/[ \t]{2,}/g, " ");
+  return t;
+}
+/** The k sentences of a long passage that carry the most story-specific facts (rare words, events, "je/nous"), in order. */
+export function pickKey(sents, k, counts, keepLast = 0) {
+  if (sents.length <= k) return sents;
+  const v = sents.map((s, i) => {
+    const ws = fold(s).split(" ").filter((w) => w.length >= 5 && !SENT_STOP.has(w));
+    const rare = ws.filter((w) => (counts.get(w) || 0) <= 2).length;
+    let x = (2 * rare) / (ws.length + 2) + 0.15 * rare + 0.25 * Math.min(3, firstPerson(s)) + (/\b(?:a|ont|est|sont|avons|ai|as|avez|suis)\s+(?:\p{L}+\s+)?\p{L}{3,}(?:é|ée|és|ées|i|is|it|u|ue|us|te|ert)\b/u.test(s) ? 1 : 0);
+    if (s.length < 25) x -= 0.6;
+    if (i >= sents.length - keepLast) x += 100;
+    return { s, i, x };
+  });
+  return v.sort((a, b) => b.x - a.x).slice(0, k).sort((a, b) => a.i - b.i).map((o) => o.s);
+}
+const firstPerson = (s) => (fold(s).match(/\b(je|j|nous|mon|ma|mes|notre|nos|moi)\b/g) || []).length;
+/**
+ * Scenes in reading order with their key sentences, plus two parts that are never left to scoring:
+ * the revelation (the densest first-person / dialogue passage in the last part of the story, before the end: where a
+ * character tells what was hidden) and the END of the story (its last endChars characters, word for word), so a twist
+ * ending can't be missed. Returns [{part, label, text, kind}] — kind: "scene" | "reveal" | "end".
+ */
+export function keyBeats(text, { scenes = 0, charsPerScene = 1200, names = null, lang = "fr", maxSentences = 99, endChars = 0, revealChars = 0 } = {}) {
+  const all = sentencesOfText(text);
+  const L = { fr: ["Début", "Développement", "Tournant", "Fin"], en: ["Beginning", "Development", "Turning point", "Ending"], de: ["Anfang", "Entwicklung", "Wendepunkt", "Ende"] }[lang] || ["Début", "Développement", "Tournant", "Fin"];
+  if (!endChars) return sceneBeats(text, { scenes, charsPerScene, names, lang, maxSentences }).map((b) => ({ ...b, kind: "scene" }));
+  names ||= storyNames(text);
+  let tail = all.length, c = 0;
+  while (tail > 0 && c + all[tail - 1].length + 1 <= endChars) { c += all[tail - 1].length + 1; tail--; }
+  if (tail === all.length) tail = all.length - 1;
+  let rev = null;
+  if (revealChars) {
+    const ds = all.map((s) => Math.min(3, firstPerson(s)) + (/\b(?:a|ont|est|sont|avons|ai|as|avez|suis)\s+(?:\p{L}+\s+)?\p{L}{3,}(?:é|ée|és|ées|i|is|it|u|ue|us|te|ert)\b/u.test(s) ? 1 : 0));
+    const lo = Math.floor(tail * 0.55);
+    for (let i = lo; i < tail; i++) {
+      let len = 0, v = 0, j = i;
+      while (j < tail && len + all[j].length + 1 <= revealChars) { len += all[j].length + 1; v += ds[j]; j++; }
+      if (j > i && (!rev || v > rev.v)) rev = { i, j, v };
+    }
+    if (rev && rev.v < 4) rev = null;
+  }
+  const counts = new Map();
+  for (const w of fold(text).split(" ")) if (w.length >= 5) counts.set(w, (counts.get(w) || 0) + 1);
+  const join = (a, b) => all.slice(a, b).join(" ");
+  const before = rev ? join(0, rev.i) : join(0, tail);
+  const between = rev ? join(rev.j, tail) : "";
+  const n1 = scenes || Math.max(3, Math.min(8, Math.round(before.length / 2800)));
+  const beats = sceneBeats(before, { scenes: n1, charsPerScene, names, lang, maxSentences }).map((b, k) => ({ ...b, kind: "scene", label: L[Math.min(2, Math.floor((k * 3) / n1))] }));
+  // the AI rewrites the first lines it sees: give it the 4 sentences that carry the facts, not the whole passage
+  // the AI rewrites the first lines it sees: give it the sentences that carry the facts, at most 3-4 per call
+  const halves = (list) => { const g = Math.ceil(list.length / 3), out = []; for (let k = 0; k < g; k++) out.push(list.slice(Math.round((k * list.length) / g), Math.round(((k + 1) * list.length) / g))); return out; }; // groups of 2-3: the small model merges facts across more
+  if (rev) for (const h of halves(pickKey(all.slice(rev.i, rev.j), 4, counts))) beats.push({ label: L[2], kind: "reveal", text: h.join("\n") });
+  if (between.length > 600) beats.push(...sceneBeats(between, { scenes: 1, charsPerScene, names, lang, maxSentences }).map((b) => ({ ...b, kind: "scene", label: L[2] })));
+  for (const h of halves(pickKey(all.slice(tail), 7, counts, 1))) beats.push({ label: L[3], kind: "end", text: h.join("\n") });
+  return beats.filter((b) => b.text.trim()).map((b, k) => ({ ...b, part: k + 1 }));
+}
 export const GEN_BEAT = { temperature: 0.1, top_p: 0.9, frequency_penalty: 0.2, presence_penalty: 0, repetition_penalty: 1.1, max_tokens: 90 };
 /** One tiny task: what happens in this excerpt, in 1–2 simple sentences, with the names. */
-export function beatMessages({ excerpt, lang = "fr" }) {
+export function beatMessages({ excerpt, lang = "fr", sentences = 2, strict = false }) {
   const lines = String(excerpt).split(/\n+/).map((l, i) => `${i + 1}. ${l}`).join("\n");
   const P = {
-    fr: { sys: "Tu réécris des phrases d'un livre en français simple. Tu n'inventes rien.", ask: `Phrases d'un livre :\n${lines}\n\nRéécris-les en 2 phrases simples et courtes. Garde les prénoms.` },
-    en: { sys: "You rewrite sentences from a book in simple English. You invent nothing.", ask: `Sentences from a book:\n${lines}\n\nRewrite them as 2 short, simple sentences. Keep the names.` },
-    de: { sys: "Du schreibst Sätze aus einem Buch in einfaches Deutsch um. Du erfindest nichts.", ask: `Sätze aus einem Buch:\n${lines}\n\nSchreib sie in 2 kurzen, einfachen Sätzen um. Behalte die Namen.` },
+    fr: { sys: "Tu réécris des phrases d'un livre en français simple. Tu n'inventes rien.", ask: `Phrases d'un livre :\n${lines}\n\nRéécris-les en ${sentences} phrases simples et courtes. Garde les prénoms.${strict ? " N'ajoute aucun nombre, aucune date, aucun nom." : ""}` },
+    en: { sys: "You rewrite sentences from a book in simple English. You invent nothing.", ask: `Sentences from a book:\n${lines}\n\nRewrite them as ${sentences} short, simple sentences. Keep the names.${strict ? " Add no numbers, dates or names." : ""}` },
+    de: { sys: "Du schreibst Sätze aus einem Buch in einfaches Deutsch um. Du erfindest nichts.", ask: `Sätze aus einem Buch:\n${lines}\n\nSchreib sie in ${sentences} kurzen, einfachen Sätzen um. Behalte die Namen.${strict ? " Füge keine Zahlen, Daten oder Namen hinzu." : ""}` },
   }[lang] || { sys: "", ask: "" };
   return [{ role: "system", content: P.sys }, { role: "user", content: P.ask }];
 }
 /** Sentences of an AI beat: list numbers and quotes removed, at most 3 sentences (≈ 320 characters). */
-export function cleanBeat(t) {
+export function cleanBeat(t, max = 3) {
   let s = String(t || "").replace(/^\s*(?:\*\*)?(?:extrait|excerpt|auszug|résumé|summary)\s*:?\s*(?:\*\*)?\s*/i, "");
   s = s.split(/\n+/).map((l) => l.replace(/^\s*(?:\d+[.)]|[-*•])\s*/, "").replace(/^[«"“]\s*|\s*[»"”]$/g, "").trim()).filter((l) => l.length > 2).join(" ").replace(/\s+/g, " ").trim();
   const parts = s.split(/(?<=[.!?])\s+/).filter((x) => x.length > 2);
   let out = "";
-  for (const x of parts.slice(0, 3)) { if (out && out.length + x.length > 320) break; out = out ? `${out} ${x}` : x; }
+  for (const x of parts.slice(0, max)) { if (out && out.length + x.length > (max > 2 ? 420 : 320)) break; out = out ? `${out} ${x}` : x; }
   return out;
 }
 /** The small model sometimes switches language (Portuguese, Spanish, English) on a French book. */
@@ -549,13 +631,21 @@ export function wrongLanguage(t, lang = "fr") {
   const other = (w.match(/ (os|com|nao|uma|para|em|dos|das|the|and|el|los|con|una) /g) || []).length + (/[ãõ]/.test(t) ? 3 : 0);
   return other >= 2 && other >= fr / 2;
 }
-export const GEN_BRIEF = { temperature: 0.2, top_p: 0.9, frequency_penalty: 0.3, presence_penalty: 0, repetition_penalty: 1.1, max_tokens: 150 };
-export function briefMessages({ beats, title = "", lang = "fr" }) {
-  const lines = beats.map((b) => `- ${b}`).join("\n");
+export const GEN_ONE = { temperature: 0.1, top_p: 0.9, frequency_penalty: 0.2, presence_penalty: 0, repetition_penalty: 1.1, max_tokens: 60 };
+export function oneLineMessages({ text, lang = "fr", strict = false }) {
   const P = {
-    fr: { sys: "Tu résumes des histoires en français simple. Tu n'inventes rien.", ask: `Voici ce qui se passe dans l'histoire « ${title} », dans l'ordre :\n${lines}\n\nRésume toute l'histoire en 3 phrases simples. La dernière phrase dit comment l'histoire finit.` },
-    en: { sys: "You summarise stories in simple English. You invent nothing.", ask: `Here is what happens in “${title}”, in order:\n${lines}\n\nSummarise the whole story in 3 simple sentences. The last sentence says how it ends.` },
-    de: { sys: "Du fasst Geschichten in einfachem Deutsch zusammen. Du erfindest nichts.", ask: `Das passiert in „${title}“, der Reihe nach:\n${lines}\n\nFasse die ganze Geschichte in 3 einfachen Sätzen zusammen. Der letzte Satz sagt, wie sie endet.` },
+    fr: { sys: "Tu résumes en français simple. Tu n'inventes rien.", ask: `Texte :\n${text}\n\nDis en une seule phrase simple ce qui se passe.${strict ? " Utilise seulement les faits du texte. Aucun nombre, aucune date." : ""}` },
+    en: { sys: "You summarise in simple English. You invent nothing.", ask: `Text:\n${text}\n\nSay in one simple sentence what happens.${strict ? " Use only facts from the text. No numbers or dates." : ""}` },
+    de: { sys: "Du fasst in einfachem Deutsch zusammen. Du erfindest nichts.", ask: `Text:\n${text}\n\nSag in einem einfachen Satz, was passiert.${strict ? " Nur Fakten aus dem Text. Keine Zahlen oder Daten." : ""}` },
+  }[lang] || { sys: "", ask: "" };
+  return [{ role: "system", content: P.sys }, { role: "user", content: P.ask }];
+}
+export const GEN_BRIEF = { temperature: 0.2, top_p: 0.9, frequency_penalty: 0.3, presence_penalty: 0, repetition_penalty: 1.1, max_tokens: 150 };
+export function briefMessages({ start, key, end, title = "", lang = "fr", strict = false }) {
+  const P = {
+    fr: { sys: "Tu résumes des histoires en français simple. Tu n'inventes rien.", ask: `Histoire « ${title} ».\nDébut : ${start}\nMoment clé : ${key}\nFin : ${end}\n\n${strict ? "Écris 3 phrases simples avec seulement ces faits : une pour le début, une pour le moment clé, une pour la fin. N'ajoute aucun nombre, aucune date, aucun nom." : "Résume cette histoire en 3 phrases simples : le début, le moment clé, la fin."}` },
+    en: { sys: "You summarise stories in simple English. You invent nothing.", ask: `Story “${title}”.\nBeginning: ${start}\nKey moment: ${key}\nEnding: ${end}\n\n${strict ? "Write 3 simple sentences using only these facts: the beginning, the key moment, the ending. Add no numbers, dates or names." : "Summarise this story in 3 simple sentences: the beginning, the key moment, the ending."}` },
+    de: { sys: "Du fasst Geschichten in einfachem Deutsch zusammen. Du erfindest nichts.", ask: `Geschichte „${title}“.\nAnfang: ${start}\nWendepunkt: ${key}\nEnde: ${end}\n\n${strict ? "Schreib 3 einfache Sätze nur mit diesen Fakten: Anfang, Wendepunkt, Ende. Keine Zahlen, Daten oder Namen hinzufügen." : "Fasse diese Geschichte in 3 einfachen Sätzen zusammen: Anfang, Wendepunkt, Ende."}` },
   }[lang] || { sys: "", ask: "" };
   return [{ role: "system", content: P.sys }, { role: "user", content: P.ask }];
 }
@@ -566,32 +656,53 @@ export function briefMessages({ beats, title = "", lang = "fr" }) {
  * ≈ 9 AI calls for a 25-page story. Every prompt fits promptBudget.
  */
 export async function summarizeBeats({ text, title = "", lang = "fr", promptBudget = 900, gen, onProgress = () => {}, cache = [], brief: cachedBrief = "", onPartial = () => {} }) {
-  const body = String(text).replace(new RegExp(`^\\s*${title.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s+")}\\s*`, "i"), "");
+  let raw = String(text).replace(/^\s+/, "");
+  const firstLine = raw.split("\n")[0];
+  if (title && (titleSim(firstLine, title) >= 0.8 || fold(firstLine).startsWith(fold(title)))) raw = raw.slice(fold(firstLine) === fold(title) ? firstLine.length : title.length).replace(/^\s+/, ""); // the story's own title line (accents may differ: "maître" / "maitre")
+  const body = cleanStoryText(raw);
   const names = storyNames(body, 5);
-  // small excerpts on purpose: 3 key sentences are what a 0.5B model can rewrite faithfully (and it is fast)
+  // small excerpts on purpose: a few key sentences are what a 0.5B model can rewrite faithfully (and it is fast)
   const per = Math.min(800, Math.max(450, Math.floor((promptBudget - 140) * 2.2) - 80));
-  const beats = keyBeats(body, { charsPerScene: per, names, lang, maxSentences: 6 });
+  const big = Math.min(1300, Math.max(600, Math.floor((promptBudget - 160) * 2.2) - 120)); // the revelation and the end, word for word
+  const beats = keyBeats(body, { charsPerScene: per, names, lang, maxSentences: 6, endChars: big, revealChars: big });
   const outs = cache.slice(0, beats.length);
+  const fresh = beats.length - outs.length;
+  let calls = 0;
+  const ask = async (msgs, g) => { calls++; return gen(msgs, g); };
   for (let i = outs.length; i < beats.length; i++) {
     onProgress({ step: "part", i: i + 1, n: beats.length });
-    const msgs = beatMessages({ excerpt: beats[i].text, lang });
-    // a close copy of the key sentences is fine (it is faithful); only broken or wrong-language output is retried
-    const bad = (o) => !o || !partialOk(o).ok || wrongLanguage(o, lang);
-    let o = cleanBeat(await gen(msgs, GEN_BEAT));
-    if (bad(o)) o = cleanBeat(await gen(msgs, { ...GEN_BEAT, temperature: 0.4, repetition_penalty: 1.15 }));
-    if (bad(o)) o = cleanBeat(beats[i].text.split("\n").slice(0, 2).join(" ")); // still bad: the book's own key sentences
+    const b = beats[i];
+    const n = b.kind === "scene" ? 2 : b.text.split("\n").length;
+    const g = b.kind === "scene" ? GEN_BEAT : { ...GEN_BEAT, max_tokens: 130 };
+    // a close copy of the key sentences is fine (it is faithful); broken, wrong-language or invented numbers are retried
+    const bad = (o) => !o || !partialOk(o).ok || wrongLanguage(o, lang) || unknownNumbers(o, b.text).length > 0;
+    let o = cleanBeat(await ask(beatMessages({ excerpt: b.text, lang, sentences: n }), g), n);
+    if (bad(o)) o = cleanBeat(await ask(beatMessages({ excerpt: b.text, lang, sentences: n, strict: true }), { ...g, temperature: 0.3, repetition_penalty: 1.15 }), n);
+    if (bad(o)) o = cleanBeat(b.text.split("\n").slice(b.kind === "end" ? -3 : 0, b.kind === "end" ? undefined : 2).join(" "), n); // still bad: the book's own key sentences
     outs.push(o);
     onPartial(outs.slice());
   }
   onProgress({ step: "final" });
-  // the brief sees the first sentence of each step and the whole last step, so it can't miss the ending
-  let briefIn = outs.map((o, i) => (i === outs.length - 1 ? o : o.split(/(?<=[.!?])\s+/)[0]));
-  while (briefIn.length && promptToks(briefMessages({ beats: briefIn, title, lang })) > promptBudget) briefIn = briefIn.map((b) => trimChars(b, Math.floor(b.length * 0.85)));
-  const fresh = beats.length - cache.slice(0, beats.length).length;
-  const brief = cachedBrief && !fresh ? cachedBrief : cleanBrief(await gen(briefMessages({ beats: briefIn, title, lang }), GEN_BRIEF));
-  return { final: assembleSummary({ names, beats, outs, brief, lang }), brief, outs, beats, names, calls: fresh + (cachedBrief && !fresh ? 0 : 1) };
+  let brief = cachedBrief && !fresh ? cachedBrief : "";
+  if (!brief) {
+    // three one-sentence tasks (the small model mixes facts up when it merges parts): the start, the revelation, the end
+    const ki = beats.map((b, i) => (b.kind === "reveal" ? i : -1)).filter((i) => i >= 0);
+    const ei = beats.map((b, i) => (b.kind === "end" ? i : -1)).filter((i) => i >= 0);
+    const parts = [[0], ki.length ? ki : [Math.max(0, beats.length - 2)], ei.length ? ei : [beats.length - 1]].map((ix) => ix.map((i) => outs[i]).filter(Boolean).join(" "));
+    const lines = [];
+    for (const p of parts) {
+      if (!p) continue;
+      const own = p.split(/(?<=[.!?])\s+/)[0];
+      const bad = (t) => !t || t.length < 15 || unknownNumbers(t, body).length > 0 || unknownNames(t, body).length > 0 || wrongLanguage(t, lang);
+      let t = cleanBeat(await ask(oneLineMessages({ text: p, lang }), GEN_ONE), 1);
+      if (bad(t)) t = cleanBeat(await ask(oneLineMessages({ text: p, lang, strict: true }), { ...GEN_ONE, temperature: 0 }), 1);
+      lines.push(bad(t) ? own : t); // never absurd: the step's own first sentence
+    }
+    brief = lines.join(" ");
+  }
+  return { final: assembleSummary({ names, beats, outs, brief, lang }), brief, outs, beats, names, calls };
 }
-const cleanBrief = (t) => String(t || "").split(/\n+/).map((l) => l.replace(/^\s*(?:\d+[.)]|[-*•])\s*/, "").trim()).filter(Boolean).join(" ").replace(/(^|\s)-\s+/g, "$1").replace(/^\s*(?:\*\*)?(?:en bref|résumé|summary)\s*:?\s*(?:\*\*)?\s*/i, "").split(/(?<=[.!?])\s+/).slice(0, 4).join(" ").trim();
+const cleanBrief = (t) => String(t || "").replace(/\*{0,2}\s*(?:Début|Moment clé|Fin|Beginning|Key moment|Ending|Anfang|Wendepunkt|Ende)\s*:\s*\*{0,2}\s*/g, "").split(/\n+/).map((l) => l.replace(/^\s*(?:\d+[.)]|[-*•])\s*/, "").trim()).filter(Boolean).join(" ").replace(/(^|\s)-\s+/g, "$1").replace(/^\s*(?:\*\*)?(?:en bref|résumé|summary)\s*:?\s*(?:\*\*)?\s*/i, "").split(/(?<=[.!?])\s+/).slice(0, 4).join(" ").trim();
 export function assembleSummary({ names, beats, outs, brief, lang = "fr" }) {
   const H = { fr: ["En bref", "Personnages", "L'histoire, étape par étape"], en: ["In short", "Characters", "The story, step by step"], de: ["Kurz gesagt", "Figuren", "Die Geschichte, Schritt für Schritt"] }[lang] || ["En bref", "Personnages", "L'histoire, étape par étape"];
   const parts = [];

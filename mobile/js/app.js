@@ -1097,7 +1097,7 @@ async function answerBookAi(question, b, lang) {
       bubble.insertAdjacentHTML("beforeend", `<p>${esc(state.gpu?.ok ? t.noAi : t.noGpu)}</p>${markdown(s.markdown)}<div class="meta answer-meta">${esc(lang === "en" ? "📖 From your imported book, no AI" : "📖 Extrait de ton livre importé, sans IA")}</div>`);
       return;
     }
-    const key = `beats1:${b.section}:${st.from}-${st.to}:${state.modelKey}`; // "beats1": old map-reduce summaries are not reused
+    const key = `beats2:${b.section}:${st.from}-${st.to}:${state.modelKey}`; // "beats2": older summaries are not reused
     book.sums ||= {};
     const box = document.createElement("div"); box.className = "ai-explain"; bubble.append(box);
     const prog = document.createElement("p"); prog.className = "loading-note"; box.append(prog);

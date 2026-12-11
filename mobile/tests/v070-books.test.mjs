@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import {
   fold, titleSim, mentionScore, findSectionInQuestion, cleanBookPages, detectTocSections, bookIntent, chunkSection, paragraphsOf,
   mapMessages, reduceMessages, groupPartials, retrieve, partialOk, unknownNames, printedNumber, functionShare, trimRepeatedSections, summarizeSection, chunkCharsFor, unknownNumbers,
-  storyNames, keyBeats, beatMessages, cleanBeat, wrongLanguage, summarizeBeats, assembleSummary,
+  storyNames, keyBeats, beatMessages, cleanBeat, wrongLanguage, summarizeBeats, assembleSummary, cleanStoryText,
 } from "../js/bookmode.js";
 import { estimateTokens } from "../js/budget.js";
 import { MAX_PDF_PAGES } from "../js/attach.js";
@@ -233,12 +233,13 @@ for (const budget of [900, 650]) {
   test(`summarizeBeats: every prompt fits the app budget (${budget}), ~1 call per scene + 1, the ending reaches "En bref", cache resumes`, async () => {
     const t = story().repeat(3);
     const seen = [];
-    const gen = async (msgs) => { seen.push(estimateTokens(msgs.map((x) => x.content).join("\n")) + 12); return /Résume toute/.test(msgs[1].content) ? "Lina et Marco partent ensemble." : `Lina parle avec Marco (étape ${seen.length}). Ils cherchent le bateau.`; };
+    const gen = async (msgs) => { seen.push(estimateTokens(msgs.map((x) => x.content).join("\n")) + 12); return /une seule phrase/.test(msgs[1].content) ? "Lina et Marco cherchent le bateau ensemble." : `Lina parle avec Marco (étape ${seen.length}). Ils cherchent le bateau.`; };
     const r = await summarizeBeats({ text: t, title: "Test", promptBudget: budget, gen });
     assert.ok(Math.max(...seen) <= budget, `${Math.max(...seen)} ≤ ${budget}`);
-    assert.equal(r.calls, r.beats.length + 1);
+    assert.equal(r.calls, r.beats.length + 3, "one call per step + 3 one-sentence calls for En bref");
     assert.ok(r.beats.length >= 4 && r.beats.length <= 10);
-    assert.match(r.final, /\*\*En bref\*\* — Lina et Marco partent ensemble\./);
+    assert.match(r.final, /\*\*En bref\*\* — Lina et Marco cherchent le bateau ensemble\./);
+    assert.ok(r.beats.at(-1).kind === "end");
     assert.match(r.final, /\*Fin\*/);
     const again = await summarizeBeats({ text: t, title: "Test", promptBudget: budget, gen: async () => { throw new Error("no AI call expected"); }, cache: r.outs, brief: r.brief });
     assert.equal(again.calls, 0);
@@ -251,4 +252,35 @@ test("assembleSummary: a step the small model wrote twice is shown once", () => 
   const f = assembleSummary({ names: [{ name: "Lina" }], beats, outs: ["Lina part.", "Lina part.", "Lina revient."], brief: "Lina part et revient.", lang: "fr" });
   assert.equal((f.match(/Lina part\./g) || []).length, 1);
   assert.match(f, /\*Fin\*\n- Lina revient\./);
+});
+
+test("OCR cleanup before the AI reads a story: footnotes, footnote marks, '4' for 'à', junk tokens, margin numbers", () => {
+  const t = cleanStoryText("320 «Moi, je pars.\nil revint } 325 le soir\n1. Allusion à un poème de Baudelaire :\n«Là, tout n'est qu'ordre et beauté.»\nelle refoula à grand-peine 4 grand-peine ses larmes? et lut les Veda! dans Neagittayemi,5tlgtaea L'après-midi, score 227/046 au XXI° siècle, le 19ème jour.");
+  assert.ok(!/Allusion|ordre et beauté|320|325|5tlgtaea|Neagittayemi|\?|!/.test(t), t);
+  assert.match(t, /à grand-peine à grand-peine ses larmes et lut les Veda dans L'après-midi/);
+  for (const k of ["227/046", "XXI°", "19ème"]) assert.ok(t.includes(k), k);
+  // real 1.5B output turned OCR "concu" into « J'ai été con » : ç read as c is repaired first
+  assert.equal(cleanStoryText("J'ai été concu, il a recu un garcon, la maison, la reconnaissance."), "J'ai été conçu, il a reçu un garçon, la maison, la reconnaissance.");
+});
+
+test("beats: the END of the story always reaches the AI word for word, and a first-person revelation late in the story gets its own step", () => {
+  const filler = (k, w) => Array.from({ length: k }, (_, i) => `Le vent soufflait sur la plaine grise et les arbres pliaient, ${w} ${i}.`).join(" ");
+  const t = [filler(30, "matin"), "«Je dois te dire la vérité, dit Marco à Lina. Nous avons volé la carte, mon père et moi. Nous sommes partis la nuit et nous avons menti à tout le village.»", filler(20, "soir"), "Lina apprit enfin que tout cela était un test de courage. Elle avait réussi l'examen."].join(" ");
+  const b = keyBeats(t, { charsPerScene: 300, maxSentences: 2, endChars: 300, revealChars: 400 });
+  const end = b.at(-1), rev = b.find((x) => x.kind === "reveal");
+  const revText = b.filter((x) => x.kind === "reveal").map((x) => x.text).join("\n");
+  assert.equal(end.kind, "end"); assert.equal(end.label, "Fin");
+  assert.match(b.filter((x) => x.kind === "end").map((x) => x.text).join("\n"), /test de courage\.\nElle avait réussi l'examen\.$/);
+  assert.ok(rev && /volé la carte/.test(revText), `revelation step: ${revText}`);
+  assert.ok(b.indexOf(rev) < b.indexOf(end));
+});
+
+test("En bref: an invented year (real 0.5B: « en 1840 ») is retried with a stricter prompt, then replaced by the step's own sentence", async () => {
+  const t = Array.from({ length: 40 }, (_, i) => `Lina marchait près de la mer avec Marco, jour ${i}.`).join(" ") + " Lina et Marco trouvèrent enfin le bateau perdu dans la grotte.";
+  const asks = [];
+  const gen = async (msgs) => { if (/une seule phrase/.test(msgs[1].content)) { asks.push(msgs[1].content); return "L'histoire se passe en 1840 à Paris."; } return "Lina marche avec Marco. Ils trouvent le bateau perdu dans la grotte."; };
+  const r = await summarizeBeats({ text: t, title: "Test", promptBudget: 650, gen });
+  assert.ok(asks.some((a) => /Aucun nombre/.test(a)), "stricter retry");
+  assert.ok(!/1840|Paris/.test(r.brief), r.brief);
+  assert.match(r.brief, /^Lina marche avec Marco\./);
 });
