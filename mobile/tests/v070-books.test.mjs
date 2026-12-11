@@ -173,3 +173,9 @@ test("real 0.5B output: invented dates/ages (\"née en 2005\", \"18 ans\") are f
   const red = reduceMessages({ partials: ["a"], title: "t" });
   assert.match(red[1].content, /n'ajoute aucune date, aucun âge/);
 });
+
+test("real 0.5B output: copied instructions after the headings are removed", () => {
+  const t = "**Contexte** (2 phrases : où, quand, la situation de départ)\n\nEmna travaille.\n\n**Fin et thème** (2 ou 3 phrases : utilise LA TOUTE FIN DU RÉCIT ; ce que le récit veut montrer)\nElle pleure.";
+  const r = trimRepeatedSections(t).text;
+  assert.ok(!/phrases :/.test(r) && /\*\*Contexte\*\*/.test(r) && /Elle pleure/.test(r), r);
+});

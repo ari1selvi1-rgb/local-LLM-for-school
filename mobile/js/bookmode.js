@@ -360,7 +360,8 @@ export function unknownNames(summary, source) {
 
 /** A small model that writes the 4-heading summary, then starts it all over again: keep the first complete pass. */
 export function trimRepeatedSections(text) {
-  const t = String(text || "");
+  // the 0.5B sometimes copies the instructions after a heading: "**Contexte** (2 phrases : où, quand…)" → "**Contexte**"
+  const t = String(text || "").replace(/(\*\*[^*\n]{3,30}\*\*)\s*:?\s*\((?:\d|les |utilise|the |use |je |one|\w+ phrases?)[^)\n]{0,140}\)/gi, "$1");
   const re = /\*\*\s*(Contexte|Setting|Ausgangslage)\s*\*\*/gi;
   const hits = [...t.matchAll(re)];
   if (hits.length < 2) return { text: t, cut: false };
