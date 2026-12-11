@@ -272,3 +272,14 @@ Tesseract language data (Apache-2.0 data, packaged by @tesseract.js-data under M
 - New **solver for systems of linear inequalities** (`js/ineqsys.js`), for inputs like "{2x-1>3; x+4≤9}", "résous 2x-1>3 et x+4<=9" or "1 < 2x+3 <= 7". It shows the steps, says so when the sign flips, and gives the intersection, ∅ included. The answer is checked by the app.
 - Card routing fixes: "system of inequations" goes to the systems card (it used to go to the single-inequality card), "inequality" goes to Inéquations (it used to go to Développement), "équation du second degré" goes to the 2nd-degree card, and "German cases" goes to the Akkusativ card.
 - "Other concepts" check made much less strict. General words never count. Only real off-topic matter does. On 70 real Qwen2.5-0.5B answers covering 35 questions, 55 get no note, and most of the 15 notes are on answers that really are wrong.
+
+## v0.7.0 — Book mode (whole books, stories and chapters)
+
+- A PDF of more than 10 pages sent in the chat (📎) is read **in full** as a book (`Lecture du livre : page X / Y…`, one page at a time with `page.cleanup()`), kept on the phone (IndexedDB, Lessons tab) and shown as a book bar with one chip per story/chapter. Follow-up questions don't need the PDF again.
+- Stories/sections are found from the **table of contents** (short-story collections without "Chapitre N") and matched to the heading where each one really starts in the body (not the TOC mention). Classic `Chapitre/Partie/Acte` headings and PDF bookmarks still work.
+- OCR'd editions are cleaned before the AI sees them: running headers/footers with page numbers, margin line numbers, footnotes, illustration pages (OCR noise) and colour inserts bound in the middle of a story (detected from the printed page-number sequence).
+- Titles are matched accent-, case-, punctuation- and typo-tolerantly (`résume la classe de maître moda` → `La classe de maitre Moda`).
+- Summaries are **map-reduce**: the story is cut along paragraphs into pieces that keep every prompt inside the app's prompt budget (900 est. tokens, 650 in lite mode), each piece is summarised, partial summaries are merged until they fit, then one structured summary (Contexte / Personnages / Déroulement / Fin et thème). Progress: `Résumé en cours : partie i/n…`. Parts are saved as they are done (a stopped summary resumes; a finished one is instant next time).
+- Questions about a story/book use BM25-retrieved excerpts (shown with their pages). Without the AI, the extractive key-sentence summary is shown.
+- AI text is never hidden: labelled "🤖 IA (peut se tromper)", with the amber "À vérifier" note when it names people/places that are not in the book.
+- Tests: `tests/v070-books.test.mjs` (synthetic fixtures only; no copyrighted text in the repo).

@@ -5,6 +5,7 @@ import {
 } from "./book.js";
 import { titleFromName, UserError } from "./importers.js";
 import { chunkPages } from "./chunking.js";
+import { detectTocSections, cleanBookPages, bookIntent, chunkSection, retrieve } from "./bookmode.js";
 
 export const MAX_BOOK_BYTES = 80 * 1024 * 1024;
 const BATCH = 20;
@@ -52,7 +53,7 @@ export function createBooks(ctx) {
   }
 
   // ---------- import ----------
-  async function importBook(file, msg, { getPdfjs, ocrWorker, confirmOcr }) {
+  async function importBook(file, msg, { getPdfjs, ocrWorker, confirmOcr, onProgress = null }) {
     if (file.size > MAX_BOOK_BYTES) throw new UserError(`${file.name}: file is too big for a phone (max ${MAX_BOOK_BYTES / 1048576} MB).`);
     const lib = await getPdfjs();
     const id = store.newId();
@@ -81,7 +82,8 @@ export function createBooks(ctx) {
         onProgress: (i, total) => {
           barEl.max = total; barEl.value = i;
           barTxt.textContent = scanned ? `OCR page ${i}/${total}… (scanned book: slow, ~10 s per page)` : `Reading page ${i}/${total}…`;
-          setMsg(msg, barTxt.textContent);
+          if (msg) setMsg(msg, barTxt.textContent);
+          onProgress?.(i, total, scanned);
         },
       }).catch((e) => { throw e; });
       await flush();
@@ -89,7 +91,12 @@ export function createBooks(ctx) {
       const textChars = res.pages.reduce((a, p) => a + p.text.length, 0);
       if (textChars < 200) throw new UserError(`${file.name}: no readable text found${scanned ? " (even with OCR)" : ""}.`);
       barTxt.textContent = "Looking for chapters…";
-      const det = detectChapters(res.pages, res.outline);
+      let det = detectChapters(res.pages, res.outline);
+      // v0.7.0: a table of contents whose titles come back as headings in the body (short-story collections like
+      // "Nouvelle Vie™ et autres récits": the stories have no "Chapitre N" heading) wins over numbered-line noise.
+      const toc = det.method === "outline" ? null : detectTocSections(res.pages);
+      const strongChapters = det.method === "pattern" && det.family === "chapter" && det.chapters.length >= 3;
+      if (toc && !strongChapters) det = { method: "toc", chapters: toc.sections.map((x, k) => ({ id: k + 1, title: x.title, page: x.page, line: x.line })), tocPage: toc.tocPage };
       const pages = res.pages.map((p) => ({ page: p.page, text: p.text }));
       const chunks = chunkPages(pages);
       const lesson = await store.addLesson({ title, subject: $("subject").value.trim(), source: "book", pages, chunks, textLimit: 40000 });
@@ -179,6 +186,15 @@ export function createBooks(ctx) {
     const books = candidates(await store.listBooks());
     if (!books.length) return null;
     const f = question.toLowerCase().normalize("NFKD").replace(/\p{M}/gu, "").replace(/[’'`]/g, "'");
+    // v0.7.0: a story/chapter named in the question ("résume La classe de maître moda"), accents/typos tolerated
+    const pick0 = books.find((b) => f.includes(b.title.toLowerCase().normalize("NFKD").replace(/\p{M}/gu, ""))) || books[0];
+    const intent = bookIntent(question, pick0.chapters);
+    if (intent?.kind === "list") return { markdown: chapterListMarkdown(pick0, lang), book: pick0 };
+    if (intent && (intent.kind === "summary" || intent.kind === "question") && intent.section >= 0) {
+      return { ai: intent.kind, book: pick0, section: intent.section, question };
+    }
+    if (intent?.kind === "book-summary") return { ai: "book-summary", book: pick0, section: -1, question };
+    if (intent?.kind === "question" && !WHO_RE.test(f.replace(/\?+$/, "").trim())) return { ai: "question", book: pick0, section: -1, question };
     const ref = parseChapterRef(question);
     const pickBook = (q) => books.find((b) => f.includes(b.title.toLowerCase().normalize("NFKD").replace(/\p{M}/gu, ""))) || books[0];
     if (LIST_WORDS.test(f) || /\b(chapitres|chapters|kapitel)\b/.test(f) && /\b(liste|list|quels|combien|how many|which)\b/.test(f)) {
@@ -227,5 +243,47 @@ export function createBooks(ctx) {
     return null;
   }
 
-  return { importBook, renderPanel, answer, chapterSummary, pagesOf };
+  // ---------- v0.7.0: clean text of a section, chunks, retrieval ----------
+  const cleanCache = new Map();
+  async function cleanPagesOf(book) {
+    if (!cleanCache.has(book.id)) {
+      const m = await pagesOf(book);
+      const list = [...m].sort((a, b) => a[0] - b[0]).map(([page, text]) => ({ page, text }));
+      cleanCache.set(book.id, new Map(cleanBookPages(list).map((p) => [p.page, p])));
+      if (cleanCache.size > 2) cleanCache.delete(cleanCache.keys().next().value);
+    }
+    return cleanCache.get(book.id);
+  }
+  /** {title, from, to, text, pages:[{page,text}]} of section i (cleaned: no headers, page numbers, illustrations, inserts). */
+  async function sectionText(book, i) {
+    const raw = await chapterList(book, i);
+    const clean = await cleanPagesOf(book);
+    const pages = [];
+    for (const p of raw) {
+      const c = clean.get(p.page);
+      if (!c || c.junk) continue;
+      // first page: keep the cleaned text from the chapter's heading on
+      let text = c.text;
+      if (p === raw[0] && book.chapters[i].line > 0) { const first = p.text.split("\n")[0].trim(); const k = text.indexOf(first); if (k > 0) text = text.slice(k); }
+      if (text.trim()) pages.push({ page: p.page, text });
+    }
+    return { title: book.chapters[i].title, from: pages[0]?.page ?? raw[0]?.page, to: pages[pages.length - 1]?.page ?? raw[raw.length - 1]?.page, text: pages.map((p) => p.text).join("\n"), pages };
+  }
+  /** Passages for a question about the book (or one section): BM25 over ~900-char pieces. */
+  async function excerpts(book, question, section = -1, k = 3) {
+    const idx = section >= 0 ? [section] : book.chapters.map((_, j) => j);
+    const passages = [];
+    if (!idx.length) {
+      const clean = await cleanPagesOf(book);
+      for (const p of clean.values()) if (!p.junk) for (const t of chunkSection(p.text, 900)) passages.push({ page: p.page, text: t });
+    }
+    for (const j of idx) {
+      const st = await sectionText(book, j);
+      for (const p of st.pages) for (const t of chunkSection(p.text, 900)) passages.push({ page: p.page, text: t });
+    }
+    return retrieve(question, passages, k);
+  }
+  async function saveBook(book) { await store.putBook(book); }
+
+  return { importBook, renderPanel, answer, chapterSummary, pagesOf, sectionText, excerpts, saveBook };
 }

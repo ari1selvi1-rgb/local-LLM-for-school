@@ -9,6 +9,7 @@ import { checkAi, numbersOk } from "./aicheck.js";
 import { DEVICES, TIERS, deviceById, guessDevice, tierOf, modelsForTier, guardModel, mustUnloadForOcr, migrateSettings } from "./devices.js";
 import { attachKind, attachError, cleanOcr, solveFromText, combinedQuestion, ocrLangsFor, MAX_PDF_PAGES, MAX_OCR_PDF_PAGES, wantsCorrection, correctionBody, ocrQuality } from "./attach.js";
 import { createBooks, MAX_BOOK_BYTES } from "./bookui.js";
+import { chunkSection, mapMessages, reduceMessages, mergeMessages, groupPartials, partialOk, unknownNames, questionMessages, GEN_MAP, GEN_REDUCE, GEN_ANSWER, trimRepeatedSections, summarizeSection } from "./bookmode.js";
 import { BUILD } from "./build.js";
 import { FEEDBACK_EMAIL, fbT, fbLang, techInfo, composeFeedback } from "./feedback.js";
 import { cleanQuiz, offlineCards, parseJsonLoose } from "./quiz.js";
@@ -19,7 +20,7 @@ import * as llm from "./llm.js";
 import { tr, langFrom, errorKey, errorDetail } from "./errors.js";
 import { detectLanguage } from "./lang.js";
 
-export const APP_VERSION = "0.6.2";
+export const APP_VERSION = "0.7.0";
 const $ = (id) => document.getElementById(id);
 const base = new URL("..", import.meta.url); // the app folder, works under any path (GitHub Pages)
 const asset = (p) => new URL(p, base).href;
@@ -1070,6 +1071,112 @@ function explainCard(question, card, lang, shown, box, button) {
   });
 }
 
+// ---------- v0.7.0: book mode with the AI (chunked map-reduce summary, questions on retrieved excerpts) ----------
+const BK = {
+  fr: { part: (i, n) => `Résumé en cours : partie ${i}/${n}…`, merge: "Je rassemble les parties…", final: "J'écris le résumé final…", head: "📖 Résumé", pages: "pages", noAi: "Pour un vrai résumé de ce récit, il faut l'IA : télécharge-la dans l'onglet AI. En attendant, voici les phrases clés extraites du livre :", noGpu: "L'IA ne peut pas fonctionner sur cet appareil. Voici les phrases clés extraites du livre :", meta: "Résumé écrit par l'IA à partir du texte du livre, partie par partie : vérifie avec le livre.", cached: "(résumé déjà fait, gardé sur ton téléphone)", parts: "Résumé partie par partie", q: "Je cherche dans le livre…", qMeta: "Réponse de l'IA à partir des extraits du livre ci-dessus.", ex: "Extraits du livre utilisés", stopped: "Résumé arrêté." },
+  en: { part: (i, n) => `Summarising: part ${i}/${n}…`, merge: "Putting the parts together…", final: "Writing the final summary…", head: "📖 Summary", pages: "pages", noAi: "A real summary of this story needs the AI: download it in the AI tab. Meanwhile, here are the key sentences from the book:", noGpu: "The AI can't run on this device. Here are the key sentences from the book:", meta: "Summary written by the AI from the book's text, part by part: check it against the book.", cached: "(already summarised, kept on your phone)", parts: "Part-by-part summary", q: "Searching the book…", qMeta: "AI answer based on the book excerpts above.", ex: "Book excerpts used", stopped: "Summary stopped." },
+};
+const bkT = (lang) => (lang === "en" ? BK.en : BK.fr);
+async function bookGen(messages, gen, onTok) {
+  const id = await llm.resolveModelId(state.modelKey, state.f16);
+  return llm.streamChat(messages, onTok || (() => {}), { id, gen, stopWhen: isLooping });
+}
+async function answerBookAi(question, b, lang) {
+  const t = bkT(lang);
+  const book = b.book;
+  state.lastCard = null; state.lastMath = null; state.lastPhys = null;
+  const L = lang === "en" ? "en" : lang === "de" ? "de" : "fr";
+  if (b.ai === "summary") {
+    const st = await books.sectionText(book, b.section);
+    const head = `<p><b>${esc(t.head)} — ${esc(st.title)}</b> <span class="meta">(${esc(book.title)}, ${t.pages} ${st.from}–${st.to})</span></p>`;
+    const bubble = addBubble("ai book book-ai", head);
+    bubble.dataset.book = book.id; bubble.dataset.section = String(b.section);
+    state.history.push({ role: "user", content: question });
+    if (!state.gpu?.ok || !cached()) {
+      const s = await books.chapterSummary(book, b.section, L === "en" ? "en" : "fr");
+      bubble.insertAdjacentHTML("beforeend", `<p>${esc(state.gpu?.ok ? t.noAi : t.noGpu)}</p>${markdown(s.markdown)}<div class="meta answer-meta">${esc(lang === "en" ? "📖 From your imported book, no AI" : "📖 Extrait de ton livre importé, sans IA")}</div>`);
+      return;
+    }
+    const key = `${b.section}:${st.from}-${st.to}:${state.modelKey}`;
+    book.sums ||= {};
+    const box = document.createElement("div"); box.className = "ai-explain"; bubble.append(box);
+    const prog = document.createElement("p"); prog.className = "loading-note"; box.append(prog);
+    try {
+      let partials = book.sums[key]?.partials;
+      let final = book.sums[key]?.final;
+      if (!final) {
+        const id = await llm.resolveModelId(state.modelKey, state.f16);
+        const res = await summarizeSection({
+          text: st.text, title: st.title, lang: L, book: book.title, promptBudget: llm.promptBudget(id),
+          gen: async (msgs, gen) => trimLoop(await bookGen(msgs, gen, (full) => { if (gen === GEN_REDUCE) prog.textContent = `⏳ ${t.final} (${full.split(/\s+/).length})`; })).text,
+          onProgress: ({ step, i, n }) => { prog.textContent = `⏳ ${step === "part" ? t.part(i, n) : step === "merge" ? `${t.merge} ${i}/${n}` : t.final}`; },
+          cache: book.sums[key]?.partials || [],
+          onPartial: (list) => { book.sums[key] = { partials: list }; books.saveBook(book).catch(() => {}); }, // a stopped summary goes on where it stopped
+        });
+        partials = res.partials; final = res.final;
+        if (isDegenerate(final)) { const again = trimRepeatedSections(trimLoop(await bookGen(reduceMessages({ partials: res.notes, title: st.title, lang: L, book: book.title }), { ...GEN_REDUCE, temperature: 0.6, repetition_penalty: 1.18 })).text).text; if (again.trim() && !isDegenerate(again)) final = again; }
+        book.sums[key] = { partials, final, at: Date.now() }; await books.saveBook(book);
+      }
+      const odd = unknownNames(final, st.text);
+      const junk = aiGarbage(final);
+      if (junk) aiUnavailable(box, lang, junk, final);
+      else showAi(box, lang, final, { doubt: odd.length ? `names not in the book: ${odd.slice(0, 4).join(", ")}` : isDegenerate(final) ? "degenerate" : "", meta: `${t.meta}${book.sums[key]?.at && partials ? "" : ""}`, book: true });
+      box.insertAdjacentHTML("beforeend", `<details class="book-parts"><summary>${esc(t.parts)} (${partials.length})</summary><ol>${partials.map((p) => `<li>${esc(p)}</li>`).join("")}</ol></details>`);
+      state.history.push({ role: "assistant", content: `[${st.title}] ${final.slice(0, 400)}` });
+    } catch (e) {
+      explainFailed(e, box, null, lang);
+    } finally {
+      bubble.insertAdjacentHTML("beforeend", `<div class="meta answer-meta">📖 ${esc(t.meta)}</div>`);
+      state.engine = llm.isLoaded() ? llm.getSession().engine : null; state.engineId = llm.currentEngineId();
+      state.loading = llm.isLoading(); updateStatus(); renderAi();
+    }
+    return;
+  }
+  // a question about the book / a story: retrieved excerpts, then the AI answers from them
+  const ex = await books.excerpts(book, question, b.section, 3);
+  const exHtml = `<details class="read-text"><summary>📖 ${esc(t.ex)} (${ex.map((e) => `p. ${e.page}`).join(", ")})</summary>${ex.map((e) => `<p class="meta">p. ${e.page}</p><blockquote>${esc(e.text)}</blockquote>`).join("")}</details>`;
+  const bubble = addBubble("ai book book-ai", `<p><b>📖 ${esc(book.title)}${b.section >= 0 ? ` › ${esc(book.chapters[b.section].title)}` : ""}</b></p>${exHtml}`);
+  bubble.dataset.book = book.id;
+  state.history.push({ role: "user", content: question });
+  if (!state.gpu?.ok || !cached()) { bubble.insertAdjacentHTML("beforeend", `<p class="hint">${esc(state.gpu?.ok ? t.noAi.split(".")[0] + "." : t.noGpu.split(".")[0] + ".")}</p><div class="meta answer-meta">${esc(lang === "en" ? "📖 From your imported book, no AI" : "📖 Extrait de ton livre importé, sans IA")}</div>`); return; }
+  const box = document.createElement("div"); box.className = "ai-explain"; bubble.append(box);
+  await runExplain({ box, button: null, messages: questionMessages({ question, excerpts: ex, title: book.title, lang: L }), lang, title: t.head, meta: t.qMeta, validate: (text) => { const odd = unknownNames(text, ex.map((e) => e.text).join(" ") + " " + question); return odd.length > 1 ? { ok: false, reason: "names not in the excerpts", detail: odd.slice(0, 3).join(", ") } : { ok: true }; }, hiddenText: () => "", book: true, shallowRetry: false });
+  bubble.insertAdjacentHTML("beforeend", `<div class="meta answer-meta">📖 ${esc(t.qMeta)}</div>`);
+}
+
+/** v0.7.0: the book bar after a book is read in the chat: what was found + one chip per story/chapter. */
+function bookLoadedBubble(book, lang) {
+  const fr = lang !== "en";
+  const kind = book.method === "toc" ? (fr ? "récits / sections" : "stories / sections") : (fr ? "chapitres" : "chapters");
+  const chips = book.chapters.map((c, i) => `<button type="button" class="near-card book-chip" data-i="${i}">📖 ${esc(c.title)} <small>p. ${c.page}</small></button>`).join("");
+  const b = addBubble("ai book book-loaded", `<p><b>📚 ${fr ? "Livre chargé" : "Book loaded"} : ${esc(book.title)}</b></p><p class="meta">${book.numPages} pages · ${book.chapters.length} ${kind} ${fr ? "détectés" : "found"}${book.partial ? ` · ⚠️ ${book.readPages}/${book.numPages}` : ""}</p>${book.chapters.length ? `<p class="hint">${fr ? "Touche un titre pour le résumer, ou pose ta question sur le livre." : "Tap a title to summarise it, or ask about the book."}</p><div class="near">${chips}</div>` : `<p class="hint">${fr ? "Je n'ai pas trouvé de chapitres : ajoute-les dans l'onglet Lessons (✏️)." : "No chapters found: mark them in the Lessons tab (✏️)."}</p>`}<p class="meta">${fr ? "Gardé sur ton téléphone (onglet Lessons) : pas besoin de le renvoyer pour la prochaine question." : "Kept on your phone (Lessons tab): no need to send it again."}</p>`);
+  b.dataset.bookLoaded = book.id;
+  b.querySelectorAll(".book-chip").forEach((el) => (el.onclick = () => submitQuestion(`${fr ? "Résume" : "Summarise"} « ${book.chapters[Number(el.dataset.i)].title} »`)));
+  return b;
+}
+/** v0.7.0: a PDF sent in the chat that is a book (more than MAX_PDF_PAGES pages) is read in full and kept, then the question is answered on it. */
+async function pdfPageCount(file) {
+  const lib = await getPdfjs();
+  const doc = await lib.getDocument({ data: new Uint8Array(await file.arrayBuffer()), isEvalSupported: false, useSystemFonts: true }).promise;
+  try { return doc.numPages; } finally { await doc.destroy?.(); }
+}
+async function answerBookAttachment(typed, file, lang, bubble) {
+  const fr = lang !== "en";
+  const note = bubble.querySelector(".loading-note");
+  const { book } = await books.importBook(file, null, {
+    getPdfjs, ocrWorker: bookOcrWorker,
+    confirmOcr: async (pages) => confirm(fr ? `Ce PDF est un scan (sans texte). Le lire demande la reconnaissance de texte, environ 10 secondes par page : ${pages} pages ≈ ${Math.ceil(pages * 10 / 60)} min. Continuer ?` : `This PDF is a scan. Reading it needs OCR, about 10 s per page: ${pages} pages ≈ ${Math.ceil(pages * 10 / 60)} min. Continue?`),
+    onProgress: (i, n, scanned) => { if (note) note.textContent = `📚 ${fr ? "Lecture du livre" : "Reading the book"} : page ${i} / ${n}…${scanned ? " (OCR)" : ""}`; },
+  });
+  bubble.remove();
+  await refreshLessons();
+  bookLoadedBubble(book, lang);
+  if (typed && typed.trim()) {
+    const b = await books.answer(typed, lang).catch(() => null);
+    if (b) { if (b.ai) await answerBookAi(typed, b, lang); else answerBook(typed, b, lang); }
+  }
+}
+
 /** An answer taken from an imported book: quoted sentences with pages, nothing invented. */
 function answerBook(question, b, lang) {
   const bubble = addBubble("ai card book", markdown(b.markdown));
@@ -1200,7 +1307,7 @@ async function answer(question, { forceAi = false, problem = "" } = {}) {
   if (state.hasBooks && !forceAi) {
     let b = null;
     try { b = await books.answer(question, lang); } catch (e) { console.warn("book", e); }
-    if (b) { answerBook(question, b, lang); return; }
+    if (b) { if (b.ai) await answerBookAi(question, b, lang); else answerBook(question, b, lang); return; }
   }
 
   // 0. Physics the app can check (weight, gravitation, mass of a planet, speed…), also follow-ups on it ("et sur la Lune ?").
@@ -1546,6 +1653,10 @@ async function answerAttachment(typed, file) {
       await freeMemoryForReading(lang, bubble);
       read = await ocrImage(file, (p) => setNote(`📷 ${t0.reading} ${Math.round(p * 100)}%`), ocrLangsFor(typedLang, $("ocrLangSel").value));
     } else {
+      // v0.7.0 (ARI, t174u): a whole book sent in the chat was cut to its first 10 pages / 4000 characters (cover, title
+      // page, table of contents), so "résume La classe de maître Moda" could never work. A PDF longer than that is now
+      // read in full as a book, kept on the phone, and the question is answered on the right story/chapter.
+      if (!wantsCorrection(typed) && (await pdfPageCount(file)) > MAX_PDF_PAGES) { await answerBookAttachment(typed, file, lang, bubble); return; }
       read = await readPdfAttachment(file, lang, bubble, setNote);
     }
   } catch (e) {

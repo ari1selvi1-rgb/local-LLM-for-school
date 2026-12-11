@@ -95,7 +95,7 @@ export const fbT = (lang) => FEEDBACK[fbLang(lang)];
 const kindLabel = (kind, lang) => (kind === "problem" ? fbT(lang).kindProblem : fbT(lang).kindIdea);
 
 /** Subject like "[School Helper v0.6.0] Problème : …" */
-export function feedbackSubject({ kind = "idea", version = "0.6.2", text = "", lang = "fr" } = {}) {
+export function feedbackSubject({ kind = "idea", version = "0.7.0", text = "", lang = "fr" } = {}) {
   const preview = String(text).replace(/\s+/g, " ").trim().slice(0, 60);
   const head = `[School Helper v${version}] ${kindLabel(kind, lang)}`;
   return preview ? `${head} : ${preview}` : head;
@@ -143,7 +143,7 @@ function mailtoUrl(to, subject, body) {
 export function buildMailto({
   to = FEEDBACK_EMAIL,
   kind = "idea",
-  version = "0.6.2",
+  version = "0.7.0",
   text = "",
   includeTech = false,
   tech = "",

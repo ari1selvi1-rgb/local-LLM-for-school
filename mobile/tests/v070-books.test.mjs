@@ -1,0 +1,169 @@
+// v0.7.0 book mode (ARI, t174u: "it can't read books yet… he couldn't summarize 'La classe de maître moda'").
+// Synthetic fixtures only (no copyrighted text in the repo). The real 172-page book is checked outside git (see README).
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import {
+  fold, titleSim, mentionScore, findSectionInQuestion, cleanBookPages, detectTocSections, bookIntent, chunkSection, paragraphsOf,
+  mapMessages, reduceMessages, groupPartials, retrieve, partialOk, unknownNames, printedNumber, functionShare, trimRepeatedSections, summarizeSection, chunkCharsFor,
+} from "../js/bookmode.js";
+import { estimateTokens } from "../js/budget.js";
+import { MAX_PDF_PAGES } from "../js/attach.js";
+
+const prose = (who, n) => Array.from({ length: n }, (_, k) => `${who} marchait dans la rue et il pensait à la classe de son maître pendant que la pluie tombait sur la ville, phrase ${k}.`).join("\n");
+const line = (t, size = 10) => ({ t, size });
+/** A short-story collection laid out like ARI's book: TOC page, running footers with printed numbers, an illustration, a colour insert. */
+function collection() {
+  const pages = [];
+  const add = (lines) => pages.push({ page: pages.length + 1, lines, text: lines.map((l) => l.t).join("\n") });
+  add([line("PIERRE AUTEUR", 20), line("Nouvelle Vie™ et autres récits", 24)]);
+  add([line("Sommaire", 14), line("Présentation"), line("Nouvelle Vie™"), line("La classe de maitre Moda"), line("Jour de noces"), line("Ma main a couper"), line("Les fréres du G5"), line("Dossier")]);
+  add([line("Présentation", 16), ...prose("Le professeur explique que La classe de maitre Moda parle d'école", 20).split("\n").map((t) => line(t))]);
+  let printed = 10;
+  const story = (title, who, n) => {
+    for (let k = 0; k < n; k++) {
+      const body = prose(who, 25).split("\n").map((t, j) => line(j % 5 === 4 ? `${(j + 1) * 1} ${t}` : t));
+      const foot = pages.length % 2 ? line(`${title}|${printed}`, 7) : line(`${printed} |Nouvelle Vie™ et autres récits`, 7);
+      add([...(k === 0 ? [line(title, 17)] : []), ...body, foot]); printed++;
+    }
+    add([line("ah ane Ree ed nie reyteehee Hind sald oj gente af", 8), line("Bake e HA Ate aly aaah at Ama flows diedait oh Vets Beh", 8)]); printed++; // illustration (OCR noise)
+  };
+  story("Nouvelle Vie™", "Lisbeth", 4);
+  story("La classe de maitre Moda", "Emna", 5);
+  // colour insert bound in the middle (no printed number) → must not be part of the next story
+  add([line("Les grands sous-genres de la science-fiction", 14), ...prose("Le film montre un vaisseau", 10).split("\n").map((t) => line(t))]);
+  story("Jour de noces", "Julie", 3);
+  story("Ma main a couper", "Paul", 3);
+  story("Les fréres du G5", "Kalo", 3);
+  add([line("Dossier", 16), ...prose("Questions sur Emna", 10).split("\n").map((t) => line(t))]);
+  return pages;
+}
+
+test("fold + fuzzy titles: accents, case, ™, OCR typos", () => {
+  assert.equal(fold("LA CLASSE DE MAÎTRE MODA|55"), "la classe de maitre moda 55");
+  assert.ok(titleSim("La classe de maître moda", "La classe de maitre Moda") === 1);
+  assert.ok(titleSim("Les frères du G5", "Les fréres du G5") === 1);
+  assert.ok(titleSim("Ma main à couper", "Ma main a couper") === 1);
+  assert.ok(titleSim("Jour de noces", "La classe de maitre Moda") < 0.4);
+  assert.ok(mentionScore("résume La classe de maître moda", "La classe de maitre Moda") >= 0.99);
+  assert.ok(mentionScore("fais un résumé de la clase de maitre moda stp", "La classe de maitre Moda") >= 0.99, "typo 'clase'");
+});
+
+test("TOC + body: the stories of a collection are found where they START in the body, not on the TOC page", () => {
+  const pages = collection();
+  const r = detectTocSections(pages);
+  assert.ok(r, "sections found");
+  assert.equal(r.tocPage, 2);
+  const titles = r.sections.map((s) => s.title);
+  for (const t of ["Nouvelle Vie™", "La classe de maitre Moda", "Jour de noces", "Ma main a couper", "Les fréres du G5"]) assert.ok(titles.includes(t), `${t} in ${titles}`);
+  const moda = r.sections.find((s) => s.title === "La classe de maitre Moda");
+  assert.equal(pages[moda.page - 1].lines[0].t, "La classe de maitre Moda", "starts on its own heading page");
+  assert.ok(moda.page > 3, "not the TOC page, not the presentation that mentions it");
+  const next = r.sections[r.sections.indexOf(moda) + 1];
+  assert.equal(moda.endPage, next.page - 1);
+  assert.ok(!r.sections.some((s) => s.page === 2));
+});
+
+test("cleaning: running footers, printed page numbers, margin line numbers, illustrations and a colour insert are removed", () => {
+  const pages = collection();
+  const clean = cleanBookPages(pages);
+  const all = clean.map((p) => p.text).join("\n");
+  assert.ok(!/\|\s*1\d\b/.test(all), "no 'Title|12' footers");
+  assert.ok(!/Nouvelle Vie™ et autres récits$/m.test(all), "no running header");
+  assert.ok(!/^\d+ \p{Lu}/mu.test(all), "no margin line numbers");
+  assert.ok(!/reyteehee|diedait/.test(all), "illustration noise dropped");
+  assert.ok(!/sous-genres/.test(all), "colour insert dropped");
+  assert.ok(clean.find((p) => /sous-genres/.test(pages[p.page - 1].text)).insert);
+  assert.equal(printedNumber("texte\nLa classe de maitre Moda|55"), 55);
+  assert.equal(printedNumber("56 |Nouvelle Vie™ et autres récits\ntexte"), 56);
+  assert.ok(functionShare("dren (2b= iA . dnetinaé&on seek PAL eRe igri ry ewe BUA nis eee ro shay te Al aoeile fies Eh ow FIR ae ee ur af tee") < 0.12);
+  assert.ok(functionShare(prose("Emna", 3)) > 0.2);
+});
+
+test("routing: book summaries / questions / lists, never a lesson card or the correction path", () => {
+  const sections = ["Nouvelle Vie™", "La classe de maitre Moda", "Jour de noces", "Ma main a couper", "Les fréres du G5"].map((title) => ({ title }));
+  assert.deepEqual(bookIntent("résume La classe de maître moda", sections), { kind: "summary", section: 1 });
+  assert.deepEqual(bookIntent("Résume « La classe de maitre Moda »", sections), { kind: "summary", section: 1 });
+  assert.deepEqual(bookIntent("de quoi parle Jour de noces ?", sections), { kind: "summary", section: 2 });
+  assert.deepEqual(bookIntent("qui est Emna dans La classe de maître Moda ?", sections), { kind: "question", section: 1 });
+  assert.deepEqual(bookIntent("quels sont les récits du livre ?", sections), { kind: "list", section: -1 });
+  assert.deepEqual(bookIntent("fais un résumé du livre", sections), { kind: "book-summary", section: -1 });
+  const ch = ["Chapitre 1 — Le départ", "Chapitre 2 — La ville", "Chapitre 3 — Le retour"].map((title) => ({ title }));
+  assert.deepEqual(bookIntent("fais un résumé du chapitre 3", ch), { kind: "summary", section: 2 });
+  assert.equal(bookIntent("fais un résumé du chapitre 9", ch).kind, "missing");
+  assert.equal(bookIntent("c'est quoi l'IDH ?", sections), null, "a geography question stays out of book mode");
+  assert.equal(bookIntent("résume La classe de maître moda", sections, { hasBook: false }), null);
+  assert.equal(findSectionInQuestion("explique la classe grammaticale des mots", sections), -1, "one shared word is not enough");
+});
+
+test("a book sent in the chat is no longer cut to 10 pages: longer PDFs go to book mode", () => {
+  assert.equal(MAX_PDF_PAGES, 10);
+  const app = readFileSync(new URL("../js/app.js", import.meta.url), "utf8");
+  assert.match(app, /pdfPageCount\(file\)\)\s*>\s*MAX_PDF_PAGES\)\s*\{\s*await answerBookAttachment/);
+  assert.match(app, /Lecture du livre/);
+  assert.match(app, /Résumé en cours : partie/);
+  // the book check runs before maths, physics and the lesson cards
+  const i = app.indexOf("books.answer(question, lang)"), j = app.indexOf("findCard(question, { prev");
+  assert.ok(i > 0 && i < j);
+});
+
+test("chunking along paragraphs: every chunk fits the 2k context with the instructions and the answer", () => {
+  const text = Array.from({ length: 40 }, (_, k) => `Paragraphe ${k}. ${prose("Emna", 2).replace(/\n/g, " ")}`).join("\n\n");
+  const chunks = chunkSection(text, 2200);
+  assert.ok(chunks.length >= 4);
+  for (const c of chunks) assert.ok(c.length <= 2200 * 1.3);
+  assert.equal(chunks.join(" ").replace(/\s+/g, " ").length, paragraphsOf(text).join(" ").replace(/\s+/g, " ").length);
+  for (const [i, c] of chunks.entries()) {
+    const msgs = mapMessages({ chunk: c, title: "La classe de maître Moda", part: i + 1, total: chunks.length });
+    const toks = msgs.reduce((a, m) => a + estimateTokens(m.content) + 8, 0);
+    assert.ok(toks + 160 < 2048, `map prompt ${toks} tokens (app's conservative estimate) + answer < 2048`);
+    assert.match(msgs[1].content, /partie \d+ sur \d+/);
+    assert.match(msgs[0].content, /n'invente/);
+  }
+  const red = reduceMessages({ partials: ["Emna est agacée par Joao.", "Joao se fait aider."], title: "La classe de maître Moda" });
+  assert.match(red[1].content, /\*\*Contexte\*\*[\s\S]*\*\*Personnages\*\*[\s\S]*\*\*Déroulement\*\*[\s\S]*\*\*Fin et thème\*\*/);
+  const groups = groupPartials(Array.from({ length: 15 }, () => "x".repeat(300)), 2600);
+  assert.ok(groups.length >= 2 && groups.every((g) => g.join("").length <= 2700));
+});
+
+test("retrieval, guards: questions get the right excerpt; junk partials are retried; invented names are flagged, not hidden", () => {
+  const passages = [{ page: 1, text: "Emna joue avec Salomé et Anet." }, { page: 2, text: "Joao habite dans une favela au Brésil avec sa famille." }, { page: 3, text: "Maître Moda est un programme." }];
+  assert.equal(retrieve("Où habite Joao ?", passages, 1)[0].page, 2);
+  assert.equal(partialOk("").ok, false);
+  assert.equal(partialOk("Emna est agacée. Emna est agacée. Emna est agacée. Emna est agacée.").ok, false);
+  assert.equal(partialOk("Emna trouve que Joao ralentit la classe de maître Moda et elle s'en plaint.").ok, true);
+  assert.deepEqual(unknownNames("**Contexte** Emna et Joao vont à Paris.", "Emna parle à Joao."), ["Paris"]);
+});
+
+test("real 0.5B output (La classe de maître Moda): a summary that starts its 4 headings over again keeps the first pass only", () => {
+  const t = "**Contexte**\nEmna est une élève.\n\n**Personnages**\n- Emna\n\n**Déroulement**\nElle joue.\n\n**Fin et thème**\nL'école.\n\n**Contexte**\n- **Parents**: l'éducation\n\n**Personnages**\n- Emna";
+  const r = trimRepeatedSections(t);
+  assert.ok(r.cut);
+  assert.equal((r.text.match(/\*\*Contexte\*\*/g) || []).length, 1);
+  assert.match(r.text, /Fin et thème/);
+  assert.equal(trimRepeatedSections("**Contexte** a **Personnages** b").cut, false);
+});
+
+test("summarizeSection: every AI prompt fits the app's prompt budget (900, lite 650), the LAST part reaches the final summary, cache resumes", async () => {
+  const { promptTokens } = await import("../js/budget.js");
+  const text = Array.from({ length: 60 }, (_, k) => `Paragraphe ${k}. ${prose(k === 59 ? "FINALE Emna pleure" : "Emna", 2).replace(/\n/g, " ")}`).join("\n\n");
+  for (const budget of [900, 650]) {
+    const seen = [];
+    const gen = async (messages) => {
+      seen.push(promptTokens(messages));
+      const u = messages.at(-1).content;
+      if (/Voici, dans l'ordre/.test(u)) return `**Contexte**\nx\n**Fin et thème**\n${/FINALE/.test(u) ? "FINALE" : "?"}`;
+      return /FINALE/.test(u) ? "FINALE : Emna pleure à la fin du récit devant son écran." : "Emna travaille dans la classe de maître Moda avec Joao.";
+    };
+    const r = await summarizeSection({ text, title: "Test", promptBudget: budget, gen });
+    assert.ok(Math.max(...seen) <= budget, `biggest prompt ${Math.max(...seen)} ≤ ${budget}`);
+    assert.match(r.final, /FINALE/, "the ending survives the merges");
+    assert.ok(r.chunks >= Math.floor(text.length / chunkCharsFor(budget)));
+  }
+  let calls = 0;
+  const gen2 = async () => { calls++; return "Emna travaille dans la classe de maître Moda avec Joao."; };
+  const first = await summarizeSection({ text, title: "T", gen: gen2 });
+  calls = 0;
+  await summarizeSection({ text, title: "T", gen: gen2, cache: first.partials });
+  assert.ok(calls <= 4, `resumed from the saved parts (${calls} calls instead of ${first.chunks}+)`);
+});
