@@ -160,12 +160,16 @@ export function detectTocSections(pages) {
         if (pg.page === tp.page) continue;
         const pl = pg.lines?.length ? pg.lines : pg.text.split("\n").map((t) => ({ t, size: 0 }));
         let hit = -1;
-        for (let li = 0; li < Math.min(3, pl.length); li++) {
-          const raw = pl[li].t.replace(/^[^\p{L}\d]+/u, "").replace(PAGE_TAIL, "");
-          if (titleSim(raw, title) >= 0.85 && Math.abs(fold(raw).length - fold(title).length) <= 6) {
-            const big = !body || !pl[li].size || pl[li].size >= body * 1.25;
-            if (big) { hit = li; break; }
-          }
+        const strip = (t) => t.replace(/^[^\p{L}\d]+/u, "").replace(PAGE_TAIL, "");
+        const near = (raw) => titleSim(raw, title) >= 0.85 && Math.abs(fold(raw).length - fold(title).length) <= 6;
+        const isBig = (l) => !body || !l.size || l.size >= body * 1.25;
+        // a title set on two lines at the top of the page ("Vie et œuvre" / "de Pierre Bordage")
+        if (pl.length > 1 && isBig(pl[0]) && isBig(pl[1]) && near(`${strip(pl[0].t)} ${strip(pl[1].t)}`)) hit = 0;
+        for (let li = 0; hit < 0 && li < Math.min(3, pl.length); li++) {
+          if (!near(strip(pl[li].t)) || !isBig(pl[li])) continue;
+          // a smaller line under a bigger heading is a sub-heading of another section ("Avez-vous bien lu ?" › "Vie et œuvre…")
+          if (pl[li].size && pl.slice(0, li).some((l) => l.size >= pl[li].size * 1.1)) continue;
+          hit = li;
         }
         if (hit >= 0) { if (!found.some((f) => f.page === pg.page)) found.push({ title: tidyTitle(title, pl[hit].t), page: pg.page, line: hit }); break; }
       }
@@ -182,7 +186,8 @@ function tidyTitle(toc, bodyLine) {
   const t = toc.replace(/\s+/g, " ").trim();
   const b = bodyLine.replace(PAGE_TAIL, "").replace(/\s+/g, " ").trim();
   const score = (x) => (x.match(/[àâçéèêëîïôûùüÿœ™]/gi) || []).length;
-  return fold(t) === fold(b) && score(b) > score(t) ? b : t;
+  const pick = fold(t) === fold(b) && score(b) > score(t) ? b : t;
+  return pick.replace(/\bc(?=euvres?\b)/g, "œ").replace(/œeuvre/g, "œuvre").replace(/\|(?=['’]\p{L})/gu, "l").replace(/\s+/g, " ");
 }
 
 // ---------- intents ----------
@@ -426,4 +431,176 @@ function copied(out, chunk) {
 export function unknownNumbers(summary, source) {
   const src = new Set(String(source).match(/\d+/g) || []);
   return [...new Set(String(summary).match(/\b\d{2,4}\b/g) || [])].filter((n) => !src.has(n));
+}
+
+// ---------- v0.7.0 (ARI t179u: "the 0.5B needs to be reliable"): beats picked by code, tiny one-task prompts ----------
+// The small model fails at long multi-stage synthesis and copies long rubrics. So the app does the structure itself:
+// it finds the characters, cuts the story into scenes in reading order (Début / Développement / Tournant / Fin), picks the
+// key sentences of each scene, and the AI only has to say in 1–2 simple sentences what happens in ONE short excerpt.
+const NAME_STOP = new Set("Le La Les Un Une Il Elle Ils Elles On Je Tu Nous Vous Ce Cette Ces Mais Et Ou Donc Or Ni Car Puis Alors Quand Comme Si Dans En Au Aux Du Des De Pour Par Sur Sous Avec Sans Chez Son Sa Ses Leur Leurs Mon Ma Mes Ton Ta Tes Notre Votre Oui Non Ah Oh Eh Bien Tout Tous Toute Rien Personne Pourquoi Comment Combien Où Que Qui Quoi Quel Quelle Après Avant Depuis Pendant Maman Papa Monsieur Madame Noël Noél Pâques Lundi Mardi Mercredi Jeudi Vendredi Samedi Dimanche Dieu The He She They And But".split(" "));
+/** The characters (and names) of a story: capitalised words inside sentences, OCR variants merged ("Jodo" → "Joao"). */
+export function storyNames(text, max = 6) {
+  const t = String(text).replace(/\s+/g, " ");
+  const lower = new Set((t.match(/(?<![\p{L}])\p{Ll}[\p{Ll}-]{2,}/gu) || []).map((w) => fold(w)));
+  const counts = new Map();
+  const art = new Map();
+  for (const m of t.matchAll(/\b(?:le|la|les|un|une|du|des|au|aux|petit|petite|jeune)\s+(\p{Lu}[\p{Ll}]{2,})/gu)) art.set(m[1], (art.get(m[1]) || 0) + 1);
+  for (const m of t.matchAll(/(?<=[\p{Ll},;:»”)] )(\p{Lu}[\p{Ll}]{2,})(?![\p{L}'’])/gu)) {
+    const w = m[1];
+    if (NAME_STOP.has(w) || lower.has(fold(w)) || (art.get(w) || 0) >= 2) continue;
+    counts.set(w, (counts.get(w) || 0) + 1);
+  }
+  const list = [...counts].sort((a, b) => b[1] - a[1]);
+  const out = [];
+  for (const [w, c] of list) {
+    const twin = out.find((o) => o.name.length >= 4 && w.length >= 4 && lev(fold(o.name), fold(w)) <= 1);
+    if (twin) { twin.count += c; continue; }
+    out.push({ name: w, count: c });
+  }
+  return out.filter((o) => o.count >= 3).sort((a, b) => b.count - a.count).slice(0, max);
+}
+const SENT_STOP = new Set("dans pour avec sans mais elle elles avait etait sont etre avoir plus tout tous toute toutes comme meme encore deja jamais quand alors puis apres avant depuis leur leurs cette celui celle ceux aussi bien tres fait faire dit cela peut pouvait entre vers chez sous sur une des les qui que quoi dont nous vous ils lui".split(" "));
+function sentencesOfText(text) {
+  const out = [];
+  for (const p of paragraphsOf(text)) for (const s of p.split(/(?<=[.!?…»])\s+(?=[«"“—–-]?\s?\p{Lu})/u)) { const x = s.trim(); if (x) out.push(x); }
+  return out;
+}
+/**
+ * Scenes in reading order with their key sentences. scenes: how many (default from length); charsPerScene: what one AI
+ * call may read. Returns [{part, label, text}] — label is Début / Développement / Tournant / Fin.
+ */
+export function keyBeats(text, { scenes = 0, charsPerScene = 1200, names = null, lang = "fr", maxSentences = 99 } = {}) {
+  const sents = sentencesOfText(text);
+  const n = scenes || Math.max(4, Math.min(10, Math.round(String(text).length / 2800)));
+  const who = (names || storyNames(text)).map((x) => fold(x.name));
+  const words = (s) => fold(s).split(" ").filter((w) => w.length >= 4 && !SENT_STOP.has(w)).map((w) => w.replace(/(es|s|x)$/, ""));
+  // cut into n scenes of about the same length, in reading order
+  const total = sents.reduce((a, s) => a + s.length, 0);
+  const sceneOf = [];
+  let acc = 0;
+  for (const s of sents) { sceneOf.push(Math.min(n - 1, Math.floor((acc / total) * n))); acc += s.length; }
+  // TF-IDF with the scenes as documents: words that belong to THIS scene (favela, larmes, pirater…) mark what happens in it
+  const df = new Map(), tfs = Array.from({ length: n }, () => new Map());
+  sents.forEach((s, i) => { for (const w of new Set(words(s))) tfs[sceneOf[i]].set(w, (tfs[sceneOf[i]].get(w) || 0) + 1); });
+  for (const m of tfs) for (const w of m.keys()) df.set(w, (df.get(w) || 0) + 1);
+  const lastIdx = sents.map((_, i) => i).filter((i) => sceneOf[i] === n - 1);
+  const lastFrom = lastIdx.length ? lastIdx[Math.floor(lastIdx.length * 0.6)] : Infinity;
+  const score = (s, sc, i = -1) => {
+    const ws = words(s);
+    if (s.length < 35 || ws.length < 3) return -1;
+    let v = 0;
+    for (const w of new Set(ws)) v += Math.min(3, tfs[sc].get(w) || 0) * Math.log((n + 1) / (df.get(w) || 1));
+    v /= Math.pow(ws.length + 6, 0.8); // short sentences carry more facts per character
+    const f = fold(s);
+    const named = who.filter((x) => new RegExp(`\\b${x}\\b`).test(f)).length;
+    v += 0.6 * Math.min(2, named);
+    // French narration tells its EVENTS in the passé simple ("Emna convoqua", "elle coupa", "Joao eut") and its
+    // background in the imparfait: a sentence with a passé simple verb after a subject is a plot step
+    if (lang === "fr" && /\b(?:il|elle|ils|elles|on|\p{Lu}\p{Ll}+)\s+(?:ne\s+|n['’])?(?:se\s+|s['’]|lui\s+|leur\s+|l['’]|la\s+|le\s+)?\p{L}{2,}(?:a|it|ut|int|èrent|irent|urent|rent)\b/u.test(s) && !/\b\p{L}+ait\b/u.test(s.slice(0, 40))) v += 0.9;
+    if (/^[«"“—–-]/.test(s.trim()) && s.length > 70) v += 0.4; // a long line of dialogue: often a revelation
+    if (lang === "fr" && /\b(?:a|ont|est|sont|avons|ai|as|avez|suis)\s+(?:\p{L}+\s+)?\p{L}{3,}(?:é|ée|és|ées|i|is|it|u|ue|us|te|ert)\b/u.test(s)) v += 0.5; // passé composé: events told in dialogue
+    if (!named && sc !== n - 1 && !/^[«"“—–-]/.test(s.trim()) && !/\b(il|elle|ils|elles)\b/i.test(s)) v -= 0.6; // pure description
+    if (/\b(vous|votre|vos)\b/.test(f) && !named && sc !== n - 1) v -= 1.5; // narration that talks to the reader (ads, slogans)
+    if (s.length > 330) v -= 0.5;
+    if (sc === n - 1 && i >= lastFrom) v += 0.8; // the very end of the story: the outcome / twist
+    return v;
+  };
+  const L = { fr: ["Début", "Développement", "Tournant", "Fin"], en: ["Beginning", "Development", "Turning point", "Ending"], de: ["Anfang", "Entwicklung", "Wendepunkt", "Ende"] }[lang] || ["Début", "Développement", "Tournant", "Fin"];
+  const out = [];
+  for (let part = 0; part < n; part++) {
+    const ranked = sents.map((s, i) => ({ s, i })).filter((x) => sceneOf[x.i] === part).map((x) => ({ ...x, v: score(x.s, part, x.i) })).filter((x) => x.v > 0).sort((a, b) => b.v - a.v);
+    const pick = [];
+    let len = 0;
+    for (const x of ranked) {
+      const s = x.s.length > 330 ? `${x.s.slice(0, x.s.lastIndexOf(" ", 320))} …` : x.s;
+      if (len + s.length > charsPerScene || pick.length >= maxSentences) continue;
+      pick.push({ ...x, s }); len += s.length + 1;
+    }
+    pick.sort((a, b) => a.i - b.i);
+    out.push({ part: part + 1, label: L[Math.min(3, Math.floor((part * 4) / n))], text: pick.map((x) => x.s).join("\n") });
+  }
+  return out;
+}
+export const GEN_BEAT = { temperature: 0.1, top_p: 0.9, frequency_penalty: 0.2, presence_penalty: 0, repetition_penalty: 1.1, max_tokens: 90 };
+/** One tiny task: what happens in this excerpt, in 1–2 simple sentences, with the names. */
+export function beatMessages({ excerpt, lang = "fr" }) {
+  const lines = String(excerpt).split(/\n+/).map((l, i) => `${i + 1}. ${l}`).join("\n");
+  const P = {
+    fr: { sys: "Tu réécris des phrases d'un livre en français simple. Tu n'inventes rien.", ask: `Phrases d'un livre :\n${lines}\n\nRéécris-les en 2 phrases simples et courtes. Garde les prénoms.` },
+    en: { sys: "You rewrite sentences from a book in simple English. You invent nothing.", ask: `Sentences from a book:\n${lines}\n\nRewrite them as 2 short, simple sentences. Keep the names.` },
+    de: { sys: "Du schreibst Sätze aus einem Buch in einfaches Deutsch um. Du erfindest nichts.", ask: `Sätze aus einem Buch:\n${lines}\n\nSchreib sie in 2 kurzen, einfachen Sätzen um. Behalte die Namen.` },
+  }[lang] || { sys: "", ask: "" };
+  return [{ role: "system", content: P.sys }, { role: "user", content: P.ask }];
+}
+/** Sentences of an AI beat: list numbers and quotes removed, at most 3 sentences (≈ 320 characters). */
+export function cleanBeat(t) {
+  let s = String(t || "").replace(/^\s*(?:\*\*)?(?:extrait|excerpt|auszug|résumé|summary)\s*:?\s*(?:\*\*)?\s*/i, "");
+  s = s.split(/\n+/).map((l) => l.replace(/^\s*(?:\d+[.)]|[-*•])\s*/, "").replace(/^[«"“]\s*|\s*[»"”]$/g, "").trim()).filter((l) => l.length > 2).join(" ").replace(/\s+/g, " ").trim();
+  const parts = s.split(/(?<=[.!?])\s+/).filter((x) => x.length > 2);
+  let out = "";
+  for (const x of parts.slice(0, 3)) { if (out && out.length + x.length > 320) break; out = out ? `${out} ${x}` : x; }
+  return out;
+}
+/** The small model sometimes switches language (Portuguese, Spanish, English) on a French book. */
+export function wrongLanguage(t, lang = "fr") {
+  const w = ` ${fold(t)} `;
+  if (lang !== "fr") return false;
+  const fr = (w.match(/ (le|la|les|et|est|une|des|du|que|qui|il|elle|dans|pour|pas) /g) || []).length;
+  const other = (w.match(/ (os|com|nao|uma|para|em|dos|das|the|and|el|los|con|una) /g) || []).length + (/[ãõ]/.test(t) ? 3 : 0);
+  return other >= 2 && other >= fr / 2;
+}
+export const GEN_BRIEF = { temperature: 0.2, top_p: 0.9, frequency_penalty: 0.3, presence_penalty: 0, repetition_penalty: 1.1, max_tokens: 150 };
+export function briefMessages({ beats, title = "", lang = "fr" }) {
+  const lines = beats.map((b) => `- ${b}`).join("\n");
+  const P = {
+    fr: { sys: "Tu résumes des histoires en français simple. Tu n'inventes rien.", ask: `Voici ce qui se passe dans l'histoire « ${title} », dans l'ordre :\n${lines}\n\nRésume toute l'histoire en 3 phrases simples. La dernière phrase dit comment l'histoire finit.` },
+    en: { sys: "You summarise stories in simple English. You invent nothing.", ask: `Here is what happens in “${title}”, in order:\n${lines}\n\nSummarise the whole story in 3 simple sentences. The last sentence says how it ends.` },
+    de: { sys: "Du fasst Geschichten in einfachem Deutsch zusammen. Du erfindest nichts.", ask: `Das passiert in „${title}“, der Reihe nach:\n${lines}\n\nFasse die ganze Geschichte in 3 einfachen Sätzen zusammen. Der letzte Satz sagt, wie sie endet.` },
+  }[lang] || { sys: "", ask: "" };
+  return [{ role: "system", content: P.sys }, { role: "user", content: P.ask }];
+}
+/**
+ * The book summary pipeline (v0.7.0): code picks the characters and the key sentences of 4–8 scenes in reading order;
+ * the AI writes 1–2 sentences per scene (one tiny task each), then 3 sentences "En bref". The structure (Personnages,
+ * Début / Développement / Tournant / Fin) is built by the app, so a small model can't drop the twist or echo a rubric.
+ * ≈ 9 AI calls for a 25-page story. Every prompt fits promptBudget.
+ */
+export async function summarizeBeats({ text, title = "", lang = "fr", promptBudget = 900, gen, onProgress = () => {}, cache = [], brief: cachedBrief = "", onPartial = () => {} }) {
+  const body = String(text).replace(new RegExp(`^\\s*${title.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s+")}\\s*`, "i"), "");
+  const names = storyNames(body, 5);
+  // small excerpts on purpose: 3 key sentences are what a 0.5B model can rewrite faithfully (and it is fast)
+  const per = Math.min(800, Math.max(450, Math.floor((promptBudget - 140) * 2.2) - 80));
+  const beats = keyBeats(body, { charsPerScene: per, names, lang, maxSentences: 6 });
+  const outs = cache.slice(0, beats.length);
+  for (let i = outs.length; i < beats.length; i++) {
+    onProgress({ step: "part", i: i + 1, n: beats.length });
+    const msgs = beatMessages({ excerpt: beats[i].text, lang });
+    // a close copy of the key sentences is fine (it is faithful); only broken or wrong-language output is retried
+    const bad = (o) => !o || !partialOk(o).ok || wrongLanguage(o, lang);
+    let o = cleanBeat(await gen(msgs, GEN_BEAT));
+    if (bad(o)) o = cleanBeat(await gen(msgs, { ...GEN_BEAT, temperature: 0.4, repetition_penalty: 1.15 }));
+    if (bad(o)) o = cleanBeat(beats[i].text.split("\n").slice(0, 2).join(" ")); // still bad: the book's own key sentences
+    outs.push(o);
+    onPartial(outs.slice());
+  }
+  onProgress({ step: "final" });
+  // the brief sees the first sentence of each step and the whole last step, so it can't miss the ending
+  let briefIn = outs.map((o, i) => (i === outs.length - 1 ? o : o.split(/(?<=[.!?])\s+/)[0]));
+  while (briefIn.length && promptToks(briefMessages({ beats: briefIn, title, lang })) > promptBudget) briefIn = briefIn.map((b) => trimChars(b, Math.floor(b.length * 0.85)));
+  const fresh = beats.length - cache.slice(0, beats.length).length;
+  const brief = cachedBrief && !fresh ? cachedBrief : cleanBrief(await gen(briefMessages({ beats: briefIn, title, lang }), GEN_BRIEF));
+  return { final: assembleSummary({ names, beats, outs, brief, lang }), brief, outs, beats, names, calls: fresh + (cachedBrief && !fresh ? 0 : 1) };
+}
+const cleanBrief = (t) => String(t || "").split(/\n+/).map((l) => l.replace(/^\s*(?:\d+[.)]|[-*•])\s*/, "").trim()).filter(Boolean).join(" ").replace(/(^|\s)-\s+/g, "$1").replace(/^\s*(?:\*\*)?(?:en bref|résumé|summary)\s*:?\s*(?:\*\*)?\s*/i, "").split(/(?<=[.!?])\s+/).slice(0, 4).join(" ").trim();
+export function assembleSummary({ names, beats, outs, brief, lang = "fr" }) {
+  const H = { fr: ["En bref", "Personnages", "L'histoire, étape par étape"], en: ["In short", "Characters", "The story, step by step"], de: ["Kurz gesagt", "Figuren", "Die Geschichte, Schritt für Schritt"] }[lang] || ["En bref", "Personnages", "L'histoire, étape par étape"];
+  const parts = [];
+  if (brief) parts.push(`**${H[0]}** — ${brief}`);
+  if (names.length) parts.push(`**${H[1]}** : ${names.map((x) => x.name).join(", ")}`);
+  const rows = [];
+  let last = "";
+  const seen = new Set();
+  beats.forEach((b, i) => { if (!outs[i] || seen.has(fold(outs[i]))) return; seen.add(fold(outs[i])); if (b.label !== last) { rows.push(`\n*${b.label}*`); last = b.label; } rows.push(`- ${outs[i]}`); });
+  parts.push(`**${H[2]}**${rows.join("\n")}`);
+  return parts.join("\n\n");
 }

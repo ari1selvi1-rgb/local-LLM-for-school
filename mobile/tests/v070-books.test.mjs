@@ -6,6 +6,7 @@ import { readFileSync } from "node:fs";
 import {
   fold, titleSim, mentionScore, findSectionInQuestion, cleanBookPages, detectTocSections, bookIntent, chunkSection, paragraphsOf,
   mapMessages, reduceMessages, groupPartials, retrieve, partialOk, unknownNames, printedNumber, functionShare, trimRepeatedSections, summarizeSection, chunkCharsFor, unknownNumbers,
+  storyNames, keyBeats, beatMessages, cleanBeat, wrongLanguage, summarizeBeats, assembleSummary,
 } from "../js/bookmode.js";
 import { estimateTokens } from "../js/budget.js";
 import { MAX_PDF_PAGES } from "../js/attach.js";
@@ -178,4 +179,76 @@ test("real 0.5B output: copied instructions after the headings are removed", () 
   const t = "**Contexte** (2 phrases : où, quand, la situation de départ)\n\nEmna travaille.\n\n**Fin et thème** (2 ou 3 phrases : utilise LA TOUTE FIN DU RÉCIT ; ce que le récit veut montrer)\nElle pleure.";
   const r = trimRepeatedSections(t).text;
   assert.ok(!/phrases :/.test(r) && /\*\*Contexte\*\*/.test(r) && /Elle pleure/.test(r), r);
+});
+
+test("TOC (real book p. 136): a smaller sub-heading under a bigger title is not a story start; a title on two lines is joined", () => {
+  const pages = collection();
+  // a page between two stories: big title, then a smaller heading that repeats a TOC title
+  const at = pages.findIndex((p) => p.lines[0]?.t === "Ma main a couper");
+  const fake = [line("Questions de lecture", 20), line("Ma main a couper", 15), ...prose("Paul répond", 12).split("\n").map((t) => line(t))];
+  pages.splice(at, 0, { page: 0, lines: fake, text: fake.map((l) => l.t).join("\n") });
+  // "Les fréres du G5" printed on two lines at the top of its first page
+  const g5 = pages.findIndex((p) => p.lines[0]?.t === "Les fréres du G5");
+  pages[g5].lines.splice(0, 1, line("Les fréres", 17), line("du G5", 17));
+  pages.forEach((p, i) => { p.page = i + 1; p.text = p.lines.map((l) => l.t).join("\n"); });
+  const r = detectTocSections(pages);
+  const main = r.sections.find((s) => s.title === "Ma main a couper");
+  assert.equal(main.page, at + 2, "the real story page, not the questions page");
+  assert.equal(r.sections.find((s) => /G5/.test(s.title)).page, g5 + 1);
+});
+
+function story() {
+  const S = [];
+  const add = (k, t) => { for (let i = 0; i < k; i++) S.push(t(i)); };
+  add(12, (i) => `Le matin numéro ${i}, Lina regardait la mer grise depuis la fenêtre de la vieille maison.`);
+  S.push("Lina rencontra Marco au port et ils parlèrent longtemps du bateau perdu, puis Lina revit Marco le soir.");
+  add(12, (i) => `Les vagues frappaient les rochers noirs et le vent soufflait sans fin, jour ${i}.`);
+  S.push("Marco avoua à Lina qu'il avait volé la carte du trésor à son propre père.");
+  add(12, (i) => `La pluie tombait encore sur les toits du village endormi, soir ${i}.`);
+  S.push("À la fin, Lina pardonna à Marco et ils partirent ensemble sur le bateau retrouvé.");
+  return S.join(" ");
+}
+
+test("beats: the code finds the characters and the key events in reading order, Début → Fin", () => {
+  const t = story();
+  const names = storyNames(t, 5).map((x) => x.name);
+  assert.deepEqual(names.slice(0, 2).sort(), ["Lina", "Marco"]);
+  const b = keyBeats(t, { scenes: 4, charsPerScene: 300, maxSentences: 2 });
+  assert.deepEqual(b.map((x) => x.label), ["Début", "Développement", "Tournant", "Fin"]);
+  const all = b.map((x) => x.text).join("\n");
+  for (const k of ["rencontra Marco", "avoua à Lina", "pardonna à Marco"]) assert.ok(all.includes(k), k);
+  assert.ok(all.indexOf("rencontra") < all.indexOf("avoua") && all.indexOf("avoua") < all.indexOf("pardonna"), "reading order");
+  for (const x of b) assert.ok(x.text.length <= 300);
+});
+
+test("beats: one tiny task per prompt (no rubric, no names list); list numbers removed; wrong language detected", () => {
+  const m = beatMessages({ excerpt: "Lina rencontra Marco.\nIls parlèrent.", lang: "fr" });
+  assert.ok(!/Personnages|Contexte|Début|Fin|\*\*/.test(m[1].content));
+  assert.equal(cleanBeat("1. Joao est là.\n2. Emna pleure.\n3. Fin du cours.\n4."), "Joao est là. Emna pleure. Fin du cours.");
+  assert.ok(wrongLanguage("Emna conviviações com os outros alunos — embora João não esteja presente"), "real 0.5B output (Portuguese)");
+  assert.ok(!wrongLanguage("Emna convoqua les autres élèves sur sa page pour leur parler du maître."));
+});
+
+for (const budget of [900, 650]) {
+  test(`summarizeBeats: every prompt fits the app budget (${budget}), ~1 call per scene + 1, the ending reaches "En bref", cache resumes`, async () => {
+    const t = story().repeat(3);
+    const seen = [];
+    const gen = async (msgs) => { seen.push(estimateTokens(msgs.map((x) => x.content).join("\n")) + 12); return /Résume toute/.test(msgs[1].content) ? "Lina et Marco partent ensemble." : `Lina parle avec Marco (étape ${seen.length}). Ils cherchent le bateau.`; };
+    const r = await summarizeBeats({ text: t, title: "Test", promptBudget: budget, gen });
+    assert.ok(Math.max(...seen) <= budget, `${Math.max(...seen)} ≤ ${budget}`);
+    assert.equal(r.calls, r.beats.length + 1);
+    assert.ok(r.beats.length >= 4 && r.beats.length <= 10);
+    assert.match(r.final, /\*\*En bref\*\* — Lina et Marco partent ensemble\./);
+    assert.match(r.final, /\*Fin\*/);
+    const again = await summarizeBeats({ text: t, title: "Test", promptBudget: budget, gen: async () => { throw new Error("no AI call expected"); }, cache: r.outs, brief: r.brief });
+    assert.equal(again.calls, 0);
+    assert.equal(again.final, r.final);
+  });
+}
+
+test("assembleSummary: a step the small model wrote twice is shown once", () => {
+  const beats = ["Début", "Début", "Fin"].map((label, i) => ({ part: i + 1, label, text: "x" }));
+  const f = assembleSummary({ names: [{ name: "Lina" }], beats, outs: ["Lina part.", "Lina part.", "Lina revient."], brief: "Lina part et revient.", lang: "fr" });
+  assert.equal((f.match(/Lina part\./g) || []).length, 1);
+  assert.match(f, /\*Fin\*\n- Lina revient\./);
 });

@@ -9,7 +9,7 @@ import { checkAi, numbersOk } from "./aicheck.js";
 import { DEVICES, TIERS, deviceById, guessDevice, tierOf, modelsForTier, guardModel, mustUnloadForOcr, migrateSettings } from "./devices.js";
 import { attachKind, attachError, cleanOcr, solveFromText, combinedQuestion, ocrLangsFor, MAX_PDF_PAGES, MAX_OCR_PDF_PAGES, wantsCorrection, correctionBody, ocrQuality } from "./attach.js";
 import { createBooks, MAX_BOOK_BYTES } from "./bookui.js";
-import { chunkSection, mapMessages, reduceMessages, mergeMessages, groupPartials, partialOk, unknownNames, questionMessages, GEN_MAP, GEN_REDUCE, GEN_ANSWER, trimRepeatedSections, summarizeSection, unknownNumbers } from "./bookmode.js";
+import { chunkSection, mapMessages, reduceMessages, mergeMessages, groupPartials, partialOk, unknownNames, questionMessages, GEN_MAP, GEN_REDUCE, GEN_ANSWER, trimRepeatedSections, summarizeBeats, unknownNumbers } from "./bookmode.js";
 import { BUILD } from "./build.js";
 import { FEEDBACK_EMAIL, fbT, fbLang, techInfo, composeFeedback } from "./feedback.js";
 import { cleanQuiz, offlineCards, parseJsonLoose } from "./quiz.js";
@@ -1073,8 +1073,8 @@ function explainCard(question, card, lang, shown, box, button) {
 
 // ---------- v0.7.0: book mode with the AI (chunked map-reduce summary, questions on retrieved excerpts) ----------
 const BK = {
-  fr: { small: "Petit modèle : ses résumés de livres sont souvent confus. Le modèle 1.5B (onglet AI) fait bien mieux.", part: (i, n) => `Résumé en cours : partie ${i}/${n}…`, merge: "Je rassemble les parties…", final: "J'écris le résumé final…", head: "📖 Résumé", pages: "pages", noAi: "Pour un vrai résumé de ce récit, il faut l'IA : télécharge-la dans l'onglet AI. En attendant, voici les phrases clés extraites du livre :", noGpu: "L'IA ne peut pas fonctionner sur cet appareil. Voici les phrases clés extraites du livre :", meta: "Résumé écrit par l'IA à partir du texte du livre, partie par partie : vérifie avec le livre.", cached: "(résumé déjà fait, gardé sur ton téléphone)", parts: "Résumé partie par partie", q: "Je cherche dans le livre…", qMeta: "Réponse de l'IA à partir des extraits du livre ci-dessus.", ex: "Extraits du livre utilisés", stopped: "Résumé arrêté." },
-  en: { small: "Small model: its book summaries are often muddled. The 1.5B model (AI tab) does much better.", part: (i, n) => `Summarising: part ${i}/${n}…`, merge: "Putting the parts together…", final: "Writing the final summary…", head: "📖 Summary", pages: "pages", noAi: "A real summary of this story needs the AI: download it in the AI tab. Meanwhile, here are the key sentences from the book:", noGpu: "The AI can't run on this device. Here are the key sentences from the book:", meta: "Summary written by the AI from the book's text, part by part: check it against the book.", cached: "(already summarised, kept on your phone)", parts: "Part-by-part summary", q: "Searching the book…", qMeta: "AI answer based on the book excerpts above.", ex: "Book excerpts used", stopped: "Summary stopped." },
+  fr: { part: (i, n) => `Résumé en cours : partie ${i}/${n}…`, merge: "Je rassemble les parties…", final: "J'écris le résumé final…", head: "📖 Résumé", pages: "pages", noAi: "Pour un vrai résumé de ce récit, il faut l'IA : télécharge-la dans l'onglet AI. En attendant, voici les phrases clés extraites du livre :", noGpu: "L'IA ne peut pas fonctionner sur cet appareil. Voici les phrases clés extraites du livre :", meta: "Les étapes viennent des phrases clés du livre (choisies par l'app), réécrites par l'IA : vérifie avec le livre.", cached: "(résumé déjà fait, gardé sur ton téléphone)", parts: "Phrases clés du livre, étape par étape", q: "Je cherche dans le livre…", qMeta: "Réponse de l'IA à partir des extraits du livre ci-dessus.", ex: "Extraits du livre utilisés", stopped: "Résumé arrêté." },
+  en: { part: (i, n) => `Summarising: part ${i}/${n}…`, merge: "Putting the parts together…", final: "Writing the final summary…", head: "📖 Summary", pages: "pages", noAi: "A real summary of this story needs the AI: download it in the AI tab. Meanwhile, here are the key sentences from the book:", noGpu: "The AI can't run on this device. Here are the key sentences from the book:", meta: "The steps come from the book's key sentences (picked by the app), rewritten by the AI: check them against the book.", cached: "(already summarised, kept on your phone)", parts: "Key sentences from the book, step by step", q: "Searching the book…", qMeta: "AI answer based on the book excerpts above.", ex: "Book excerpts used", stopped: "Summary stopped." },
 };
 const bkT = (lang) => (lang === "en" ? BK.en : BK.fr);
 async function bookGen(messages, gen, onTok) {
@@ -1097,31 +1097,30 @@ async function answerBookAi(question, b, lang) {
       bubble.insertAdjacentHTML("beforeend", `<p>${esc(state.gpu?.ok ? t.noAi : t.noGpu)}</p>${markdown(s.markdown)}<div class="meta answer-meta">${esc(lang === "en" ? "📖 From your imported book, no AI" : "📖 Extrait de ton livre importé, sans IA")}</div>`);
       return;
     }
-    const key = `${b.section}:${st.from}-${st.to}:${state.modelKey}`;
+    const key = `beats1:${b.section}:${st.from}-${st.to}:${state.modelKey}`; // "beats1": old map-reduce summaries are not reused
     book.sums ||= {};
     const box = document.createElement("div"); box.className = "ai-explain"; bubble.append(box);
     const prog = document.createElement("p"); prog.className = "loading-note"; box.append(prog);
     try {
-      let partials = book.sums[key]?.partials;
-      let final = book.sums[key]?.final;
-      if (!final) {
-        const id = await llm.resolveModelId(state.modelKey, state.f16);
-        const res = await summarizeSection({
-          text: st.text, title: st.title, lang: L, book: book.title, promptBudget: llm.promptBudget(id),
-          gen: async (msgs, gen) => trimLoop(await bookGen(msgs, gen, (full) => { if (gen === GEN_REDUCE) prog.textContent = `⏳ ${t.final} (${full.split(/\s+/).length})`; })).text,
-          onProgress: ({ step, i, n }) => { prog.textContent = `⏳ ${step === "part" ? t.part(i, n) : step === "merge" ? `${t.merge} ${i}/${n}` : t.final}`; },
-          cache: book.sums[key]?.partials || [],
-          onPartial: (list) => { book.sums[key] = { partials: list }; books.saveBook(book).catch(() => {}); }, // a stopped summary goes on where it stopped
-        });
-        partials = res.partials; final = res.final;
-        if (isDegenerate(final)) { const again = trimRepeatedSections(trimLoop(await bookGen(reduceMessages({ partials: res.notes, title: st.title, lang: L, book: book.title, ending: res.ending }), { ...GEN_REDUCE, temperature: 0.6, repetition_penalty: 1.18 })).text).text; if (again.trim() && !isDegenerate(again)) final = again; }
-        book.sums[key] = { partials, final, at: Date.now() }; await books.saveBook(book);
-      }
-      const odd = [...unknownNames(final, st.text), ...unknownNumbers(final, st.text)];
-      const junk = aiGarbage(final);
-      if (junk) aiUnavailable(box, lang, junk, final);
-      else showAi(box, lang, final, { doubt: odd.length ? `names/numbers not in the book: ${odd.slice(0, 4).join(", ")}` : isDegenerate(final) ? "degenerate" : "", meta: `${t.meta}${!isFree() ? ` ${t.small}` : ""}`, book: true });
-      box.insertAdjacentHTML("beforeend", `<details class="book-parts"><summary>${esc(t.parts)} (${partials.length})</summary><ol>${partials.map((p) => `<li>${esc(p)}</li>`).join("")}</ol></details>`);
+      const id = await llm.resolveModelId(state.modelKey, state.f16);
+      // done again from the cache when finished: the key sentences are deterministic, only the AI steps are cached
+      const res = await summarizeBeats({
+        text: st.text, title: st.title, lang: L, promptBudget: llm.promptBudget(id),
+        gen: async (msgs, gen) => trimLoop(await bookGen(msgs, gen)).text,
+        onProgress: ({ step, i, n }) => { prog.textContent = `⏳ ${step === "part" ? t.part(i, n) : t.final}`; },
+        cache: book.sums[key]?.outs || [],
+        brief: book.sums[key]?.brief,
+        onPartial: (outs) => { book.sums[key] = { outs }; books.saveBook(book).catch(() => {}); }, // a stopped summary goes on where it stopped
+      });
+      const final = res.final;
+      book.sums[key] = { outs: res.outs, brief: res.brief, at: Date.now() }; await books.saveBook(book);
+      prog.remove();
+      const aiText = [res.brief, ...res.outs].join(" ");
+      const odd = [...unknownNames(aiText, st.text), ...unknownNumbers(aiText, st.text)];
+      const junk = aiGarbage(res.brief || final);
+      if (junk && !res.outs.some(Boolean)) aiUnavailable(box, lang, junk, final);
+      else showAi(box, lang, final, { doubt: odd.length ? `names/numbers not in the book: ${odd.slice(0, 4).join(", ")}` : isDegenerate(final) ? "degenerate" : "", meta: t.meta, book: true });
+      box.insertAdjacentHTML("beforeend", `<details class="book-parts"><summary>${esc(t.parts)} (${res.beats.length})</summary><ol>${res.beats.map((x) => `<li><i>${esc(x.label)}</i><br>${esc(x.text).replace(/\n/g, "<br>")}</li>`).join("")}</ol></details>`);
       state.history.push({ role: "assistant", content: `[${st.title}] ${final.slice(0, 400)}` });
     } catch (e) {
       explainFailed(e, box, null, lang);
