@@ -9,7 +9,7 @@ import { checkAi, numbersOk } from "./aicheck.js";
 import { DEVICES, TIERS, deviceById, guessDevice, tierOf, modelsForTier, guardModel, mustUnloadForOcr, migrateSettings } from "./devices.js";
 import { attachKind, attachError, cleanOcr, solveFromText, combinedQuestion, ocrLangsFor, MAX_PDF_PAGES, MAX_OCR_PDF_PAGES, wantsCorrection, correctionBody, ocrQuality } from "./attach.js";
 import { createBooks, MAX_BOOK_BYTES } from "./bookui.js";
-import { chunkSection, mapMessages, reduceMessages, mergeMessages, groupPartials, partialOk, unknownNames, questionMessages, GEN_MAP, GEN_REDUCE, GEN_ANSWER, trimRepeatedSections, summarizeSection } from "./bookmode.js";
+import { chunkSection, mapMessages, reduceMessages, mergeMessages, groupPartials, partialOk, unknownNames, questionMessages, GEN_MAP, GEN_REDUCE, GEN_ANSWER, trimRepeatedSections, summarizeSection, unknownNumbers } from "./bookmode.js";
 import { BUILD } from "./build.js";
 import { FEEDBACK_EMAIL, fbT, fbLang, techInfo, composeFeedback } from "./feedback.js";
 import { cleanQuiz, offlineCards, parseJsonLoose } from "./quiz.js";
@@ -1114,13 +1114,13 @@ async function answerBookAi(question, b, lang) {
           onPartial: (list) => { book.sums[key] = { partials: list }; books.saveBook(book).catch(() => {}); }, // a stopped summary goes on where it stopped
         });
         partials = res.partials; final = res.final;
-        if (isDegenerate(final)) { const again = trimRepeatedSections(trimLoop(await bookGen(reduceMessages({ partials: res.notes, title: st.title, lang: L, book: book.title }), { ...GEN_REDUCE, temperature: 0.6, repetition_penalty: 1.18 })).text).text; if (again.trim() && !isDegenerate(again)) final = again; }
+        if (isDegenerate(final)) { const again = trimRepeatedSections(trimLoop(await bookGen(reduceMessages({ partials: res.notes, title: st.title, lang: L, book: book.title, ending: res.ending }), { ...GEN_REDUCE, temperature: 0.6, repetition_penalty: 1.18 })).text).text; if (again.trim() && !isDegenerate(again)) final = again; }
         book.sums[key] = { partials, final, at: Date.now() }; await books.saveBook(book);
       }
-      const odd = unknownNames(final, st.text);
+      const odd = [...unknownNames(final, st.text), ...unknownNumbers(final, st.text)];
       const junk = aiGarbage(final);
       if (junk) aiUnavailable(box, lang, junk, final);
-      else showAi(box, lang, final, { doubt: odd.length ? `names not in the book: ${odd.slice(0, 4).join(", ")}` : isDegenerate(final) ? "degenerate" : "", meta: `${t.meta}${book.sums[key]?.at && partials ? "" : ""}`, book: true });
+      else showAi(box, lang, final, { doubt: odd.length ? `names/numbers not in the book: ${odd.slice(0, 4).join(", ")}` : isDegenerate(final) ? "degenerate" : "", meta: `${t.meta}${book.sums[key]?.at && partials ? "" : ""}`, book: true });
       box.insertAdjacentHTML("beforeend", `<details class="book-parts"><summary>${esc(t.parts)} (${partials.length})</summary><ol>${partials.map((p) => `<li>${esc(p)}</li>`).join("")}</ol></details>`);
       state.history.push({ role: "assistant", content: `[${st.title}] ${final.slice(0, 400)}` });
     } catch (e) {

@@ -243,6 +243,12 @@ export function chunkSection(text, maxChars = 2200) {
     }
     if (acc) pieces.push(acc);
   }
+  // a "sentence" longer than a chunk (OCR'd dialogue with no full stop): cut at a space
+  for (let k = 0; k < pieces.length; k++) {
+    if (pieces[k].length <= maxChars) continue;
+    const cut = pieces[k].lastIndexOf(" ", maxChars) > maxChars * 0.5 ? pieces[k].lastIndexOf(" ", maxChars) : maxChars;
+    pieces.splice(k, 1, pieces[k].slice(0, cut), pieces[k].slice(cut).trim());
+  }
   const chunks = [];
   let acc = "";
   for (const p of pieces) {
@@ -276,12 +282,12 @@ export function mapMessages({ chunk, title = "", part = 1, total = 1, lang = "fr
   return [{ role: "system", content: SYS[L] }, { role: "user", content: ask }];
 }
 /** Chunk summaries → the final structured summary. */
-export function reduceMessages({ partials, title = "", lang = "fr", book = "" }) {
+export function reduceMessages({ partials, title = "", lang = "fr", book = "", ending = "" }) {
   const L = SYS[lang] ? lang : "fr";
-  const notes = partials.map((p, i) => `${i + 1}. ${p.trim()}`).join("\n");
+  const notes = partials.map((p, i) => `${i + 1}. ${p.trim()}`).join("\n") + (ending ? { fr: `\nLA TOUTE FIN DU RÉCIT (dernières pages) : ${ending}`, en: `\nTHE VERY END OF THE STORY (last pages): ${ending}`, de: `\nDAS ENDE DER GESCHICHTE (letzte Seiten): ${ending}` }[L] : "");
   const ask = {
-    fr: `Voici, dans l'ordre, les résumés des parties du récit « ${title} »${book ? ` (livre : ${book})` : ""} :\n${notes}\n\nÉcris le résumé de tout le récit en français, avec ces 4 titres en gras :\n**Contexte** (2 phrases : où, quand, la situation de départ)\n**Personnages** (les 3 ou 4 principaux, une ligne chacun)\n**Déroulement** (5 à 7 points courts dans l'ordre : le début, le milieu ET la fin)\n**Fin et thème** (2 ou 3 phrases : la fin est dans les DERNIERS résumés de la liste ; ce que le récit veut montrer)\nUtilise seulement les informations ci-dessus. Sois bref.`,
-    en: `Here are, in order, the summaries of the parts of “${title}”${book ? ` (book: ${book})` : ""}:\n${notes}\n\nWrite the summary of the whole story with these 4 bold headings:\n**Setting** (2 sentences)\n**Characters** (3 or 4, one line each)\n**What happens** (5 to 7 short points in order: beginning, middle AND end)\n**Ending and theme** (the ending is in the LAST summaries of the list)\nUse only the information above. Be brief.`,
+    fr: `Voici, dans l'ordre, les résumés des parties du récit « ${title} »${book ? ` (livre : ${book})` : ""} :\n${notes}\n\nÉcris le résumé de tout le récit en français, avec ces 4 titres en gras :\n**Contexte** (2 phrases : où, quand, la situation de départ)\n**Personnages** (les 3 ou 4 principaux, une ligne chacun)\n**Déroulement** (5 à 7 points courts dans l'ordre : le début, le milieu ET la fin)\n**Fin et thème** (2 ou 3 phrases : utilise LA TOUTE FIN DU RÉCIT ; ce que le récit veut montrer)\nUtilise seulement les informations ci-dessus : n'ajoute aucune date, aucun âge, aucun nombre ni aucun nom qui n'y sont pas. Sois bref.`,
+    en: `Here are, in order, the summaries of the parts of “${title}”${book ? ` (book: ${book})` : ""}:\n${notes}\n\nWrite the summary of the whole story with these 4 bold headings:\n**Setting** (2 sentences)\n**Characters** (3 or 4, one line each)\n**What happens** (5 to 7 short points in order: beginning, middle AND end)\n**Ending and theme** (use THE VERY END OF THE STORY)\nUse only the information above: add no date, age, number or name that is not there. Be brief.`,
     de: `Hier sind der Reihe nach die Zusammenfassungen der Teile von „${title}“${book ? ` (Buch: ${book})` : ""}:\n${notes}\n\nSchreib die Zusammenfassung der ganzen Geschichte mit diesen 4 fetten Überschriften:\n**Ausgangslage**\n**Figuren** (je eine Zeile)\n**Handlung** (die wichtigen Ereignisse der Reihe nach)\n**Ende und Thema**\nNutze nur die Informationen oben.`,
   }[L];
   return [{ role: "system", content: SYS[L] }, { role: "user", content: ask }];
@@ -382,12 +388,14 @@ export async function summarizeSection({ text, title, lang = "fr", book = "", pr
     onPartial(partials.slice());
   }
   // reduce: merge groups of partial summaries until the final prompt fits the budget
-  let notes = partials.slice();
-  const fits = (list) => promptToks(reduceMessages({ partials: list, title, lang, book })) <= promptBudget;
+  // the ending (twist, outcome) is what merging loses first: the last two partial summaries go to the final prompt as they are
+  const ending = partials.length > 3 ? trimChars(partials.slice(-2).join(" "), 480) : "";
+  let notes = ending ? partials.slice(0, -2) : partials.slice();
+  const fits = (list) => promptToks(reduceMessages({ partials: list, title, lang, book, ending })) <= promptBudget;
   let round = 0;
   while (!fits(notes) && notes.length > 1 && round < 4) {
     round++;
-    const room = Math.floor((promptBudget - 210) * 2.2);
+    const room = Math.floor((promptBudget - 210) * 2.2) - (round === 1 ? 0 : 0);
     const groups = groupPartials(notes, room);
     const merged = [];
     for (const [k, g] of groups.entries()) {
@@ -398,9 +406,10 @@ export async function summarizeSection({ text, title, lang = "fr", book = "", pr
     notes = merged;
   }
   onProgress({ step: "final" });
-  let final = trimRepeatedSections(await gen(reduceMessages({ partials: notes, title, lang, book }), GEN_REDUCE)).text;
-  return { final: final.trim(), partials, notes, chunks: chunks.length };
+  let final = trimRepeatedSections(await gen(reduceMessages({ partials: notes, title, lang, book, ending }), GEN_REDUCE)).text;
+  return { final: final.trim(), partials, notes, ending, chunks: chunks.length };
 }
+const trimChars = (t, n) => (t.length <= n ? t : `${t.slice(0, t.lastIndexOf(" ", n) > n * 0.6 ? t.lastIndexOf(" ", n) : n)} …`);
 const cleanPartial = (t) => String(t || "").replace(/^\s*(?:\*\*)?(?:partie|part|teil)\s*\d+[^:\n]*:\s*(?:\*\*)?\s*/i, "").trim();
 /** The small model copied the book instead of summarising: most of its words in the same order. */
 function copied(out, chunk) {
@@ -410,4 +419,10 @@ function copied(out, chunk) {
   const parts = o.match(/.{1,40}/g) || [];
   for (const p of parts) if (c.includes(p)) same++;
   return same / parts.length > 0.6;
+}
+
+/** Numbers/years in an AI summary that are nowhere in the source ("née en 2005", "18 ans") → amber note. */
+export function unknownNumbers(summary, source) {
+  const src = new Set(String(source).match(/\d+/g) || []);
+  return [...new Set(String(summary).match(/\b\d{2,4}\b/g) || [])].filter((n) => !src.has(n));
 }

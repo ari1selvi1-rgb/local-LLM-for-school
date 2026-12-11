@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
   fold, titleSim, mentionScore, findSectionInQuestion, cleanBookPages, detectTocSections, bookIntent, chunkSection, paragraphsOf,
-  mapMessages, reduceMessages, groupPartials, retrieve, partialOk, unknownNames, printedNumber, functionShare, trimRepeatedSections, summarizeSection, chunkCharsFor,
+  mapMessages, reduceMessages, groupPartials, retrieve, partialOk, unknownNames, printedNumber, functionShare, trimRepeatedSections, summarizeSection, chunkCharsFor, unknownNumbers,
 } from "../js/bookmode.js";
 import { estimateTokens } from "../js/budget.js";
 import { MAX_PDF_PAGES } from "../js/attach.js";
@@ -166,4 +166,10 @@ test("summarizeSection: every AI prompt fits the app's prompt budget (900, lite 
   calls = 0;
   await summarizeSection({ text, title: "T", gen: gen2, cache: first.partials });
   assert.ok(calls <= 4, `resumed from the saved parts (${calls} calls instead of ${first.chunks}+)`);
+});
+
+test("real 0.5B output: invented dates/ages (\"née en 2005\", \"18 ans\") are flagged for the amber note", () => {
+  assert.deepEqual(unknownNumbers("Emna, 18 ans, est née en 2005. Joao a 12 ans.", "Joao : Douze ans. 227/046 au test. 12 élèves"), ["18", "2005"]);
+  const red = reduceMessages({ partials: ["a"], title: "t" });
+  assert.match(red[1].content, /n'ajoute aucune date, aucun âge/);
 });
