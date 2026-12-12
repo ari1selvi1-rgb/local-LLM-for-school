@@ -1,6 +1,6 @@
 {
-  "name": "Local LLM for school",
-  "short_name": "School LLM",
+  "name": "Asai Labs S",
+  "short_name": "Asai Labs S",
   "description": "Your lessons and a small AI that runs on your phone. Offline and private.",
   "id": "./",
   "start_url": "./",

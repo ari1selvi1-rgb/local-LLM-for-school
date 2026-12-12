@@ -11,13 +11,13 @@ const T = {
 };
 const L = T[lang] || T.en;
 if (lang === "fr") {
-  $("t").textContent = "School LLM : page de secours";
+  $("t").textContent = "Asai Labs S : page de secours";
   $("intro").textContent = "Cette page ne démarre ni l'IA ni la copie hors ligne. Elle vient de supprimer la copie hors ligne de l'app pour que la dernière version se charge. Tes leçons sont gardées.";
   $("delModel").textContent = "Supprimer aussi l'IA téléchargée (environ 300 à 900 Mo)";
   $("delAll").textContent = "Tout supprimer (leçons, réglages et IA)";
   $("open").textContent = "Ouvrir l'app";
 } else if (lang === "de") {
-  $("t").textContent = "School LLM: Notfallseite";
+  $("t").textContent = "Asai Labs S: Notfallseite";
   $("intro").textContent = "Diese Seite startet weder die KI noch die Offline-Kopie. Sie hat gerade die Offline-Kopie der App entfernt, damit die neueste Version lädt. Deine Lektionen bleiben.";
   $("delModel").textContent = "Auch den KI-Download löschen (etwa 300 bis 900 MB)";
   $("delAll").textContent = "Alles löschen (Lektionen, Einstellungen und KI)";

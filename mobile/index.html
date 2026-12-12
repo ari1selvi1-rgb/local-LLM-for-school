@@ -3,9 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-07/4OL+1Lv/pmVBnqFg77eHa1QUzP79OALLVMEYTCuE=' 'wasm-unsafe-eval' blob:; worker-src 'self' blob:; connect-src 'self' blob: data: https://huggingface.co https://*.huggingface.co https://*.hf.co https://raw.githubusercontent.com; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-EUQ3lYCEVBt28tiaGq5Ohy55YAgt8mpffmy4AOulII0=' 'wasm-unsafe-eval' blob:; worker-src 'self' blob:; connect-src 'self' blob: data: https://huggingface.co https://*.huggingface.co https://*.hf.co https://raw.githubusercontent.com; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
-  <title>Local LLM for school</title>
+  <title>Asai Labs S</title>
   <meta name="description" content="Your lessons and a small AI that runs on your phone. Offline and private.">
   <meta name="theme-color" content="#FFFFFF" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#1B1E28" media="(prefers-color-scheme: dark)">
@@ -13,7 +13,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
-  <meta name="apple-mobile-web-app-title" content="School LLM">
+  <meta name="apple-mobile-web-app-title" content="Asai Labs S">
   <meta name="format-detection" content="telephone=no">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/favicon-48.png" sizes="48x48" type="image/png">
@@ -21,18 +21,18 @@
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="stylesheet" href="vendor/katex/katex.min.css">
   <!-- IMPORTMAP-START -->
-  <script type="importmap">{"imports":{"./js/aicheck.js":"./js/aicheck.js?v=afd55586da60","./js/app.js":"./js/app.js?v=afd55586da60","./js/attach.js":"./js/attach.js?v=afd55586da60","./js/book.js":"./js/book.js?v=afd55586da60","./js/bookmode.js":"./js/bookmode.js?v=afd55586da60","./js/bookui.js":"./js/bookui.js?v=afd55586da60","./js/boot.js":"./js/boot.js?v=afd55586da60","./js/budget.js":"./js/budget.js?v=afd55586da60","./js/build.js":"./js/build.js?v=afd55586da60","./js/chunking.js":"./js/chunking.js?v=afd55586da60","./js/devices.js":"./js/devices.js?v=afd55586da60","./js/errors.js":"./js/errors.js?v=afd55586da60","./js/feedback.js":"./js/feedback.js?v=afd55586da60","./js/importers.js":"./js/importers.js?v=afd55586da60","./js/ineqsys.js":"./js/ineqsys.js?v=afd55586da60","./js/knowledge.js":"./js/knowledge.js?v=afd55586da60","./js/lang.js":"./js/lang.js?v=afd55586da60","./js/llm-worker.js":"./js/llm-worker.js?v=afd55586da60","./js/llm.js":"./js/llm.js?v=afd55586da60","./js/markdown.js":"./js/markdown.js?v=afd55586da60","./js/mathengine.js":"./js/mathengine.js?v=afd55586da60","./js/pack/an.js":"./js/pack/an.js?v=afd55586da60","./js/pack/bi.js":"./js/pack/bi.js?v=afd55586da60","./js/pack/ch2.js":"./js/pack/ch2.js?v=afd55586da60","./js/pack/chem.js":"./js/pack/chem.js?v=afd55586da60","./js/pack/de-m1.js":"./js/pack/de-m1.js?v=afd55586da60","./js/pack/de.js":"./js/pack/de.js?v=afd55586da60","./js/pack/ec.js":"./js/pack/ec.js?v=afd55586da60","./js/pack/fr-m1.js":"./js/pack/fr-m1.js?v=afd55586da60","./js/pack/fr.js":"./js/pack/fr.js?v=afd55586da60","./js/pack/ge.js":"./js/pack/ge.js?v=afd55586da60","./js/pack/hi.js":"./js/pack/hi.js?v=afd55586da60","./js/pack/in.js":"./js/pack/in.js?v=afd55586da60","./js/pack/it.js":"./js/pack/it.js?v=afd55586da60","./js/pack/k.js":"./js/pack/k.js?v=afd55586da60","./js/pack/la.js":"./js/pack/la.js?v=afd55586da60","./js/pack/maths-m1a.js":"./js/pack/maths-m1a.js?v=afd55586da60","./js/pack/maths-m1b.js":"./js/pack/maths-m1b.js?v=afd55586da60","./js/pack/maths-m1c.js":"./js/pack/maths-m1c.js?v=afd55586da60","./js/pack/maths-m1d.js":"./js/pack/maths-m1d.js?v=afd55586da60","./js/pack/maths.js":"./js/pack/maths.js?v=afd55586da60","./js/pack/methods.js":"./js/pack/methods.js?v=afd55586da60","./js/pack/ph.js":"./js/pack/ph.js?v=afd55586da60","./js/pack/pl.js":"./js/pack/pl.js?v=afd55586da60","./js/physics.js":"./js/physics.js?v=afd55586da60","./js/prompts.js":"./js/prompts.js?v=afd55586da60","./js/quiz.js":"./js/quiz.js?v=afd55586da60","./js/retrieval.js":"./js/retrieval.js?v=afd55586da60","./js/safe.js":"./js/safe.js?v=afd55586da60","./js/store.js":"./js/store.js?v=afd55586da60"}}</script>
+  <script type="importmap">{"imports":{"./js/aicheck.js":"./js/aicheck.js?v=4a9ec584d80e","./js/app.js":"./js/app.js?v=4a9ec584d80e","./js/attach.js":"./js/attach.js?v=4a9ec584d80e","./js/book.js":"./js/book.js?v=4a9ec584d80e","./js/bookmode.js":"./js/bookmode.js?v=4a9ec584d80e","./js/bookui.js":"./js/bookui.js?v=4a9ec584d80e","./js/boot.js":"./js/boot.js?v=4a9ec584d80e","./js/budget.js":"./js/budget.js?v=4a9ec584d80e","./js/build.js":"./js/build.js?v=4a9ec584d80e","./js/chunking.js":"./js/chunking.js?v=4a9ec584d80e","./js/devices.js":"./js/devices.js?v=4a9ec584d80e","./js/errors.js":"./js/errors.js?v=4a9ec584d80e","./js/feedback.js":"./js/feedback.js?v=4a9ec584d80e","./js/importers.js":"./js/importers.js?v=4a9ec584d80e","./js/ineqsys.js":"./js/ineqsys.js?v=4a9ec584d80e","./js/knowledge.js":"./js/knowledge.js?v=4a9ec584d80e","./js/lang.js":"./js/lang.js?v=4a9ec584d80e","./js/llm-worker.js":"./js/llm-worker.js?v=4a9ec584d80e","./js/llm.js":"./js/llm.js?v=4a9ec584d80e","./js/markdown.js":"./js/markdown.js?v=4a9ec584d80e","./js/mathengine.js":"./js/mathengine.js?v=4a9ec584d80e","./js/pack/an.js":"./js/pack/an.js?v=4a9ec584d80e","./js/pack/bi.js":"./js/pack/bi.js?v=4a9ec584d80e","./js/pack/ch2.js":"./js/pack/ch2.js?v=4a9ec584d80e","./js/pack/chem.js":"./js/pack/chem.js?v=4a9ec584d80e","./js/pack/de-m1.js":"./js/pack/de-m1.js?v=4a9ec584d80e","./js/pack/de.js":"./js/pack/de.js?v=4a9ec584d80e","./js/pack/ec.js":"./js/pack/ec.js?v=4a9ec584d80e","./js/pack/fr-m1.js":"./js/pack/fr-m1.js?v=4a9ec584d80e","./js/pack/fr.js":"./js/pack/fr.js?v=4a9ec584d80e","./js/pack/ge.js":"./js/pack/ge.js?v=4a9ec584d80e","./js/pack/hi.js":"./js/pack/hi.js?v=4a9ec584d80e","./js/pack/in.js":"./js/pack/in.js?v=4a9ec584d80e","./js/pack/it.js":"./js/pack/it.js?v=4a9ec584d80e","./js/pack/k.js":"./js/pack/k.js?v=4a9ec584d80e","./js/pack/la.js":"./js/pack/la.js?v=4a9ec584d80e","./js/pack/maths-m1a.js":"./js/pack/maths-m1a.js?v=4a9ec584d80e","./js/pack/maths-m1b.js":"./js/pack/maths-m1b.js?v=4a9ec584d80e","./js/pack/maths-m1c.js":"./js/pack/maths-m1c.js?v=4a9ec584d80e","./js/pack/maths-m1d.js":"./js/pack/maths-m1d.js?v=4a9ec584d80e","./js/pack/maths.js":"./js/pack/maths.js?v=4a9ec584d80e","./js/pack/methods.js":"./js/pack/methods.js?v=4a9ec584d80e","./js/pack/ph.js":"./js/pack/ph.js?v=4a9ec584d80e","./js/pack/pl.js":"./js/pack/pl.js?v=4a9ec584d80e","./js/physics.js":"./js/physics.js?v=4a9ec584d80e","./js/prompts.js":"./js/prompts.js?v=4a9ec584d80e","./js/quiz.js":"./js/quiz.js?v=4a9ec584d80e","./js/retrieval.js":"./js/retrieval.js?v=4a9ec584d80e","./js/safe.js":"./js/safe.js?v=4a9ec584d80e","./js/store.js":"./js/store.js?v=4a9ec584d80e"}}</script>
   <!-- IMPORTMAP-END -->
-  <link rel="stylesheet" href="css/app.css?v=afd55586da60">
+  <link rel="stylesheet" href="css/app.css?v=4a9ec584d80e">
   <script src="vendor/katex/katex.min.js" defer></script>
-  <script src="js/boot.js?v=afd55586da60"></script>
-  <script type="module" src="js/app.js?v=afd55586da60"></script>
+  <script src="js/boot.js?v=4a9ec584d80e"></script>
+  <script type="module" src="js/app.js?v=4a9ec584d80e"></script>
 </head>
 <body>
   <header class="top">
     <div class="brand">
       <img src="icons/logo-header.png" alt="Asai Labs" class="logo" width="99" height="30">
-      <div class="titles"><h1>Local LLM for school</h1><span class="ver app-version" id="verBadge" aria-label="App version"></span></div>
+      <div class="titles"><h1>Asai Labs S</h1><span class="ver app-version" id="verBadge" aria-label="App version"></span></div>
     </div>
     <button id="status" class="pill" type="button">Starting…</button>
   </header>
