@@ -20,7 +20,7 @@ import * as llm from "./llm.js";
 import { tr, langFrom, errorKey, errorDetail } from "./errors.js";
 import { detectLanguage } from "./lang.js";
 
-export const APP_VERSION = "0.7.0";
+export const APP_VERSION = "0.7.1";
 const $ = (id) => document.getElementById(id);
 const base = new URL("..", import.meta.url); // the app folder, works under any path (GitHub Pages)
 const asset = (p) => new URL(p, base).href;
@@ -1097,7 +1097,7 @@ async function answerBookAi(question, b, lang) {
       bubble.insertAdjacentHTML("beforeend", `<p>${esc(state.gpu?.ok ? t.noAi : t.noGpu)}</p>${markdown(s.markdown)}<div class="meta answer-meta">${esc(lang === "en" ? "📖 From your imported book, no AI" : "📖 Extrait de ton livre importé, sans IA")}</div>`);
       return;
     }
-    const key = `beats2:${b.section}:${st.from}-${st.to}:${state.modelKey}`; // "beats2": older summaries are not reused
+    const key = `beats3:${b.section}:${st.from}-${st.to}:${state.modelKey}`; // "beats3": older summaries (with places listed as characters) are not reused
     book.sums ||= {};
     const box = document.createElement("div"); box.className = "ai-explain"; bubble.append(box);
     const prog = document.createElement("p"); prog.className = "loading-note"; box.append(prog);

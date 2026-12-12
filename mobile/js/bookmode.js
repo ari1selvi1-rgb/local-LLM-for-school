@@ -438,7 +438,49 @@ export function unknownNumbers(summary, source) {
 // it finds the characters, cuts the story into scenes in reading order (Début / Développement / Tournant / Fin), picks the
 // key sentences of each scene, and the AI only has to say in 1–2 simple sentences what happens in ONE short excerpt.
 const NAME_STOP = new Set("Le La Les Un Une Il Elle Ils Elles On Je Tu Nous Vous Ce Cette Ces Mais Et Ou Donc Or Ni Car Puis Alors Quand Comme Si Dans En Au Aux Du Des De Pour Par Sur Sous Avec Sans Chez Son Sa Ses Leur Leurs Mon Ma Mes Ton Ta Tes Notre Votre Oui Non Ah Oh Eh Bien Tout Tous Toute Rien Personne Pourquoi Comment Combien Où Que Qui Quoi Quel Quelle Après Avant Depuis Pendant Maman Papa Monsieur Madame Noël Noél Pâques Lundi Mardi Mercredi Jeudi Vendredi Samedi Dimanche Dieu The He She They And But".split(" "));
-/** The characters (and names) of a story: capitalised words inside sentences, OCR variants merged ("Jodo" → "Joao"). */
+// v0.7.1 (ARI, t184u: "Nantes and Mars where carachters. It's places not characters"): places, planets, months, peoples,
+// companies are not characters. Standard non-person proper nouns, used only when the text gives no person evidence.
+const PLACE_STOP = new Set(("Mars Terre Lune Vénus Venus Jupiter Saturne Mercure Uranus Neptune Soleil Pluton " +
+  "Janvier Février Fevrier Mars Avril Mai Juin Juillet Août Aout Septembre Octobre Novembre Décembre Decembre January February March April June July August October December Januar Februar März April Juni Juli Oktober Dezember " +
+  "France Europe Brésil Bresil Amérique Amerique Amériques Ameriques Asie Afrique Suisse Paris Lyon Marseille Genève Geneve Nantes Rezé Reze Londres York Berlin Munich Vienne Madrid Rome Lisbonne Bruxelles " +
+  "Allemagne Italie Espagne Portugal Angleterre Belgique Chine Japon Inde Russie Canada Australie Atlantique Méditerranée Mediterranee Loire Seine Rhône Rhone Bretagne Normandie Balkans Sahara").split(" "));
+const PERSON_TITLES = "ma[iî]tre|p[ée]p[ée]|tante|oncle|fr[eè]re|s(?:oe|œ)ur|p[eè]re|m[eè]re|m\\.|mr|mme|mlle|dr|professeur|petit|petite|jeune|vieil|vieille|vieux|grand|grande|monsieur|madame|mademoiselle|surnomm[ée]e?|appel[ée]e?|pr[ée]nomm[ée]e?|nomm[ée]e?|miss|mister|herr|frau|uncle|aunt|mr\\.|mrs|sir|lady|lord";
+const SPEECH_VERBS = "dit|disait|r[ée]pondit|r[ée]pond|r[ée]pondait|demanda|demande|demandait|sourit|souriait|regarda|regardait|murmura|soupira|cria|s'[ée]cria|[ée]cria|ajouta|reprit|r[ée]pliqua|lan[çc]a|chuchota|souffla|grogna|protesta|bredouilla|marmonna|ricana|hochait?|hocha|rit|riait|pleura|pleurait|pensa|pensait|comprit|savait|voulait|hocha|acquies[çc]a|sursauta|se leva|s'arr[êe]ta|haussa|fron[çc]a|haussa|said|asked|replied|answered|smiled|sagte|fragte|antwortete";
+const PLACE_PREP = "(?:[àa]|en|sur|vers|depuis|dans|jusqu'[àa]|pr[eè]s de|direction|autour de|hors de|traverser|travers|in|to|from|on|at|nach|aus|bei|von)";
+const PLACE_NOUNS = "(?:ville|cit[ée]|plan[eè]te|pays|r[ée]gion|quartier|rue|avenue|gare|p[ée]riph[ée]rie|colonie|base|[îi]le|agglom[ée]ration|continent|bord|bords|port|satellite|faubourg|province|capitale|village|habitants?|habitantes?|city|planet|country|stadt|planet)";
+const KINSHIP = "(?:compagne|compagnon|ami|amie|fr[eè]re|s(?:oe|œ)ur|p[eè]re|m[eè]re|femme|mari|fils|fille|cousin|cousine|voisin|voisine|fianc[ée]e?)";
+const AUX = "(?:a|avait|est|[ée]tait|ai|ont|[ée]taient|sera|serait|fut|eut|aura|aurait|n['’]\\p{L}+|ne|se|s['’]|m['’]|me|lui|leur|le|la|les|y|en|nous|vous|te|t['’])";
+/** Context evidence for one capitalised word (all its occurrences): place uses, person uses, article uses, brand uses. */
+function nameEvidence(t, w) {
+  const e = { place: 0, strong: 0, weak: 0, article: 0, brand: 0, total: 0 };
+  const W = w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const re = new RegExp(`(?<![\\p{L}\\p{N}])${W}(?![\\p{L}])`, "gu");
+  let m;
+  while ((m = re.exec(t))) {
+    const before = t.slice(Math.max(0, m.index - 50), m.index);
+    const after = t.slice(m.index + w.length, m.index + w.length + 40);
+    e.total++;
+    if (/^ ?[-–] ?[\p{L}\d]/u.test(after) || /^\s?[™®]/u.test(after) || /^[-–]/.test(before)) e.brand++;
+    // "la Loire", "la Vieille Bleue", "les Terriens" — but not "le petit Joao"
+    const art = before.match(/(?:^|[\s«"“(,;:])(?:le|la|les|l['’]|du|au|aux|un|une|des)\s+(?:([\p{L}-]+)\s+)?$/iu);
+    if (art && !(art[1] && new RegExp(`^(?:${PERSON_TITLES})$`, "iu").test(art[1]) && art[1] === art[1].toLowerCase())) e.article++;
+    const noun = new RegExp(`${PLACE_NOUNS}\\s+(?:de\\s+la\\s+|de\\s+l['’]|de\\s+|d['’]|des\\s+|du\\s+)?(?:[\\p{Lu}][\\p{Ll}]+\\s+)?$`, "iu").test(before);
+    const prep = new RegExp(`(?:^|[\\s«"“(,;:—–])${PLACE_PREP}\\s+(?:la\\s+|le\\s+|l['’])?(?:[\\p{Lu}][\\p{Ll}]+\\s+)?$`, "iu").test(before);
+    const copulaPlace = new RegExp(`^\\s*(?:,[^,]{0,30},)?\\s+(?:est|[ée]tait|c['’]est)\\s+(?:une?|la|le)\\s+(?:\\p{Ll}+\\s+)?${PLACE_NOUNS}`, "iu").test(after);
+    if (noun || prep || copulaPlace) e.place++;
+    const title = new RegExp(`(?:^|[\\s«"“(,;:—–])(?:${PERSON_TITLES})\\s+$`, "u").test(before) && !/(?:^|\s)[\p{Lu}]/u.test(before.slice(-3, -1));
+    const attrib = new RegExp(`(?:^|[^\\p{L}])(?:${SPEECH_VERBS})(?:-(?:t-)?(?:il|elle|ils|elles|on|je))?(?:\\s+(?:le|la|alors|aussit[ôo]t|encore))?\\s+$`, "iu").test(before);
+    const voc = (/[«"“—–]\s*$/.test(before) && /^\s*[,!?]/.test(after)) || (/,\s*$/.test(before) && /^\s*[!?»]/.test(after));
+    const voc2 = voc && !/^\s*,\s*(?:c['’]est|est|était)/.test(after); // "— Rezé, c'est grand" talks ABOUT the place
+    const appos = new RegExp(`^\\s*,\\s*(?:(?:mon|ma|mes|son|sa|le|la|un|une)\\s+)?${KINSHIP}(?![\\p{L}])`, "iu").test(after);
+    if (title || attrib || voc2 || appos) { e.strong++; continue; }
+    const speech = new RegExp(`^\\s+(?:${SPEECH_VERBS})(?![\\p{L}])`, "iu").test(after);
+    const subj = new RegExp(`^\\s+(?:${AUX}|\\p{Ll}+(?:ait|aient|it|irent|a|èrent|era|erait|e|ent|is|it))(?![\\p{L}])`, "u").test(after) && !copulaPlace;
+    if (speech || subj) e.weak++;
+  }
+  return e;
+}
+/** The characters of a story: capitalised words inside sentences, OCR variants merged ("Jodo" → "Joao"), places and brands left out. */
 export function storyNames(text, max = 6) {
   const t = String(text).replace(/\s+/g, " ");
   const lower = new Set((t.match(/(?<![\p{L}])\p{Ll}[\p{Ll}-]{2,}/gu) || []).map((w) => fold(w)));
@@ -457,7 +499,18 @@ export function storyNames(text, max = 6) {
     if (twin) { twin.count += c; continue; }
     out.push({ name: w, count: c });
   }
-  return out.filter((o) => o.count >= 3).sort((a, b) => b.count - a.count).slice(0, max);
+  const kept = out.filter((o) => o.count >= 3).filter((o) => {
+    const e = nameEvidence(t, o.name);
+    o.evidence = e;
+    const person = e.strong + e.weak;
+    if (e.strong >= 1 && e.strong * 2 >= e.place) return true; // titles, "dit X", "X, ma compagne", "« X !"
+    if (PLACE_STOP.has(o.name) && e.strong === 0) return false;
+    if (e.brand >= 1 && e.brand >= e.total / 2 && e.strong === 0) return false; // Soft-Tel
+    if (e.article >= 2 && e.article > e.total / 2 && e.strong === 0) return false; // "la Vieille Bleue"
+    if (e.place >= 1 && e.place >= person && e.strong === 0) return false; // mostly "à X", "sur X", "ville de X"
+    return true;
+  });
+  return kept.sort((a, b) => b.count - a.count).slice(0, max);
 }
 const SENT_STOP = new Set("dans pour avec sans mais elle elles avait etait sont etre avoir plus tout tous toute toutes comme meme encore deja jamais quand alors puis apres avant depuis leur leurs cette celui celle ceux aussi bien tres fait faire dit cela peut pouvait entre vers chez sous sur une des les qui que quoi dont nous vous ils lui".split(" "));
 function sentencesOfText(text) {

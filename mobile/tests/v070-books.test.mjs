@@ -284,3 +284,44 @@ test("En bref: an invented year (real 0.5B: « en 1840 ») is retried with a str
   assert.ok(!/1840|Paris/.test(r.brief), r.brief);
   assert.match(r.brief, /^Lina marche avec Marco\./);
 });
+
+// v0.7.1 (ARI, t184u: "for Les Frère du G5 … Nantes and Mars where carachters. It's places not characters"). Synthetic text only.
+test("storyNames v0.7.1: cities, planets, rivers, brands are not characters; real characters stay", () => {
+  const g5 = [
+    "La ville de Nantes ne ressemblait plus à la photo de l'encyclopédie.", "De la Nantes originelle ne subsistaient que quelques rues.",
+    "Il regarda une poignée de rues de la ville de Nantes, et pourtant ce spectacle le troubla.", "Mon gibier vivait seul. Né à Nantes, marié à trois reprises.",
+    "Le code de la route, encore en vigueur sur Mars, avait été abandonné sur Terre.", "Le basket-ball, un sport en vogue sur Mars, suffisait.",
+    "Il vivait dans les complexes souterrains de Mars.", "La table basse était en pierre de Mars.", "«Je viens de Mars, ai-je précisé.»",
+    "On avait expédié sur Mars des vagues de pionniers.", "Mars ne fait pas exception à la règle.", "«On dirait que tu sors de Mars !»",
+    "L'air était plus sain que celui de la Vieille Bleue.", "C'était propre aux habitants de la Vieille Bleue.", "Votre Vieille Bleue sera frappée.",
+    "Comme la plupart des habitants de la Vieille Bleue, il considérait la colonie comme un territoire.",
+    "Un homme dénommé Alban, surnommé Grizzli, entra.", "Le grand Grizzli peinait à reprendre son souffle.", "Quand Grizzli a débouché dans la rue, il a ri.",
+    "Puis Grizzli lui a serré la main.", "Il marchait au bord de la Loire.", "La Loire coulait lentement.", "Il traversa la Loire.",
+  ].join(" ");
+  assert.deepEqual(storyNames(g5, 6).map((x) => x.name), ["Grizzli"]);
+  const main = [
+    "Si un jour je jouais ma vie dans la ville de Rezé, je serais surpris.", "J'aurais été incapable de situer Rezé sur une carte.",
+    "Elle m'a parlé d'un petit boulot à Rezé.", "J'ai appris que Rezé était une ville de la périphérie.", "Il vivait dans un quartier de Rezé.",
+    "«Rezé, c'est grand, non ?»", "J'ai sauté dans le premier tramway pour Rezé.", "Je me sens bien à Rezé.", "On m'a parlé de Rezé.",
+    "Aussi, quand Joa, ma compagne, m'a parlé du travail, j'ai hésité.", "Allongée sur le lit, Joa a continué de lire.", "Cette nuit-là, Joa m'a embrassé.",
+    "J'ai fermé les yeux, j'ai revu Joa.", "J'ai prononcé le code de Joa.", "Une voix masculine tout près de Joa.", "Les chaussures dont Joa m'a souvent vanté la ligne.",
+    "Rendez-vous le lendemain matin à Nantes.", "La lèpre urbaine avait gangrené Nantes.", "Je suis rentré dans mon squat de Marne-la-Vallée.",
+    "Il habitait un quartier délabré de l'ancienne Marne-la-Vallée.", "Le squat de Marne-la-Vallée était froid.",
+  ].join(" ");
+  assert.deepEqual(storyNames(main, 6).map((x) => x.name), ["Joa"]);
+  const moda = [
+    "La lenteur de Joao exaspérait Emna.", "Puis Emna regarda l'écran.", "«Salut, dit Emna.»", "Maitre Moda avait ralenti la cadence.", "Le visage de maitre Moda s'afficha.", "Les élèves de maitre Moda attendaient.",
+    "Emna demanda pourquoi on avait imposé Joao aux autres.", "«Demandez à Joao !»", "En cette langue, répondit Joao.", "Joao avait intégré la classe.",
+    "Emna reconnut la voix de Salomé, l'Espagnole.", "Alors Salomé apparut dans la fenêtre.", "Les parents des amies de Salomé vinrent.", "Enfin Salomé sourit.",
+    "Ils fêtaient Noël ensemble.", "Noël approchait.", "Avant Noël, Emna voulait finir.", "Le cours venait du Brésil.", "Au Brésil, il pleuvait.", "Le Brésil était loin.",
+    "Les actions AvanTech montaient.", "Le groupe AvanTech payait.", "Un programme AvanTech.", "Elle partit à Paris.", "Paris était gris.", "Il revint de Paris.",
+    "La base sur la Lune brillait.", "Il regarda la Lune.", "Vers la Lune, la fusée monta.",
+  ].join(" ");
+  const names = storyNames(moda, 6).map((x) => x.name);
+  for (const n of ["Emna", "Moda", "Joao", "Salomé"]) assert.ok(names.includes(n), `${n} kept: ${names}`);
+  for (const n of ["Noël", "Brésil", "AvanTech", "Paris", "Lune"]) assert.ok(!names.includes(n), `${n} excluded: ${names}`);
+  const jour = "Les noces de tante Marthe et d'oncle Stan revenaient chaque année. Et tante Marthe rit. Puis oncle Stan répondit. P'tit Tom, tu joues ? Alors Tom regarda l'écran. Puis Tom sourit. Le soir, tante Marthe chanta et oncle Stan dansa. Ils confièrent leur destinée à Soft-Tel. Les techniciens de Soft-Tel vinrent. L'encyclopédie Soft-Tel était grande.";
+  const jn = storyNames(jour, 6).map((x) => x.name);
+  for (const n of ["Marthe", "Stan", "Tom"]) assert.ok(jn.includes(n), `${n} kept: ${jn}`);
+  assert.ok(!jn.includes("Soft"), `Soft-Tel excluded: ${jn}`);
+});
