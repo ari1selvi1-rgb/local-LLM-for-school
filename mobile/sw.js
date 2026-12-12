@@ -2,12 +2,14 @@
 // release 0.2.0: maths checked by the app, no AI at startup, safe mode, rescue page (?safe=1), guarded updates.
 // The file lists below are written by `npm run precache` (scripts/precache.mjs). Do not edit them by hand.
 /* PRECACHE-START */
-const VERSION = "097af121b5da";
+const VERSION = "f91032618ebc";
 const LAZY_VERSION = "ec46770cf9de";
 const PRECACHE = [
   "./",
   "css/app.css",
   "icons/apple-touch-icon.png",
+  "icons/asai-icon.svg",
+  "icons/asai-logo.svg",
   "icons/favicon-48.png",
   "icons/icon-192.png",
   "icons/icon-512.png",

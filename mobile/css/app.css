@@ -287,3 +287,89 @@ a.primary[aria-disabled="true"] { opacity: .45; pointer-events: none; }
 .bubble .no-model { margin: 0 0 6px; }
 .bubble .open-ai { font-size: 14px; padding: .45em .8em; border-radius: 10px; }
 .credits { margin: 28px 0 6px; text-align: center; font-size: 9px; line-height: 1.2; color: var(--muted, #8a8a8a); opacity: .55; letter-spacing: .02em; }
+
+/* =====================================================================================================================
+   v0.8.0 visual refresh: Asai Labs logo + golden-ratio theme (ARI, pt209u)
+   Brand colours from the logo: deep charcoal-navy #161920 (hsl 222°, 18.5%, 10.6%) and cobalt #2962FF (hsl 224°, 100%, 58%).
+
+   Golden-ratio math (φ = (1 + √5) / 2 = 1.618034):
+   - Golden angle = 360° / φ² = 360° × (2 − φ) = 137.5078°. The golden-angle steps from cobalt land on 1.5° (coral) and
+     86.5° (yellow-green): loud, and too close to the red/green status colours.
+   - Chosen accent: the golden-ratio COMPLEMENT, half a turn = 360° / 2 = 180° (the 1 : 2 ratio behind φ's own geometry):
+       224° − 180° = 44°  →  warm amber-gold  hsl(44°, 79%, 56.5%) = #E8B938.
+     It is the calm warm counterweight to cobalt on navy (contrast 9.6:1 on #161920).
+   - Visual weight (golden split, repeated):  navy surfaces 1/φ = 61.8 %,  cobalt primary 1/φ³ = 23.6 %,
+     gold accent 1/φ² − 1/φ³ = 14.6 %  (= 1/φ⁴).
+   - Elevation steps: each surface mixes the navy background with the ink #EEF1F7 by φ⁻ⁿ:
+       cards φ⁻⁶ = 5.57 % → #22252C,  raised / lines φ⁻⁵ = 9.02 % → #292C33,  borders φ⁻⁴ = 14.59 % → #36393F.
+   - All text pairs below meet WCAG AA (≥ 4.5:1); UI outlines ≥ 3:1.
+   ===================================================================================================================== */
+:root {
+  --navy: #161920; --cobalt: #2962FF; --gold: #E8B938;
+  /* light scheme: the same hues on light navy-tinted neutrals */
+  --bg: #F4F6FA; --card: #FFFFFF; --card-2: #E8EAEE; --ink: #161920; --muted: #4F5870; --line: #D4D8E1;
+  --accent: #2962FF; --accent-ink: #FFFFFF; --accent-text: #1E4FE0; --soft: #E7EDFF;
+  --gold-ink: #161920; --gold-text: #7E5E07; --gold-soft: #FBF1D6;
+  --warn-bg: #FBF1D6; --warn-ink: #5E4706;
+  --ok: #1B7A45; --bad: #B83232; --user: #2962FF; --user-ink: #FFFFFF;
+  --header: #FFFFFF;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161920; --card: #22252C; --card-2: #292C33; --ink: #EEF1F7; --muted: #A3ACC0; --line: #36393F;
+    --accent: #2962FF; --accent-ink: #FFFFFF; --accent-text: #7096FF; --soft: #1C2744;
+    --gold-ink: #161920; --gold-text: #E8B938; --gold-soft: #2E2A1C;
+    --warn-bg: #2B2718; --warn-ink: #F1CE7A;
+    --ok: #4FD08A; --bad: #FF8585; --user: #2962FF; --user-ink: #FFFFFF;
+    --header: #1B1E25;
+  }
+}
+
+/* header: navy brand bar with the Asai Labs mark */
+.top { background: var(--header); }
+.logo { border-radius: 9px; box-shadow: 0 0 0 1px var(--line); }
+h1 { letter-spacing: -0.01em; }
+h1 .brand-by { color: var(--muted); font-weight: 500; font-size: 13px; margin-left: 2px; }
+.pill { background: var(--soft); }
+
+/* tabs: cobalt label + golden accent indicator */
+.tabbar { background: var(--header); grid-template-columns: repeat(3, 1fr); }
+.tab { position: relative; }
+.tab.active { color: var(--accent-text); }
+.tab.active::before { content: ""; position: absolute; top: 0; width: 28px; height: 3px; border-radius: 0 0 3px 3px; background: var(--gold); }
+
+/* chat */
+.bubble { background: var(--card); }
+.bubble.user { background: var(--user); color: var(--user-ink); }
+.bubble.note { background: var(--soft); }
+.bubble.card { border-left-color: var(--gold); }            /* lesson-based answers: golden accent edge */
+.bubble.math { border-left-color: var(--ok); }
+.bubble .lesson-src { border-color: var(--gold); background: var(--gold-soft); }
+.bubble .check-lesson { background: transparent; color: var(--gold-text); border: 1.5px solid var(--gold-text); font-weight: 600; }
+.bubble .check-lesson[aria-expanded="true"] { background: var(--gold); color: var(--gold-ink); border-color: var(--gold); }
+.bubble .open-ai { background: var(--accent); color: var(--accent-ink); }
+.cite { background: var(--soft); color: var(--accent-text); }
+mark { background: var(--gold); color: #161920; }
+.meta.warn, .meta.answer-meta.warn { color: var(--gold-text); }
+button.ghost { background: var(--soft) !important; color: var(--accent-text) !important; }
+
+/* composer */
+.composer { background: var(--header); }
+.modes span { background: var(--bg); }
+.modes input:checked + span { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+#question, #attach, .attach-btn { background: var(--bg); }
+
+/* cards, models, quiz */
+.card, .model, .q, .lessons li, .flash .face { background: var(--card); }
+.model.selected { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.model.selected .head h3::after { content: " ◆"; color: var(--gold-text); font-size: 11px; vertical-align: middle; }
+.badge { background: var(--soft); color: var(--accent-text); }
+.flash .back { background: var(--soft); }
+.q .choice { background: var(--card-2) !important; }
+progress { accent-color: var(--gold); }
+.sheet-body { background: var(--card-2); }
+.safe-box { background: var(--gold-soft); color: var(--ink); border-color: var(--gold); }
+.ai-explain .ai-doubt { color: var(--warn-ink); background: var(--warn-bg); }
+/* beat the generic button rule (many :not()) for the lesson toggle */
+button.check-lesson, .bubble button.check-lesson { background: transparent !important; color: var(--gold-text) !important; border: 1.5px solid var(--gold-text) !important; }
+button.check-lesson[aria-expanded="true"], .bubble button.check-lesson[aria-expanded="true"] { background: var(--gold) !important; color: var(--gold-ink) !important; border-color: var(--gold) !important; }

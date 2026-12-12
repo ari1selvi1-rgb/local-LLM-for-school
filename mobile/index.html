@@ -3,12 +3,12 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-EcPp0S7HhxRl6oq/Jde0D1WYvdI6nv45ZQe0h7BBao4=' 'wasm-unsafe-eval' blob:; worker-src 'self' blob:; connect-src 'self' blob: data: https://huggingface.co https://*.huggingface.co https://*.hf.co https://raw.githubusercontent.com; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-643kf9+2g9numniFYrzuZwIYvvSCwLe5FEUM0Ijo0gA=' 'wasm-unsafe-eval' blob:; worker-src 'self' blob:; connect-src 'self' blob: data: https://huggingface.co https://*.huggingface.co https://*.hf.co https://raw.githubusercontent.com; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
   <title>Local LLM for school</title>
   <meta name="description" content="Your lessons and a small AI that runs on your phone. Offline and private.">
-  <meta name="theme-color" content="#f6f7fb" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#111318" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#FFFFFF" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#1B1E25" media="(prefers-color-scheme: dark)">
   <meta name="color-scheme" content="light dark">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
@@ -16,21 +16,22 @@
   <meta name="apple-mobile-web-app-title" content="School LLM">
   <meta name="format-detection" content="telephone=no">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="icon" href="icons/icon-192.png" type="image/png">
+  <link rel="icon" href="icons/asai-icon.svg" type="image/svg+xml">
+  <link rel="icon" href="icons/favicon-48.png" sizes="48x48" type="image/png">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="stylesheet" href="vendor/katex/katex.min.css">
   <!-- IMPORTMAP-START -->
-  <script type="importmap">{"imports":{"./js/aicheck.js":"./js/aicheck.js?v=097af121b5da","./js/app.js":"./js/app.js?v=097af121b5da","./js/attach.js":"./js/attach.js?v=097af121b5da","./js/book.js":"./js/book.js?v=097af121b5da","./js/bookmode.js":"./js/bookmode.js?v=097af121b5da","./js/bookui.js":"./js/bookui.js?v=097af121b5da","./js/boot.js":"./js/boot.js?v=097af121b5da","./js/budget.js":"./js/budget.js?v=097af121b5da","./js/build.js":"./js/build.js?v=097af121b5da","./js/chunking.js":"./js/chunking.js?v=097af121b5da","./js/devices.js":"./js/devices.js?v=097af121b5da","./js/errors.js":"./js/errors.js?v=097af121b5da","./js/feedback.js":"./js/feedback.js?v=097af121b5da","./js/importers.js":"./js/importers.js?v=097af121b5da","./js/ineqsys.js":"./js/ineqsys.js?v=097af121b5da","./js/knowledge.js":"./js/knowledge.js?v=097af121b5da","./js/lang.js":"./js/lang.js?v=097af121b5da","./js/llm-worker.js":"./js/llm-worker.js?v=097af121b5da","./js/llm.js":"./js/llm.js?v=097af121b5da","./js/markdown.js":"./js/markdown.js?v=097af121b5da","./js/mathengine.js":"./js/mathengine.js?v=097af121b5da","./js/pack/an.js":"./js/pack/an.js?v=097af121b5da","./js/pack/bi.js":"./js/pack/bi.js?v=097af121b5da","./js/pack/ch2.js":"./js/pack/ch2.js?v=097af121b5da","./js/pack/chem.js":"./js/pack/chem.js?v=097af121b5da","./js/pack/de-m1.js":"./js/pack/de-m1.js?v=097af121b5da","./js/pack/de.js":"./js/pack/de.js?v=097af121b5da","./js/pack/ec.js":"./js/pack/ec.js?v=097af121b5da","./js/pack/fr-m1.js":"./js/pack/fr-m1.js?v=097af121b5da","./js/pack/fr.js":"./js/pack/fr.js?v=097af121b5da","./js/pack/ge.js":"./js/pack/ge.js?v=097af121b5da","./js/pack/hi.js":"./js/pack/hi.js?v=097af121b5da","./js/pack/in.js":"./js/pack/in.js?v=097af121b5da","./js/pack/it.js":"./js/pack/it.js?v=097af121b5da","./js/pack/k.js":"./js/pack/k.js?v=097af121b5da","./js/pack/la.js":"./js/pack/la.js?v=097af121b5da","./js/pack/maths-m1a.js":"./js/pack/maths-m1a.js?v=097af121b5da","./js/pack/maths-m1b.js":"./js/pack/maths-m1b.js?v=097af121b5da","./js/pack/maths-m1c.js":"./js/pack/maths-m1c.js?v=097af121b5da","./js/pack/maths-m1d.js":"./js/pack/maths-m1d.js?v=097af121b5da","./js/pack/maths.js":"./js/pack/maths.js?v=097af121b5da","./js/pack/methods.js":"./js/pack/methods.js?v=097af121b5da","./js/pack/ph.js":"./js/pack/ph.js?v=097af121b5da","./js/pack/pl.js":"./js/pack/pl.js?v=097af121b5da","./js/physics.js":"./js/physics.js?v=097af121b5da","./js/prompts.js":"./js/prompts.js?v=097af121b5da","./js/quiz.js":"./js/quiz.js?v=097af121b5da","./js/retrieval.js":"./js/retrieval.js?v=097af121b5da","./js/safe.js":"./js/safe.js?v=097af121b5da","./js/store.js":"./js/store.js?v=097af121b5da"}}</script>
+  <script type="importmap">{"imports":{"./js/aicheck.js":"./js/aicheck.js?v=f91032618ebc","./js/app.js":"./js/app.js?v=f91032618ebc","./js/attach.js":"./js/attach.js?v=f91032618ebc","./js/book.js":"./js/book.js?v=f91032618ebc","./js/bookmode.js":"./js/bookmode.js?v=f91032618ebc","./js/bookui.js":"./js/bookui.js?v=f91032618ebc","./js/boot.js":"./js/boot.js?v=f91032618ebc","./js/budget.js":"./js/budget.js?v=f91032618ebc","./js/build.js":"./js/build.js?v=f91032618ebc","./js/chunking.js":"./js/chunking.js?v=f91032618ebc","./js/devices.js":"./js/devices.js?v=f91032618ebc","./js/errors.js":"./js/errors.js?v=f91032618ebc","./js/feedback.js":"./js/feedback.js?v=f91032618ebc","./js/importers.js":"./js/importers.js?v=f91032618ebc","./js/ineqsys.js":"./js/ineqsys.js?v=f91032618ebc","./js/knowledge.js":"./js/knowledge.js?v=f91032618ebc","./js/lang.js":"./js/lang.js?v=f91032618ebc","./js/llm-worker.js":"./js/llm-worker.js?v=f91032618ebc","./js/llm.js":"./js/llm.js?v=f91032618ebc","./js/markdown.js":"./js/markdown.js?v=f91032618ebc","./js/mathengine.js":"./js/mathengine.js?v=f91032618ebc","./js/pack/an.js":"./js/pack/an.js?v=f91032618ebc","./js/pack/bi.js":"./js/pack/bi.js?v=f91032618ebc","./js/pack/ch2.js":"./js/pack/ch2.js?v=f91032618ebc","./js/pack/chem.js":"./js/pack/chem.js?v=f91032618ebc","./js/pack/de-m1.js":"./js/pack/de-m1.js?v=f91032618ebc","./js/pack/de.js":"./js/pack/de.js?v=f91032618ebc","./js/pack/ec.js":"./js/pack/ec.js?v=f91032618ebc","./js/pack/fr-m1.js":"./js/pack/fr-m1.js?v=f91032618ebc","./js/pack/fr.js":"./js/pack/fr.js?v=f91032618ebc","./js/pack/ge.js":"./js/pack/ge.js?v=f91032618ebc","./js/pack/hi.js":"./js/pack/hi.js?v=f91032618ebc","./js/pack/in.js":"./js/pack/in.js?v=f91032618ebc","./js/pack/it.js":"./js/pack/it.js?v=f91032618ebc","./js/pack/k.js":"./js/pack/k.js?v=f91032618ebc","./js/pack/la.js":"./js/pack/la.js?v=f91032618ebc","./js/pack/maths-m1a.js":"./js/pack/maths-m1a.js?v=f91032618ebc","./js/pack/maths-m1b.js":"./js/pack/maths-m1b.js?v=f91032618ebc","./js/pack/maths-m1c.js":"./js/pack/maths-m1c.js?v=f91032618ebc","./js/pack/maths-m1d.js":"./js/pack/maths-m1d.js?v=f91032618ebc","./js/pack/maths.js":"./js/pack/maths.js?v=f91032618ebc","./js/pack/methods.js":"./js/pack/methods.js?v=f91032618ebc","./js/pack/ph.js":"./js/pack/ph.js?v=f91032618ebc","./js/pack/pl.js":"./js/pack/pl.js?v=f91032618ebc","./js/physics.js":"./js/physics.js?v=f91032618ebc","./js/prompts.js":"./js/prompts.js?v=f91032618ebc","./js/quiz.js":"./js/quiz.js?v=f91032618ebc","./js/retrieval.js":"./js/retrieval.js?v=f91032618ebc","./js/safe.js":"./js/safe.js?v=f91032618ebc","./js/store.js":"./js/store.js?v=f91032618ebc"}}</script>
   <!-- IMPORTMAP-END -->
-  <link rel="stylesheet" href="css/app.css?v=097af121b5da">
+  <link rel="stylesheet" href="css/app.css?v=f91032618ebc">
   <script src="vendor/katex/katex.min.js" defer></script>
-  <script src="js/boot.js?v=097af121b5da"></script>
-  <script type="module" src="js/app.js?v=097af121b5da"></script>
+  <script src="js/boot.js?v=f91032618ebc"></script>
+  <script type="module" src="js/app.js?v=f91032618ebc"></script>
 </head>
 <body>
   <header class="top">
     <div class="brand">
-      <img src="icons/icon-192.png" alt="" class="logo" width="32" height="32">
+      <img src="icons/asai-icon.svg" alt="Asai Labs" class="logo" width="34" height="34">
       <div class="titles"><h1>Local LLM for school</h1><span class="ver app-version" id="verBadge" aria-label="App version"></span></div>
     </div>
     <button id="status" class="pill" type="button">Starting…</button>
