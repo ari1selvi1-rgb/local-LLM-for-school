@@ -1,7 +1,7 @@
 // Local LLM for school, phone version. Everything runs on the device.
 import { chunkPages } from "./chunking.js";
 import { search, matchedTerms, fold } from "./retrieval.js";
-import { buildMessages, quizMessages, GEN, GEN_RETRY, GEN_CARD, isRepeat, isLooping, trimLoop, explainMessages, explainOk, GEN_EXPLAIN, GEN_EXPLAIN_RETRY, GEN_EXPLAIN_LOOP, GEN_LOOP, sizeOf, genFor, isDegenerate, correctionMessages } from "./prompts.js";
+import { buildMessages, nativeMessages, quizMessages, GEN, GEN_RETRY, GEN_CARD, isRepeat, isLooping, trimLoop, explainMessages, explainOk, GEN_EXPLAIN, GEN_EXPLAIN_RETRY, GEN_EXPLAIN_LOOP, GEN_LOOP, sizeOf, genFor, isDegenerate, correctionMessages } from "./prompts.js";
 import { asksHow, bestHowSection, practiceHead, findCard, nearestCards, nextSection, focusedPart, isAnaphoric, pointsBack, ASKS_VALUE, renderCard, cardMeta, cardFacts, cardHistoryText, groundedCheck, cardsBySubject, cardTitle, searchCards, SUBJECTS, CARDS } from "./knowledge.js";
 import { solveMath, renderSolution, factsFor, contradicts } from "./mathengine.js";
 import { solvePhysics, renderPhysics } from "./physics.js";
@@ -20,7 +20,7 @@ import * as llm from "./llm.js";
 import { tr, langFrom, errorKey, errorDetail } from "./errors.js";
 import { detectLanguage } from "./lang.js";
 
-export const APP_VERSION = "0.7.2";
+export const APP_VERSION = "0.8.0";
 const $ = (id) => document.getElementById(id);
 const base = new URL("..", import.meta.url); // the app folder, works under any path (GitHub Pages)
 const asset = (p) => new URL(p, base).href;
@@ -33,6 +33,8 @@ const state = {
   deviceId: null, explainMode: false, lastAiError: null,
 };
 const isFree = (key = state.modelKey) => !!llm.MODELS[key]?.free; // models trusted to answer without a lesson card
+// v0.8.0: fine-tuned Asai weights that learnt the lessons: they answer from their own weights (no lesson text in the prompt)
+const isNative = (key = state.modelKey) => llm.isNativeKey(key);
 /** v0.6.0: answer size of the chosen model ("s" 0.5B, "m" 1.5B / 0.8B, "l" 4B): longer, structured answers for bigger models. */
 const ansSize = () => sizeOf(state.modelKey);
 
@@ -234,9 +236,13 @@ async function startModel(key, { forceReload = false } = {}) {
   const work = (async () => {
     try {
       const id = await llm.resolveModelId(key, state.f16);
+      // v0.8.0: on the phone already → "Loading from your phone", never "Downloading" (and nothing is downloaded)
+      state.loadFromDisk = !!(state.downloaded[id] || await llm.isDownloaded(id));
+      llm.keepStorage(); // ask iOS to keep the model (best effort)
       const engine = await llm.ensureEngine(id, { forceReload, onProgress: showLoadProgress });
       state.engine = engine; state.engineId = llm.currentEngineId();
       state.downloaded[state.engineId] = true; state.downloaded[id] = true;
+      llm.rememberDownload(state.engineId || id);
       state.autoReloads = 0;
       $("loadText").textContent = "✅ The AI is ready. It now works without internet.";
       $("loadBar").value = 1;
@@ -331,16 +337,7 @@ function showSafeMode(crashed) {
   };
 }
 
-function friendlyProgress(r) {
-  const t = String(r.text || "");
-  const pct = Math.round((r.progress || 0) * 100);
-  if (/Fetching param cache|Loading model from cache|fetch/i.test(t)) {
-    const mb = t.match(/(\d+)MB (?:fetched|loaded)/);
-    return `${/cache\[/.test(t) && !/Fetching/.test(t) ? "Loading" : "Downloading"} the AI… ${pct}%${mb ? ` (${mb[1]} MB)` : ""}`;
-  }
-  if (/shader|compil/i.test(t)) return `Preparing the AI for your device… ${pct}%`;
-  return `${t.slice(0, 120)}${pct ? ` (${pct}%)` : ""}`;
-}
+function friendlyProgress(r) { return llm.progressLabel(r.text, r.progress, state.loadFromDisk); }
 
 $("deleteModel").onclick = async () => {
   const keys = Object.keys(llm.MODELS).filter((k) => cached(k));
@@ -679,7 +676,7 @@ function searchOnlyHtml(passages, question, intro) {
     html = `<p>${intro} what your lessons say:</p>`
       + passages.map((p, i) => `<div class="src"><b>[${i + 1}] ${esc(whereOf(p))}</b>${highlight(p.text, terms, fold)}</div>`).join("");
   } else {
-    html = state.lessons.length ? "<p>I found nothing in your lessons that matches. Try other words.</p>" : "<p>You have no lessons yet. Add some in the <b>Lessons</b> tab.</p>";
+    html = state.lessons.length ? "<p>I found nothing in your lessons that matches. Try other words.</p>" : "<p>You have no lessons of your own yet. Send your course (PDF or photo) with 📎 below.</p>";
   }
   return html;
 }
@@ -709,10 +706,10 @@ const AI_OFF = {
   en: { line: "AI not available for this question.", sub: "The answer above is complete and checked.", why: "Why?" },
 };
 const AI_LOG = "school-ai-rejects";
-function aiUnavailable(box, lang, reason, text = "") {
+function aiUnavailable(box, lang, reason, text = "", sub = "") {
   const t = AI_OFF[lang] || AI_OFF.en;
   const why = aiL(lang).garbage[reason] || reason;
-  box.innerHTML = `<p class="meta ai-off">🤖 ${esc(t.line)} ${esc(why)} ${esc(t.sub)}</p>`;
+  box.innerHTML = `<p class="meta ai-off">🤖 ${esc(t.line)} ${esc(why)} ${esc(sub || t.sub)}</p>`;
   box.dataset.hidden = reason;
   try {
     const log = JSON.parse(localStorage.getItem(AI_LOG) || "[]").slice(-19);
@@ -882,7 +879,7 @@ const LOOP_MIN_WORDS = 25;
  * v0.6 Explain mode: a detailed, multi-step AI explanation in `box`. validate(text) → {ok, reason}: a text that fails is
  * hidden (hiddenText(v)). A one-liner is asked again once with the plan repeated.
  */
-async function runExplain({ box, button, messages, lang, title, meta, validate, hiddenText, verified = "", book = false, shallowRetry = true }) {
+async function runExplain({ box, button, messages, lang, title, meta, validate, hiddenText, verified = "", book = false, shallowRetry = true, offSub = "" }) {
   box.innerHTML = `<p class="loading-note">⏳ ${esc(tr("ui.loadingAi", lang))}</p>`;
   let text = "";
   let frame = 0;
@@ -953,7 +950,7 @@ async function runExplain({ box, button, messages, lang, title, meta, validate, 
     // v0.5.3 (ARI): never hide the AI's answer — label + amber note when in doubt; only garbage is left out (with why)
     const junk = cut && usableLength(text) < LOOP_MIN_WORDS ? "looping" : aiGarbage(text);
     const fullMeta = `${meta}${shallow && shallowRetry && !cut ? ` · ${EXPLAIN_SHORT[lang] || EXPLAIN_SHORT.en}` : ""}`;
-    if (junk) aiUnavailable(box, lang, junk, text);
+    if (junk) aiUnavailable(box, lang, junk, text, offSub);
     else if (!v.ok && v.reason === "contradiction" && verified) { showAi(box, lang, text, { verifiedTex: verified, meta: fullMeta, cut }); logAi("contradiction", text, "doubt"); }
     else showAi(box, lang, text, { doubt: v.ok ? "" : `${v.reason || "rejected"}${v.detail ? ` (${v.detail})` : ""}`, meta: fullMeta, book, cut });
     button?.remove();
@@ -1013,16 +1010,61 @@ function practiceExample(card, lang, st) {
   return "";
 }
 
-/** Answer from a built-in lesson card: instant, no AI. Follow-ups show the card's next section instead of repeating it. */
-function answerCard(question, hit, lang, passages = []) {
+// v0.8.0 (ARI): the AI answers first, grounded in the (hidden) lesson card; the raw card is behind "Check the lesson".
+const LESSON_UI = {
+  fr: { show: "📘 Vérifier le cours", hide: "📘 Masquer le cours", noModel: "🧠 Pour avoir une réponse, charge un modèle Asai dans l'onglet AI (une seule fois, en Wi-Fi). En attendant, tu peux vérifier le cours ci-dessous.", noGpu: "🧠 L'IA Asai ne peut pas fonctionner sur cet appareil. Tu peux quand même vérifier le cours ci-dessous.", open: "🧠 Ouvrir l'onglet AI", meta: "Réponse de l'IA Asai d'après le cours de l'app · vérifie avec « Vérifier le cours »", metaNo: "Aucun modèle Asai chargé · le cours de l'app est vérifié", offSub: "Touche « Vérifier le cours » ci-dessous : lui est vérifié." },
+  de: { show: "📘 Lektion prüfen", hide: "📘 Lektion ausblenden", noModel: "🧠 Für eine Antwort lade ein Asai-Modell im Tab AI (einmal, im WLAN). Bis dahin kannst du unten die Lektion prüfen.", noGpu: "🧠 Die Asai-KI läuft auf diesem Gerät nicht. Du kannst unten trotzdem die Lektion prüfen.", open: "🧠 Tab AI öffnen", meta: "Antwort der Asai-KI nach der Lektion der App · prüfe sie mit « Lektion prüfen »", metaNo: "Kein Asai-Modell geladen · die Lektion der App ist geprüft", offSub: "Tippe unten auf « Lektion prüfen »: sie ist geprüft." },
+  en: { show: "📘 Check the lesson", hide: "📘 Hide lesson", noModel: "🧠 To get an answer, load an Asai model in the AI tab (once, on Wi-Fi). Meanwhile, you can check the lesson below.", noGpu: "🧠 The Asai AI can't run on this device. You can still check the lesson below.", open: "🧠 Open the AI tab", meta: "Asai AI answer based on the app's lesson · check it with “Check the lesson”", metaNo: "No Asai model loaded · the app's lesson is checked", offSub: "Tap “Check the lesson” below: that part is checked." },
+};
+const lessonL = (lang) => LESSON_UI[lang] || LESSON_UI.en;
+
+/** The "Check the lesson" toggle: the matched card stays hidden until it is tapped; tapping again hides it. */
+function addLessonToggle(bubble, html, lang) {
+  const t = lessonL(lang);
+  const b = document.createElement("button");
+  b.type = "button"; b.className = "check-lesson"; b.textContent = t.show; b.setAttribute("aria-expanded", "false");
+  const box = document.createElement("div");
+  box.className = "lesson-src hidden"; box.innerHTML = html;
+  b.onclick = () => {
+    const open = box.classList.toggle("hidden") === false;
+    b.textContent = open ? t.hide : t.show;
+    b.setAttribute("aria-expanded", String(open));
+    if (open) box.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
+  };
+  const meta = bubble.querySelector(".answer-meta");
+  bubble.insertBefore(b, meta); bubble.insertBefore(box, meta);
+  return b;
+}
+
+// Tests only (mock AI + localStorage "test-legacy-cards"): the pre-v0.8.0 card-first view, so the older smoke checks of
+// the card logic (sections, follow-ups, grounding checks) keep running. Real users never get it.
+const legacyCardView = () => { try { return !!window.__schoolTest && localStorage.getItem("test-legacy-cards") === "1"; } catch { return false; } };
+function legacyCard(question, card, lang, lessonHtml, queued) {
+  const bubble = addBubble("ai card", lessonHtml);
+  bubble.dataset.card = card.id;
+  state.history.push({ role: "user", content: question }, { role: "assistant", content: cardHistoryText(card, lang) });
+  bubble.insertAdjacentHTML("beforeend", `<div class="meta answer-meta">${esc(cardMeta(lang))}</div>`);
+  if (state.gpu?.ok && cached()) {
+    const shown = new Set(state.lastCard.shown);
+    addExplainButton(bubble, CARD_EXPLAIN[cardLang(lang)].btn, (box, b) => explainCard(question, card, lang, shown, box, b), lang, { auto: false });
+  }
+  return queued ? Promise.resolve(bubble) : bubble;
+}
+
+/**
+ * Answer from a built-in lesson card. v0.8.0: the AI's answer comes first, grounded only in the card; the card itself
+ * is behind "Check the lesson". Without a model: a short "load an Asai model" note + the AI tab button + the toggle.
+ * Follow-ups use the card's next section instead of repeating it. Returns a promise when `queued` (inside answer()).
+ */
+function answerCard(question, hit, lang, passages = [], { queued = false } = {}) {
   const { card } = hit;
   let section = -1;
   let part = null;
   let practice = "";
-  // v0.5.1: "Comment factoriser… ?" (or the "Step by step" chip) shows the card's step-by-step method with examples.
+  // v0.5.1: "Comment factoriser… ?" (or the "Step by step" chip) uses the card's step-by-step method with examples.
   const wantsHow = asksHow(question) || mode() === "steps";
   if (state.lastCard?.id === card.id) {
-    // "Du coup elle est égale à quoi ?": show the part of the card that answers it, if there is one.
+    // "Du coup elle est égale à quoi ?": the part of the card that answers it, if there is one.
     if (hit.followUp && (pointsBack(question) || ASKS_VALUE.test(fold(question)))) part = focusedPart(card, question, lang, prevQuestionText);
     if (!part) {
       const shown = state.lastCard.shown;
@@ -1030,7 +1072,7 @@ function answerCard(question, hit, lang, passages = []) {
       if (wantsHow) { const h = bestHowSection(card, question, shown); if (h >= 0 && !shown.has(h)) n = h; }
       if (n >= 0) section = n;
       else {
-        // Everything on the card was shown: never a dead end. Next level = a new worked example done by the app's
+        // Everything on the card was used: never a dead end. Next level = a new worked example done by the app's
         // engines (checked, with every step), else the card again point by point.
         practice = practiceExample(card, lang, state.lastCard);
         section = practice ? -2 : "review";
@@ -1042,25 +1084,40 @@ function answerCard(question, hit, lang, passages = []) {
   }
   if (typeof section === "number" && section >= 0) state.lastCard.shown.add(section);
   state.lastMath = null; state.lastPhys = null;
-  const bubble = addBubble("ai card", practice ? markdown(practice) : markdown(renderCard(card, lang, section, part)) + (section === -1 && !part ? sourcesHtml(passages.slice(0, 2)).replace(/<button[^>]*class="cite"[^>]*>(\d+)<\/button>/g, "[$1]") : ""));
+  const lessonHtml = practice ? markdown(practice) : markdown(renderCard(card, lang, section, part)) + (section === -1 && !part ? sourcesHtml(passages.slice(0, 2)).replace(/<button[^>]*class="cite"[^>]*>(\d+)<\/button>/g, "[$1]") : "");
+  if (legacyCardView()) return legacyCard(question, card, lang, lessonHtml, queued);
+  const t = lessonL(lang);
+  const aiReady = !!(state.gpu?.ok && cached());
+  const bubble = addBubble("ai card ai-first", `<div class="ai-explain"></div><div class="meta answer-meta">${esc(aiReady ? t.meta : t.metaNo)}</div>`);
   bubble.dataset.card = card.id;
   state.history.push({ role: "user", content: question }, { role: "assistant", content: cardHistoryText(card, lang) });
-  const t = CARD_EXPLAIN[cardLang(lang)];
-  bubble.insertAdjacentHTML("beforeend", `<div class="meta answer-meta">${esc(cardMeta(lang))}</div>`);
-  if (state.gpu?.ok && cached()) {
-    const shown = new Set(state.lastCard.shown);
-    addExplainButton(bubble, t.btn, (box, b) => explainCard(question, card, lang, shown, box, b), lang, { auto: false });
+  const box = bubble.querySelector(".ai-explain");
+  addLessonToggle(bubble, lessonHtml, lang);
+  if (!aiReady) {
+    bubble.dataset.noModel = "1";
+    box.innerHTML = `<p class="no-model">${esc(state.gpu?.ok === false ? t.noGpu : t.noModel)}</p>${state.gpu?.ok === false ? "" : `<button type="button" class="open-ai">${esc(t.open)}</button>`}`;
+    const open = box.querySelector(".open-ai");
+    if (open) open.onclick = () => showTab("ai");
+    return queued ? Promise.resolve(bubble) : bubble;
   }
+  box.innerHTML = `<p class="loading-note">⏳ ${esc(tr("ui.loadingAi", lang))}</p>`;
+  const shown = new Set(state.lastCard.shown);
+  const run = () => explainCard(question, card, lang, shown, box, null);
+  if (queued) return run().then(() => bubble);
+  queue.push({ question: "", userBubble: null, note: null, run }); updateComposer(); pump();
   return bubble;
 }
 
 /** The AI explains a card step by step, grounded only on the card. Hidden if it contradicts it or invents examples. */
 function explainCard(question, card, lang, shown, box, button) {
   const t = CARD_EXPLAIN[cardLang(lang)];
-  const messages = explainMessages({ kind: "card", question, lang, card: cardFacts(card, lang, shown), size: ansSize() });
+  // Native-weights mode: the fine-tuned model answers from what it learnt; the card is only used to fact-check it.
+  const messages = isNative()
+    ? nativeMessages(question, lang)
+    : explainMessages({ kind: "card", question, lang, card: cardFacts(card, lang, shown), size: ansSize() });
   let sane = { ok: true };
   return runExplain({
-    box, button, messages, lang, title: t.title, meta: t.meta,
+    box, button, messages, lang, title: t.title, meta: legacyCardView() ? t.meta : "", // v0.8.0: the bubble's own line says it
     validate: (text) => {
       const check = groundedCheck(text, card);
       sane = check.ok ? checkAi(text, { question, card, kind: "card", prevQuestion: prevQuestionText }) : { ok: true };
@@ -1068,6 +1125,7 @@ function explainCard(question, card, lang, shown, box, button) {
       return sane.ok ? { ok: true } : { ok: false, reason: `${sane.reason}${sane.detail ? ` (${sane.detail})` : ""}` };
     },
     hiddenText: () => (sane.ok ? t.hidden : t.hiddenSmall),
+    offSub: lessonL(lang).offSub,
   });
 }
 
@@ -1148,7 +1206,7 @@ function bookLoadedBubble(book, lang) {
   const fr = lang !== "en";
   const kind = book.method === "toc" ? (fr ? "récits / sections" : "stories / sections") : (fr ? "chapitres" : "chapters");
   const chips = book.chapters.map((c, i) => `<button type="button" class="near-card book-chip" data-i="${i}">📖 ${esc(c.title)} <small>p. ${c.page}</small></button>`).join("");
-  const b = addBubble("ai book book-loaded", `<p><b>📚 ${fr ? "Livre chargé" : "Book loaded"} : ${esc(book.title)}</b></p><p class="meta">${book.numPages} pages · ${book.chapters.length} ${kind} ${fr ? "détectés" : "found"}${book.partial ? ` · ⚠️ ${book.readPages}/${book.numPages}` : ""}</p>${book.chapters.length ? `<p class="hint">${fr ? "Touche un titre pour le résumer, ou pose ta question sur le livre." : "Tap a title to summarise it, or ask about the book."}</p><div class="near">${chips}</div>` : `<p class="hint">${fr ? "Je n'ai pas trouvé de chapitres : ajoute-les dans l'onglet Lessons (✏️)." : "No chapters found: mark them in the Lessons tab (✏️)."}</p>`}<p class="meta">${fr ? "Gardé sur ton téléphone (onglet Lessons) : pas besoin de le renvoyer pour la prochaine question." : "Kept on your phone (Lessons tab): no need to send it again."}</p>`);
+  const b = addBubble("ai book book-loaded", `<p><b>📚 ${fr ? "Livre chargé" : "Book loaded"} : ${esc(book.title)}</b></p><p class="meta">${book.numPages} pages · ${book.chapters.length} ${kind} ${fr ? "détectés" : "found"}${book.partial ? ` · ⚠️ ${book.readPages}/${book.numPages}` : ""}</p>${book.chapters.length ? `<p class="hint">${fr ? "Touche un titre pour le résumer, ou pose ta question sur le livre." : "Tap a title to summarise it, or ask about the book."}</p><div class="near">${chips}</div>` : `<p class="hint">${fr ? "Je n'ai pas trouvé de chapitres : pose quand même ta question, je cherche dans tout le livre." : "No chapters found: ask anyway, I search the whole book."}</p>`}<p class="meta">${fr ? "Gardé sur ton téléphone : pas besoin de le renvoyer pour la prochaine question." : "Kept on your phone: no need to send it again."}</p>`);
   b.dataset.bookLoaded = book.id;
   b.querySelectorAll(".book-chip").forEach((el) => (el.onclick = () => submitQuestion(`${fr ? "Résume" : "Summarise"} « ${book.chapters[Number(el.dataset.i)].title} »`)));
   return b;
@@ -1250,8 +1308,8 @@ function answerPhysics(question, res, lang, { problem = "" } = {}) {
 }
 
 const NF = {
-  fr: { head: "🔎 Je ne trouve pas ça dans mes fiches de cours.", why: "Je préfère ne rien inventer : sans fiche, le petit modèle d'IA se trompe trop souvent.", near: "Fiches qui s'en approchent :", ask: "🤖 Demander quand même à l'IA (risque d'erreurs)", tip: "Essaie avec d'autres mots, ou ajoute ton cours dans l'onglet Leçons.", meta: "Pas dans les fiches · aucune réponse inventée", lessons: "Voici ce que disent" },
-  en: { head: "🔎 I can't find this in my lesson cards.", why: "I'd rather not make something up: without a card, the small AI model gets things wrong too often.", near: "Cards that come close:", ask: "🤖 Ask the AI anyway (may be wrong)", tip: "Try other words, or add your course in the Lessons tab.", meta: "Not in the lesson cards · nothing made up", lessons: "Here is" },
+  fr: { head: "🔎 Je ne trouve pas ça dans mes fiches de cours.", why: "Je préfère ne rien inventer : sans fiche, le petit modèle d'IA se trompe trop souvent.", near: "Fiches qui s'en approchent :", ask: "🤖 Demander quand même à l'IA (risque d'erreurs)", tip: "Essaie avec d'autres mots, ou envoie ton cours (PDF ou photo) avec 📎.", meta: "Pas dans les fiches · aucune réponse inventée", lessons: "Voici ce que disent" },
+  en: { head: "🔎 I can't find this in my lesson cards.", why: "I'd rather not make something up: without a card, the small AI model gets things wrong too often.", near: "Cards that come close:", ask: "🤖 Ask the AI anyway (may be wrong)", tip: "Try other words, or send your course (PDF or photo) with 📎.", meta: "Not in the lesson cards · nothing made up", lessons: "Here is" },
 };
 
 function nearCardsHtml(question, lang) {
@@ -1323,7 +1381,7 @@ async function answer(question, { forceAi = false, problem = "" } = {}) {
   let hit = null;
   if (!forceAi) { try { hit = findCard(question, { prev: state.lastCard?.id }); } catch (e) { console.warn("lesson pack", e); } }
   const passages = await relevantPassages(question);
-  if (hit) { answerCard(question, hit, lang, passages); return; }
+  if (hit) { await answerCard(question, hit, lang, passages, { queued: true }); return; }
   state.lastCard = null; state.lastPhys = null;
 
   // No AI possible or not downloaded yet: search-only answer.
@@ -1336,7 +1394,7 @@ async function answer(question, { forceAi = false, problem = "" } = {}) {
   }
   // The 0.5B model invents nonsense when it has no card to stick to (seen on ARI's phone): it only rephrases cards,
   // unless the student explicitly asks it anyway. The bigger model may answer, told to admit doubt.
-  if (!forceAi && !isFree() && !state.freeAi) { answerNotFound(question, lang, passages); return; }
+  if (!forceAi && !isFree() && !isNative() && !state.freeAi) { answerNotFound(question, lang, passages); return; }
 
   const bubble = addBubble("ai typing", llm.isLoaded() ? "" : `<p class="loading-note">⏳ ${esc(tr("ui.loadingAi", lang))}</p>`);
   state.loading = llm.isLoading() || !llm.isLoaded(); updateStatus();
@@ -1765,7 +1823,7 @@ function renderQuiz(quiz) {
 
 async function currentQuizLesson() {
   const id = $("quizLesson").value;
-  if (!id) { setMsg($("quizMsg"), "Add a lesson first (Lessons tab).", "bad"); return null; }
+  if (!id) { setMsg($("quizMsg"), "No lesson yet: send your course or book (PDF) with 📎 in the Ask tab first.", "bad"); return null; }
   return store.getLesson(id);
 }
 
@@ -1925,6 +1983,7 @@ async function init() {
       }
     }
   }
+  if (Object.values(state.downloaded).some(Boolean)) llm.keepStorage(); // v0.8.0: keep the downloaded model on the phone
   // The AI is NOT loaded here, even when it is on the phone: it starts when you send a question (or tap a model).
   // If the last start was killed by iOS (crash note still there), open in safe mode with the small model.
   const crashed = llm.lastRunCrashed();

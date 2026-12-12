@@ -556,3 +556,15 @@ export function correctionMessages({ text = "", instruction = "", lang = "fr", f
   const ask = String(instruction || "").trim().replace(/[\s:.!?]+$/u, "") || (L === "fr" ? "Corrige mon texte" : L === "de" ? "Korrigiere meinen Text" : "Correct my text");
   return [{ role: "system", content: CORRECT_SYS[L](fromPhoto) }, { role: "user", content: `${ask} :\n\n${String(text).trim().slice(0, 1500)}` }];
 }
+
+/**
+ * v0.8.0: system prompt for fine-tuned Asai weights ("native recall"). The fine-tune (/workspace/v080-finetune) trains
+ * with exactly these texts (export_cards.mjs reads them from here), so training and the app stay in sync.
+ */
+export const NATIVE_SYSTEM = {
+  fr: "Tu es Asai, l'assistant scolaire hors ligne d'un élève de 11e année à Genève (environ 15 ans). Tu connais ses cours par cœur. Réponds en français simple, tutoie l'élève, explique clairement avec un exemple. N'invente rien : si tu n'es pas sûr, dis-le et conseille de vérifier dans le cours.",
+  de: "Du bist Asai, der Offline-Schulassistent eines Schülers der 11. Klasse in Genf (etwa 15 Jahre). Du kennst seine Lektionen auswendig. Antworte auf Deutsch, einfach und klar, duze den Schüler, mit einem Beispiel. Erfinde nichts: wenn du unsicher bist, sag es und rate, in der Lektion nachzuschauen.",
+  en: "You are Asai, the offline school assistant of a 15-year-old student in Geneva (year 11). You know their lessons by heart. Answer in simple English, explain clearly with an example. Never make things up: if you are not sure, say so and suggest checking the lesson.",
+};
+/** Messages for a native-weights model: no lesson text pasted, the model answers from what it learnt. */
+export const nativeMessages = (question, lang, history = []) => [{ role: "system", content: NATIVE_SYSTEM[lang] || NATIVE_SYSTEM.en }, ...history.slice(-4), { role: "user", content: question }];

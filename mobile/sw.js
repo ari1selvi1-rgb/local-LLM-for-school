@@ -2,7 +2,7 @@
 // release 0.2.0: maths checked by the app, no AI at startup, safe mode, rescue page (?safe=1), guarded updates.
 // The file lists below are written by `npm run precache` (scripts/precache.mjs). Do not edit them by hand.
 /* PRECACHE-START */
-const VERSION = "e6a8f204ccf7";
+const VERSION = "529091ca6c8a";
 const LAZY_VERSION = "ec46770cf9de";
 const PRECACHE = [
   "./",
@@ -118,13 +118,15 @@ self.addEventListener("install", (event) => {
   })());
 });
 
+// Only OUR OWN older app-shell / OCR caches are ever deleted. The AI model lives in WebLLM's caches ("webllm/model",
+// "webllm/wasm", "webllm/config"): an app update must never touch them, so the AI is downloaded once (v0.8.0 test).
+const isOldAppCache = (key) => (key.startsWith(PREFIX) && key !== APP_CACHE) || (key.startsWith("school-llm-lazy-") && key !== LAZY_CACHE);
+
 self.addEventListener("activate", (event) => {
   event.waitUntil((async () => {
     const keys = await caches.keys();
     const upgrading = keys.some((k) => k.startsWith(PREFIX) && k !== APP_CACHE); // an older version was installed
-    for (const key of keys) {
-      if ((key.startsWith(PREFIX) && key !== APP_CACHE) || (key.startsWith("school-llm-lazy-") && key !== LAZY_CACHE)) await caches.delete(key);
-    }
+    for (const key of keys) if (isOldAppCache(key)) await caches.delete(key);
     await self.clients.claim();
     if (upgrading) await refreshOldPages();
   })());

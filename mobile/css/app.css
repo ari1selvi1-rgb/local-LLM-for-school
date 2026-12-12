@@ -278,3 +278,12 @@ a.primary { display: inline-flex; align-items: center; justify-content: center; 
 a.primary[aria-disabled="true"] { opacity: .45; pointer-events: none; }
 .fb-actions { margin-top: 12px; }
 .fb-actions .ghost { flex: 1; min-height: 44px; border-radius: 12px; border: 1px solid var(--line); }
+
+/* v0.8.0: AI answer first, the lesson card behind "Check the lesson" */
+.bubble.card.ai-first .ai-explain { margin-top: 0; padding-top: 0; border-top: 0; }
+.bubble .check-lesson { margin-top: 8px; font-size: 14px; padding: .4em .8em; border-radius: 10px; background: transparent; color: var(--accent); border: 1px solid var(--accent); }
+.bubble .check-lesson[aria-expanded="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.bubble .lesson-src { margin-top: 8px; padding: 8px 10px; border-radius: 10px; border: 1px solid rgba(127,127,127,.3); background: rgba(47,111,223,.06); }
+.bubble .no-model { margin: 0 0 6px; }
+.bubble .open-ai { font-size: 14px; padding: .45em .8em; border-radius: 10px; }
+.credits { margin: 28px 0 6px; text-align: center; font-size: 9px; line-height: 1.2; color: var(--muted, #8a8a8a); opacity: .55; letter-spacing: .02em; }

@@ -27,15 +27,21 @@ const check = (ok, what) => { console.log(`${ok ? "✔" : "✖"} ${what}`); if (
 const server = await startServer(0, "127.0.0.1");
 const url = `http://localhost:${server.address().port}/`;
 
-async function newContext(browser, opts = {}) {
+async function newContext(browser, { legacyCards = true, ...opts } = {}) {
   const ctx = await browser.newContext({ ...iPhone, ...opts });
+  // v0.8.0: older sections check the card logic in the old card-first view (test-only switch, mock AI only);
+  // section 2j checks the real v0.8.0 view (AI answer first, "Check the lesson").
+  if (legacyCards) await ctx.addInitScript(() => { try { localStorage.setItem("test-legacy-cards", "1"); } catch { /* opaque origin */ } });
   const page = await ctx.newPage();
   page.on("pageerror", (e) => { console.log("  page error:", e.message); failures++; });
   page.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource.*404/.test(m.text())) console.log("  console error:", m.text()); });
   return { ctx, page };
 }
 const ready = (page) => page.waitForSelector("html[data-ready='1']", { timeout: 30000 });
-const tab = (page, name) => page.click(`.tab[data-tab='${name}']`);
+// v0.8.0: the Lessons tab has no button any more (hidden from normal navigation); tests reach its panel directly.
+const tab = async (page, name) => ((await page.locator(`.tab[data-tab='${name}']`).count())
+  ? page.click(`.tab[data-tab='${name}']`)
+  : page.evaluate((n) => window.__app.showTab(n), name));
 const shot = (page, name) => page.screenshot({ path: join(shots, name) });
 
 // ---------- 1. No WebGPU: search-only fallback, imports, OCR, offline ----------
@@ -109,8 +115,13 @@ const shot = (page, name) => page.screenshot({ path: join(shots, name) });
   await page.fill("#question", "Was ist der Dativ?");
   await page.click("#send");
   await page.waitForSelector(".bubble.ai");
-  check(/Dativ|datif/i.test(await page.innerHTML(".bubble.ai")) && await page.locator(".bubble.ai.card").count() === 1, "offline, no AI: “Was ist der Dativ?” → built-in lesson card (and your own Dativ notes underneath)");
-  check(/From your lessons/.test(await page.innerText(".bubble.ai.card")), "…with the student's own matching lesson linked under the card");
+  // v0.8.0: no AI on this device → a short note first, the card behind "Check the lesson" (hidden until tapped)
+  const nb = page.locator(".bubble.ai.card").last();
+  check(await page.locator(".bubble.ai.card").count() === 1 && /can't run on this device|ne peut pas fonctionner|läuft auf diesem Gerät nicht/.test(await nb.locator(".ai-explain").innerText()) && !(await nb.locator(".lesson-src").isVisible()),
+    "offline, no AI: “Was ist der Dativ?” → short “AI can't run here” note first, the lesson card hidden");
+  check(await nb.locator(".open-ai").count() === 0 && /Lektion prüfen|Check the lesson|Vérifier le cours/.test(await nb.locator(".check-lesson").innerText()), `…no “open AI tab” button on a device without WebGPU, “${await nb.locator(".check-lesson").innerText()}” button shown`);
+  await nb.locator(".check-lesson").click();
+  check(/Dativ|datif/i.test(await nb.locator(".lesson-src").innerText()) && /From your lessons/.test(await nb.locator(".lesson-src").innerText()), "…tapping it shows the built-in lesson card, with the student's own matching lesson linked under it");
   await tab(page, "lessons");
   await page.setInputFiles("#photoInput", fx("notes-photo.png"));
   await page.waitForFunction(() => /Added|❌/.test(document.querySelector("#importMsg").textContent), null, { timeout: 120000 });
@@ -184,7 +195,7 @@ const shot = (page, name) => page.screenshot({ path: join(shots, name) });
   await page.waitForTimeout(1200);
   check(/AI downloaded/.test(await page.textContent("#status")), `cached model + new session → pill says “AI downloaded”, not Ready (“${(await page.textContent("#status")).trim()}”)`);
   check(await page.evaluate(() => window.__schoolTest.hooks.loadCount) === 0, "the AI is NOT loaded at startup (no crash loop if iOS kills it)");
-  check(/^v0\.7\.2 · [0-9a-f]{6}/.test((await page.textContent("#verBadge")).trim()), `app version + build shown in the header: ${(await page.textContent("#verBadge")).trim()}`);
+  check(/^v0\.8\.0 · [0-9a-f]{6}/.test((await page.textContent("#verBadge")).trim()), `app version + build shown in the header: ${(await page.textContent("#verBadge")).trim()}`);
   // a question sent while the AI is still loading must wait for it, then be answered
   await tab(page, "lessons");
   await page.setInputFiles("#fileInput", [join(examples, "maths-linear-equations.md")]);
@@ -947,7 +958,7 @@ const shot = (page, name) => page.screenshot({ path: join(shots, name) });
   await tab(page, "ai");
   await page.locator("#openFeedback").scrollIntoViewIfNeeded();
   check(await page.locator("#openFeedback").count() === 1 && /feedback/i.test(await page.locator("#openFeedback").innerText()), "AI / settings tab has a Feedback button (no 5th tab)");
-  check(await page.locator(".tabbar .tab").count() === 4, "still exactly 4 tabs in the bar (Feedback is a page, not a tab)");
+  check(await page.locator(".tabbar .tab").count() === 3, "exactly 3 tabs in the bar: Ask, Quiz, AI (v0.8.0: no Lessons tab; Feedback is a page)");
   await page.click("#openFeedback");
   await page.waitForSelector("#tab-feedback:not(.hidden)");
   check(await page.isVisible("#fbText") && /Idée/.test(await page.locator("#fbIdea").innerText()) && /Problème/.test(await page.locator("#fbProblem").innerText()), "Feedback page: type choice (💡 Idée / 🐞 Problème) and a text area, in French");
@@ -959,8 +970,8 @@ const shot = (page, name) => page.screenshot({ path: join(shots, name) });
   const mail = new URL(href);
   const sub = mail.searchParams.get("subject");
   const body = mail.searchParams.get("body");
-  check(/\[School Helper v0\.7\.2\] Problème : L'IA s'arrête/.test(sub), `prefilled subject: “${sub}”`);
-  check(/L'IA s'arrête après deux questions & ça pose problème/.test(body) && /iphone16/i.test(body) && /v0\.7\.2/.test(body) && !/photosynthèse|Résous 3x/.test(body), "the body has the message and technical info (version, device, model), no lesson content");
+  check(/\[School Helper v0\.8\.0\] Problème : L'IA s'arrête/.test(sub), `prefilled subject: “${sub}”`);
+  check(/L'IA s'arrête après deux questions & ça pose problème/.test(body) && /iphone16/i.test(body) && /v0\.8\.0/.test(body) && !/photosynthèse|Résous 3x/.test(body), "the body has the message and technical info (version, device, model), no lesson content");
   check(href.length <= 2000, `the mailto URL stays under the iOS cap (${href.length} characters)`);
   check(await page.locator("#fbCopy").count() === 1, "a “Copier le message” fallback is there for when Mail is not set up");
   await shot(page, "65-feedback-page.png");
@@ -968,6 +979,71 @@ const shot = (page, name) => page.screenshot({ path: join(shots, name) });
   await page.waitForSelector("#tab-ai:not(.hidden)");
   check(await page.isVisible("#openFeedback"), "Back from Feedback returns to the AI tab");
   await ctx.close(); await browser.close();
+}
+
+// ---------- 2j. v0.8.0: no Lessons tab, the AI answers first, the lesson behind "Check the lesson" ----------
+{
+  const browser = await chromium.launch({ executablePath: CHROME });
+  const small16 = "Qwen2.5-0.5B-Instruct-q4f16_1-MLC";
+  for (const withModel of [true, false]) {
+    const { ctx, page } = await newContext(browser, { locale: "fr-CH", legacyCards: false });
+    page.on("dialog", (d) => d.accept());
+    if (withModel) await page.addInitScript((id) => { try { localStorage.setItem("mock-ai-downloaded", id); } catch { /* ignore */ } }, small16);
+    await page.goto(`${url}?mock-ai&no-sw&mock-token-ms=4&mock-load-ms=20`);
+    await ready(page);
+    const tag = withModel ? "[model]" : "[no model]";
+    if (withModel) {
+      check(await page.locator(".tabbar .tab").count() === 3 && await page.locator(".tab[data-tab='lessons']").count() === 0, `${tag} bottom bar: Ask, Quiz, AI; no Lessons tab`);
+      check(!/Lessons|Leçons/.test(await page.innerText("#emptyChat")), `${tag} onboarding no longer points to a Lessons tab`);
+    }
+    await page.fill("#question", "C'est quoi les identités remarquables ?");
+    await page.click("#send");
+    const b = page.locator(".bubble.ai.card").last();
+    await b.waitFor({ timeout: 20000 });
+    if (withModel) {
+      await page.waitForFunction(() => document.querySelector(".bubble.ai.card .ai-explain h4, .bubble.ai.card .ai-explain .ai-off"), null, { timeout: 30000 });
+      const first = await b.evaluate((el) => el.firstElementChild?.className);
+      const aiTxt = await b.locator(".ai-explain").innerText();
+      check(first === "ai-explain" && /🤖 IA \(peut se tromper\)/.test(aiTxt), `${tag} lesson question → the AI's answer comes first, labelled “🤖 IA (peut se tromper)”: “${aiTxt.replace(/\s+/g, " ").slice(0, 90)}…”`);
+      const doubt = await b.locator(".ai-explain .ai-doubt").count();
+      check(doubt === 0 || /À vérifier/.test(await b.locator(".ai-explain .ai-doubt").innerText()), `${tag} …amber “À vérifier” note kept when the app has doubts (doubt notes: ${doubt})`);
+    } else {
+      const nm = await b.locator(".ai-explain").innerText();
+      check(/charge un modèle Asai/.test(nm) && await b.locator(".open-ai").count() === 1, `${tag} no model → “${nm.split("\n")[0].slice(0, 70)}…” + “Ouvrir l'onglet AI” button, never the raw lesson as the answer`);
+    }
+    check(await b.evaluate((el) => el.dataset.card === "ma-identites") && !(await b.locator(".lesson-src").isVisible()), `${tag} …the matched lesson (identités remarquables) is hidden at first`);
+    const btn = b.locator(".check-lesson");
+    check((await btn.innerText()).includes("Vérifier le cours") && await btn.getAttribute("aria-expanded") === "false", `${tag} …“Vérifier le cours” button under the answer`);
+    if (withModel) await shot(page, "80-v080-ai-first.png");
+    await btn.click();
+    check(await b.locator(".lesson-src").isVisible() && /\(a \+ b\)|identit/i.test(await b.locator(".lesson-src").innerText()) && (await btn.innerText()).includes("Masquer le cours") && await btn.getAttribute("aria-expanded") === "true", `${tag} …tap → the lesson card opens inline, the button says “Masquer le cours”`);
+    if (withModel) await shot(page, "81-v080-lesson-open.png");
+    await btn.click();
+    check(!(await b.locator(".lesson-src").isVisible()) && (await btn.innerText()).includes("Vérifier le cours"), `${tag} …tap again → hidden, back to “Vérifier le cours”`);
+    if (withModel) {
+      // ARI t198u: close + reopen → the AI is still "downloaded", no Download button, loads from the phone
+      await page.evaluate(() => localStorage.setItem("test-reopen", "1"));
+      await page.reload(); await ready(page);
+      await tab(page, "ai");
+      const btns = await page.locator("#modelList .model[data-key='small'] button").allInnerTexts();
+      check((await page.textContent("#status")).includes("AI downloaded") && btns.some((t) => /Use this AI/.test(t)) && !btns.some((t) => /Download/.test(t)), `${tag} closed + reopened: still “AI downloaded”, button “${btns.join(" / ")}” (no new download)`);
+      const texts = [];
+      await page.exposeFunction("__loadText", (t) => texts.push(t));
+      await page.evaluate(() => new MutationObserver(() => window.__loadText(document.getElementById("loadText").textContent)).observe(document.getElementById("loadText"), { childList: true, characterData: true, subtree: true }));
+      await page.locator("#modelList .model[data-key='small'] button").click();
+      await page.waitForFunction(() => /ready/i.test(document.getElementById("loadText").textContent), null, { timeout: 20000 });
+      check(!texts.some((t) => /Downloading|⬇️/.test(t)) && texts.some((t) => /from your phone \(no download\)/.test(t)), `${tag} …starting it says “from your phone (no download)”, never “Downloading”: ${[...new Set(texts)].slice(0, 3).join(" | ")}`);
+      await tab(page, "ask");
+    }
+    if (!withModel) {
+      await b.locator(".open-ai").click();
+      check(await page.isVisible("#tab-ai") && !(await page.isVisible("#tab-ask")), `${tag} “Ouvrir l'onglet AI” opens the AI tab`);
+      const cr = await page.evaluate(() => { const el = document.getElementById("credits"); const cs = getComputedStyle(el); return { text: el.textContent, size: parseFloat(cs.fontSize), last: el === el.parentElement.lastElementChild }; });
+      check(cr.text === "Credits: Qwen models" && cr.size <= 10 && cr.last, `AI tab ends with a tiny “${cr.text}” line (${cr.size}px)`);
+    }
+    await ctx.close();
+  }
+  await browser.close();
 }
 
 // ---------- 2c. Installed OLD clients (v0.1.x, v0.2.0) update themselves to this release ----------

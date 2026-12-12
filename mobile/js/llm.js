@@ -43,6 +43,20 @@ export const MODELS = {
 };
 
 /**
+ * v0.8.0: fine-tuned Asai weights ("native recall": the lessons are in the model's own weights). Empty until ARI's
+ * fine-tuned models are trained and hosted on Hugging Face (see /workspace/v080-finetune/README.md). Each entry is a
+ * WebLLM model_list record ({ model, model_id, model_lib, vram_required_MB, low_resource_required, overrides }); a
+ * MODELS entry points at it with `ids: { f16, f32 }` and is marked `native: true`. With this list empty, the app uses
+ * WebLLM's own prebuilt list, exactly as before.
+ */
+export const CUSTOM_MODEL_LIST = [];
+export const appConfigOf = (w) => (CUSTOM_MODEL_LIST.length
+  ? { ...w.prebuiltAppConfig, model_list: [...CUSTOM_MODEL_LIST, ...w.prebuiltAppConfig.model_list] }
+  : w.prebuiltAppConfig);
+/** A model whose fine-tuned weights know the lessons: it may answer without the lesson text in the prompt. */
+export const isNativeKey = (key) => !!MODELS[key]?.native;
+
+/**
  * Qwen3 / Qwen3.5 "think" before answering by default (slow, and the thinking would be shown): switch it off.
  * The bundled WebLLM supports extra_body.enable_thinking = false: it pre-fills an empty <think></think> block, exactly like
  * the models' own chat template does with enable_thinking=False. Qwen3.5 does NOT support the "/no_think" soft switch
@@ -140,14 +154,15 @@ export async function checkWebGPU() {
 }
 
 /** f16 builds are faster; older GPUs without shader-f16 get the f32 build of the same model. */
-export const modelId = (key, f16 = true) => `${MODELS[key].base}-${f16 ? "q4f16_1" : "q4f32_1"}-MLC`;
+export const modelId = (key, f16 = true) => MODELS[key].ids?.[f16 ? "f16" : "f32"] || MODELS[key].ids?.f16 || `${MODELS[key].base}-${f16 ? "q4f16_1" : "q4f32_1"}-MLC`;
 export const otherId = (id) => {
   if (!id) return null;
   if (id.includes("-q4f16_1-")) return id.replace("-q4f16_1-", "-q4f32_1-");
   if (id.includes("-q4f32_1-")) return id.replace("-q4f32_1-", "-q4f16_1-");
   return null;
 };
-export const keyFromId = (id) => Object.keys(MODELS).find((k) => id && id.startsWith(MODELS[k].base)) || null;
+export const keyFromId = (id) => Object.keys(MODELS).find((k) => id && Object.values(MODELS[k].ids || {}).includes(id))
+  || Object.keys(MODELS).find((k) => id && id.startsWith(MODELS[k].base)) || null;
 
 // ---- model cache (on disk) ----
 const memDownloaded = new Set();
@@ -167,13 +182,62 @@ function mockCacheRemove(id) {
   try { localStorage.setItem("mock-ai-downloaded", (localStorage.getItem("mock-ai-downloaded") || "").split("|").filter((x) => x && x !== id).join("|")); } catch { /* node */ }
 }
 
+// v0.8.0 (ARI t198u: "each time I close the app … I have to redownload the AI"): a model that loaded once is
+// remembered here. Used only when the real cache check FAILS (throws), never to hide a model that is really gone.
+const HAVE = "school-ai-have";
+const haveList = () => { try { return JSON.parse(localStorage.getItem(HAVE) || "[]"); } catch { return []; } };
+export function rememberDownload(id, on = true) {
+  if (!id) return;
+  try {
+    const cur = haveList().filter((x) => x !== id);
+    localStorage.setItem(HAVE, JSON.stringify(on ? [...cur, id] : cur));
+  } catch { /* no storage */ }
+}
+export const remembered = (id) => haveList().includes(id);
+
+/** Ask the browser to keep the app's storage (the AI model) even when the phone is short of space. Best effort. */
+export async function keepStorage() {
+  try { return (await navigator.storage?.persisted?.()) || (await navigator.storage?.persist?.()) || false; } catch { return false; }
+}
+
+/**
+ * Is the model on this device? Checks WebLLM's real Cache Storage ("webllm/model": tensor-cache.json + every shard).
+ * A check that throws (iOS can fail the first Cache Storage call right after a cold start) is retried once; if it still
+ * fails, the model counts as present when it loaded before (it then loads from the phone, or downloads if really gone).
+ */
 export async function isDownloaded(id) {
   if (!id) return false;
   if (hooks.mock) return mockCacheHas(id);
-  try {
-    const w = await lib();
-    return await w.hasModelInCache(id, w.prebuiltAppConfig);
-  } catch { return false; }
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const w = await lib();
+      return await w.hasModelInCache(id, appConfigOf(w));
+    } catch (e) {
+      if (attempt) { console.warn("model cache check failed", e); return remembered(id); }
+      await new Promise((r) => setTimeout(r, 400));
+    }
+  }
+  return false;
+}
+
+/**
+ * The words under the progress bar. fromDisk = the model was found on the phone before loading: then it is NEVER called
+ * a download (WebLLM's "Start to fetch params" and "Loading model from cache[…]: 120MB loaded" used to read as
+ * "Downloading the AI… (120 MB)", which looked like a new download every time the app was reopened).
+ */
+export function progressLabel(text, progress = 0, fromDisk = false) {
+  const t = String(text || "");
+  const pct = Math.round((progress || 0) * 100);
+  const mb = t.match(/(\d+)MB (?:fetched|loaded)/);
+  if (/Loading model from cache\[/.test(t) || (fromDisk && /fetch|cache|download/i.test(t) && !/Fetching param cache\[/.test(t))) {
+    return `📱 Loading the AI from your phone (no download)… ${pct}%`;
+  }
+  if (/Fetching param cache\[/.test(t)) {
+    return `${fromDisk ? "⬇️ The AI was no longer on this phone: downloading it again" : "⬇️ Downloading the AI (only once)"}… ${pct}%${mb ? ` (${mb[1]} MB)` : ""}`;
+  }
+  if (/Start to fetch|fetch/i.test(t)) return fromDisk ? "📱 Loading the AI from your phone (no download)…" : "⬇️ Starting the download…";
+  if (/shader|compil/i.test(t)) return `Preparing the AI for your device… ${pct}%`;
+  return `${t.slice(0, 120)}${pct ? ` (${pct}%)` : ""}`;
 }
 
 /** Prefer the GPU-matching build; if only the other build is cached, use that so nothing is downloaded twice. */
@@ -187,11 +251,12 @@ export async function resolveModelId(key, preferF16 = true) {
 
 export async function deleteDownloaded(id) {
   if (session.id === id || session.id === otherId(id)) await unloadSession();
+  rememberDownload(id, false); rememberDownload(otherId(id), false);
   if (hooks.mock) { mockCacheRemove(id); if (otherId(id)) mockCacheRemove(otherId(id)); return; }
   const w = await lib();
-  await w.deleteModelAllInfoInCache(id, w.prebuiltAppConfig);
+  await w.deleteModelAllInfoInCache(id, appConfigOf(w));
   const alt = otherId(id);
-  if (alt) { try { await w.deleteModelAllInfoInCache(alt, w.prebuiltAppConfig); } catch { /* not cached */ } }
+  if (alt) { try { await w.deleteModelAllInfoInCache(alt, appConfigOf(w)); } catch { /* not cached */ } }
 }
 
 // ---- session: what is actually in memory right now ----
@@ -474,7 +539,7 @@ async function realLoad(id, onProgress) {
   const workerName = `school-${Date.now()}-${++workerCount}`;
   const worker = new Worker(new URL(`./llm-worker.js?v=${BUILD}`, import.meta.url), { type: "module", name: workerName });
   try {
-    const engine = await w.CreateWebWorkerMLCEngine(worker, id, { initProgressCallback: (r) => onProgress?.(r) }, chatOpts(id));
+    const engine = await w.CreateWebWorkerMLCEngine(worker, id, { initProgressCallback: (r) => onProgress?.(r), appConfig: appConfigOf(w) }, chatOpts(id));
     watchWorker(worker);
     return { engine, id, worker, workerName };
   } catch (e) {
