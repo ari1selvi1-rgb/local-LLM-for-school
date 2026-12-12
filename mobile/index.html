@@ -3,12 +3,12 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-643kf9+2g9numniFYrzuZwIYvvSCwLe5FEUM0Ijo0gA=' 'wasm-unsafe-eval' blob:; worker-src 'self' blob:; connect-src 'self' blob: data: https://huggingface.co https://*.huggingface.co https://*.hf.co https://raw.githubusercontent.com; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-07/4OL+1Lv/pmVBnqFg77eHa1QUzP79OALLVMEYTCuE=' 'wasm-unsafe-eval' blob:; worker-src 'self' blob:; connect-src 'self' blob: data: https://huggingface.co https://*.huggingface.co https://*.hf.co https://raw.githubusercontent.com; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
   <title>Local LLM for school</title>
   <meta name="description" content="Your lessons and a small AI that runs on your phone. Offline and private.">
   <meta name="theme-color" content="#FFFFFF" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#1B1E25" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#1B1E28" media="(prefers-color-scheme: dark)">
   <meta name="color-scheme" content="light dark">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
@@ -16,33 +16,29 @@
   <meta name="apple-mobile-web-app-title" content="School LLM">
   <meta name="format-detection" content="telephone=no">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="icon" href="icons/asai-icon.svg" type="image/svg+xml">
   <link rel="icon" href="icons/favicon-48.png" sizes="48x48" type="image/png">
+  <link rel="icon" href="icons/icon-192.png" sizes="192x192" type="image/png">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="stylesheet" href="vendor/katex/katex.min.css">
   <!-- IMPORTMAP-START -->
-  <script type="importmap">{"imports":{"./js/aicheck.js":"./js/aicheck.js?v=f91032618ebc","./js/app.js":"./js/app.js?v=f91032618ebc","./js/attach.js":"./js/attach.js?v=f91032618ebc","./js/book.js":"./js/book.js?v=f91032618ebc","./js/bookmode.js":"./js/bookmode.js?v=f91032618ebc","./js/bookui.js":"./js/bookui.js?v=f91032618ebc","./js/boot.js":"./js/boot.js?v=f91032618ebc","./js/budget.js":"./js/budget.js?v=f91032618ebc","./js/build.js":"./js/build.js?v=f91032618ebc","./js/chunking.js":"./js/chunking.js?v=f91032618ebc","./js/devices.js":"./js/devices.js?v=f91032618ebc","./js/errors.js":"./js/errors.js?v=f91032618ebc","./js/feedback.js":"./js/feedback.js?v=f91032618ebc","./js/importers.js":"./js/importers.js?v=f91032618ebc","./js/ineqsys.js":"./js/ineqsys.js?v=f91032618ebc","./js/knowledge.js":"./js/knowledge.js?v=f91032618ebc","./js/lang.js":"./js/lang.js?v=f91032618ebc","./js/llm-worker.js":"./js/llm-worker.js?v=f91032618ebc","./js/llm.js":"./js/llm.js?v=f91032618ebc","./js/markdown.js":"./js/markdown.js?v=f91032618ebc","./js/mathengine.js":"./js/mathengine.js?v=f91032618ebc","./js/pack/an.js":"./js/pack/an.js?v=f91032618ebc","./js/pack/bi.js":"./js/pack/bi.js?v=f91032618ebc","./js/pack/ch2.js":"./js/pack/ch2.js?v=f91032618ebc","./js/pack/chem.js":"./js/pack/chem.js?v=f91032618ebc","./js/pack/de-m1.js":"./js/pack/de-m1.js?v=f91032618ebc","./js/pack/de.js":"./js/pack/de.js?v=f91032618ebc","./js/pack/ec.js":"./js/pack/ec.js?v=f91032618ebc","./js/pack/fr-m1.js":"./js/pack/fr-m1.js?v=f91032618ebc","./js/pack/fr.js":"./js/pack/fr.js?v=f91032618ebc","./js/pack/ge.js":"./js/pack/ge.js?v=f91032618ebc","./js/pack/hi.js":"./js/pack/hi.js?v=f91032618ebc","./js/pack/in.js":"./js/pack/in.js?v=f91032618ebc","./js/pack/it.js":"./js/pack/it.js?v=f91032618ebc","./js/pack/k.js":"./js/pack/k.js?v=f91032618ebc","./js/pack/la.js":"./js/pack/la.js?v=f91032618ebc","./js/pack/maths-m1a.js":"./js/pack/maths-m1a.js?v=f91032618ebc","./js/pack/maths-m1b.js":"./js/pack/maths-m1b.js?v=f91032618ebc","./js/pack/maths-m1c.js":"./js/pack/maths-m1c.js?v=f91032618ebc","./js/pack/maths-m1d.js":"./js/pack/maths-m1d.js?v=f91032618ebc","./js/pack/maths.js":"./js/pack/maths.js?v=f91032618ebc","./js/pack/methods.js":"./js/pack/methods.js?v=f91032618ebc","./js/pack/ph.js":"./js/pack/ph.js?v=f91032618ebc","./js/pack/pl.js":"./js/pack/pl.js?v=f91032618ebc","./js/physics.js":"./js/physics.js?v=f91032618ebc","./js/prompts.js":"./js/prompts.js?v=f91032618ebc","./js/quiz.js":"./js/quiz.js?v=f91032618ebc","./js/retrieval.js":"./js/retrieval.js?v=f91032618ebc","./js/safe.js":"./js/safe.js?v=f91032618ebc","./js/store.js":"./js/store.js?v=f91032618ebc"}}</script>
+  <script type="importmap">{"imports":{"./js/aicheck.js":"./js/aicheck.js?v=afd55586da60","./js/app.js":"./js/app.js?v=afd55586da60","./js/attach.js":"./js/attach.js?v=afd55586da60","./js/book.js":"./js/book.js?v=afd55586da60","./js/bookmode.js":"./js/bookmode.js?v=afd55586da60","./js/bookui.js":"./js/bookui.js?v=afd55586da60","./js/boot.js":"./js/boot.js?v=afd55586da60","./js/budget.js":"./js/budget.js?v=afd55586da60","./js/build.js":"./js/build.js?v=afd55586da60","./js/chunking.js":"./js/chunking.js?v=afd55586da60","./js/devices.js":"./js/devices.js?v=afd55586da60","./js/errors.js":"./js/errors.js?v=afd55586da60","./js/feedback.js":"./js/feedback.js?v=afd55586da60","./js/importers.js":"./js/importers.js?v=afd55586da60","./js/ineqsys.js":"./js/ineqsys.js?v=afd55586da60","./js/knowledge.js":"./js/knowledge.js?v=afd55586da60","./js/lang.js":"./js/lang.js?v=afd55586da60","./js/llm-worker.js":"./js/llm-worker.js?v=afd55586da60","./js/llm.js":"./js/llm.js?v=afd55586da60","./js/markdown.js":"./js/markdown.js?v=afd55586da60","./js/mathengine.js":"./js/mathengine.js?v=afd55586da60","./js/pack/an.js":"./js/pack/an.js?v=afd55586da60","./js/pack/bi.js":"./js/pack/bi.js?v=afd55586da60","./js/pack/ch2.js":"./js/pack/ch2.js?v=afd55586da60","./js/pack/chem.js":"./js/pack/chem.js?v=afd55586da60","./js/pack/de-m1.js":"./js/pack/de-m1.js?v=afd55586da60","./js/pack/de.js":"./js/pack/de.js?v=afd55586da60","./js/pack/ec.js":"./js/pack/ec.js?v=afd55586da60","./js/pack/fr-m1.js":"./js/pack/fr-m1.js?v=afd55586da60","./js/pack/fr.js":"./js/pack/fr.js?v=afd55586da60","./js/pack/ge.js":"./js/pack/ge.js?v=afd55586da60","./js/pack/hi.js":"./js/pack/hi.js?v=afd55586da60","./js/pack/in.js":"./js/pack/in.js?v=afd55586da60","./js/pack/it.js":"./js/pack/it.js?v=afd55586da60","./js/pack/k.js":"./js/pack/k.js?v=afd55586da60","./js/pack/la.js":"./js/pack/la.js?v=afd55586da60","./js/pack/maths-m1a.js":"./js/pack/maths-m1a.js?v=afd55586da60","./js/pack/maths-m1b.js":"./js/pack/maths-m1b.js?v=afd55586da60","./js/pack/maths-m1c.js":"./js/pack/maths-m1c.js?v=afd55586da60","./js/pack/maths-m1d.js":"./js/pack/maths-m1d.js?v=afd55586da60","./js/pack/maths.js":"./js/pack/maths.js?v=afd55586da60","./js/pack/methods.js":"./js/pack/methods.js?v=afd55586da60","./js/pack/ph.js":"./js/pack/ph.js?v=afd55586da60","./js/pack/pl.js":"./js/pack/pl.js?v=afd55586da60","./js/physics.js":"./js/physics.js?v=afd55586da60","./js/prompts.js":"./js/prompts.js?v=afd55586da60","./js/quiz.js":"./js/quiz.js?v=afd55586da60","./js/retrieval.js":"./js/retrieval.js?v=afd55586da60","./js/safe.js":"./js/safe.js?v=afd55586da60","./js/store.js":"./js/store.js?v=afd55586da60"}}</script>
   <!-- IMPORTMAP-END -->
-  <link rel="stylesheet" href="css/app.css?v=f91032618ebc">
+  <link rel="stylesheet" href="css/app.css?v=afd55586da60">
   <script src="vendor/katex/katex.min.js" defer></script>
-  <script src="js/boot.js?v=f91032618ebc"></script>
-  <script type="module" src="js/app.js?v=f91032618ebc"></script>
+  <script src="js/boot.js?v=afd55586da60"></script>
+  <script type="module" src="js/app.js?v=afd55586da60"></script>
 </head>
 <body>
   <header class="top">
     <div class="brand">
-      <img src="icons/asai-icon.svg" alt="Asai Labs" class="logo" width="34" height="34">
+      <img src="icons/logo-header.png" alt="Asai Labs" class="logo" width="99" height="30">
       <div class="titles"><h1>Local LLM for school</h1><span class="ver app-version" id="verBadge" aria-label="App version"></span></div>
     </div>
     <button id="status" class="pill" type="button">Starting…</button>
   </header>
 
-  <div class="warning" role="note">
-    ⚠️ <strong>Don't trust the answers 100%.</strong> A small AI on your phone can be wrong. Check important things in your lessons or with your teacher.
-  </div>
-
   <div id="installTip" class="install-tip hidden">
-    <span>📲 Install: tap <b>Share</b> <span class="share-icon" aria-hidden="true">⬆︎</span> then <b>Add to Home Screen</b>. Then open it from your home screen.</span>
+    <span>Install: tap <b>Share</b> <span class="share-icon" aria-hidden="true">&#8593;</span> then <b>Add to Home Screen</b>. Then open it from your home screen.</span>
     <button type="button" class="x" id="installTipClose" aria-label="Hide">✕</button>
   </div>
 
@@ -66,7 +62,7 @@
           <ol class="steps" id="onboarding">
             <li id="ob-install">Add this app to your Home Screen.</li>
             <li id="ob-ai">Download the AI once, on Wi-Fi (tab <b>AI</b>).</li>
-            <li id="ob-lessons">Ask a question, or send your course or a book (PDF, photo) with 📎.</li>
+            <li id="ob-lessons">Ask a question, or send your course or a book (PDF, photo) with the attach button.</li>
           </ol>
         </div>
       </div>
@@ -78,7 +74,7 @@
           <label><input type="radio" name="mode" value="check"><span>Check my work</span></label>
         </div>
         <div class="tools">
-          <label class="explain-toggle" title="The AI explains every answer step by step (needs the AI)"><input type="checkbox" id="explainMode"><span>🧠 Explain mode</span></label>
+          <label class="explain-toggle" title="The AI explains every answer step by step (needs the AI)"><input type="checkbox" id="explainMode"><span>Explain mode</span></label>
         </div>
         <div id="attachChip" class="attach-chip hidden" aria-live="polite">
           <img id="attachThumb" alt="" class="hidden">
@@ -87,11 +83,10 @@
           <button type="button" id="attachRemove" class="att-x" aria-label="Remove the attachment">✕</button>
         </div>
         <div class="row">
-          <button id="attach" type="button" class="attach" aria-label="Attach a photo or a PDF" title="Photo or PDF of a problem (not saved)">📎</button>
+          <button id="attach" type="button" class="attach" aria-label="Attach a photo or a PDF" title="Photo or PDF of a problem (not saved)"><svg class="ico-svg" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg></button>
           <input id="chatFile" type="file" accept="image/*,.heic,.heif,application/pdf,.pdf" class="hidden">
           <textarea id="question" rows="1" placeholder="Ask a question…" enterkeyhint="send" autocomplete="off"></textarea>
-          <button id="stop" type="button" class="send stop hidden" aria-label="Stop">■</button>
-          <button id="send" type="submit" class="send" aria-label="Send">➤</button>
+          <button id="send" type="submit" class="send" aria-label="Send" data-mode="send"><span class="ic ic-send"><svg class="ico-svg" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg></span><span class="ic ic-stop" hidden><svg class="ico-svg" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect class="stop-sq" x="6.5" y="6.5" width="11" height="11" rx="2" fill="currentColor" stroke="none"/></svg></span></button>
         </div>
       </form>
     </section>
@@ -103,17 +98,17 @@
       <div class="import-grid">
         <label class="big-btn">
           <input id="fileInput" type="file" multiple accept=".pdf,.docx,.txt,.md,.markdown,.tex,.csv,application/pdf,text/plain,application/vnd.openxmlformats-officedocument.wordprocessingml.document">
-          <span class="ico">📄</span><span>Files<small>PDF, Word, text</small></span>
+          <span class="ico"><svg class="ico-svg ico-lg" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M16 13H8M16 17H8M10 9H8"/></svg></span><span>Files<small>PDF, Word, text</small></span>
         </label>
         <label class="big-btn">
           <input id="photoInput" type="file" accept="image/*" multiple>
-          <span class="ico">📷</span><span>Photo of notes<small>reads the text</small></span>
+          <span class="ico"><svg class="ico-svg ico-lg" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3z"/><circle cx="12" cy="13" r="3"/></svg></span><span>Photo of notes<small>reads the text</small></span>
         </label>
         <label class="big-btn">
           <input id="bookInput" type="file" accept=".pdf,application/pdf">
-          <span class="ico">📖</span><span>Book (PDF)<small>chapters &amp; summaries</small></span>
+          <span class="ico"><svg class="ico-svg ico-lg" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/></svg></span><span>Book (PDF)<small>chapters &amp; summaries</small></span>
         </label>
-        <button type="button" class="big-btn" id="pasteOpen"><span class="ico">✍️</span><span>Paste text<small>from anywhere</small></span></button>
+        <button type="button" class="big-btn" id="pasteOpen"><span class="ico"><svg class="ico-svg ico-lg" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></span><span>Paste text<small>from anywhere</small></span></button>
       </div>
       <input id="subject" class="field" placeholder="Subject (optional), e.g. Maths" autocomplete="off">
       <div id="pasteBox" class="paste hidden">
@@ -125,10 +120,10 @@
         <select id="ocrLangSel"><option value="fra+eng">French + English</option><option value="deu+eng">German + English</option><option value="eng">English</option><option value="fra+deu+eng">All three (slower)</option></select>
       </div>
       <div id="importMsg" class="msg" role="status" aria-live="polite"></div>
-      <div id="bookProgress" class="book-progress hidden"><progress value="0" max="100"></progress><span></span><button type="button" id="bookStop" class="ghost">⏹ Stop</button></div>
+      <div id="bookProgress" class="book-progress hidden"><progress value="0" max="100"></progress><span></span><button type="button" id="bookStop" class="ghost">Stop</button></div>
       <p class="hint">Turn lessons on to ask only about them (none on = all lessons).</p>
       <ul id="lessons" class="lessons"></ul>
-      <h2 class="pack-h">📘 Built-in lesson cards</h2>
+      <h2 class="pack-h">Built-in lesson cards</h2>
       <p class="hint">Checked lesson cards for every M1 (maturité) subject — maths niveau avancé, French, German, English, Italian, Latin, physics, chemistry, biology, history, geography, computer science, economics &amp; law, philosophy. Questions that match a card are answered from it at once, without the AI.</p>
       <input id="packSearch" class="pack-search" type="search" placeholder="Search the cards… (e.g. mitose, Calvin, passive)" aria-label="Search the lesson cards" autocomplete="off" />
       <div id="packChips" class="chips pack-chips" role="group" aria-label="Subjects"></div>
@@ -143,7 +138,7 @@
         <select id="quizCount" class="field small" aria-label="How many"><option>3</option><option selected>5</option><option>8</option></select>
       </div>
       <div class="row-btns">
-        <button type="button" id="quizAi">✨ AI quiz</button>
+        <button type="button" id="quizAi">AI quiz</button>
         <button type="button" id="quizOffline" class="ghost">Flashcards (no AI)</button>
       </div>
       <div id="quizMsg" class="msg" role="status" aria-live="polite"></div>
@@ -152,10 +147,13 @@
 
     <!-- AI / SETTINGS -->
     <section id="tab-ai" class="panel hidden" aria-label="AI settings">
+      <div class="warning" role="note">
+        <strong>Don't trust the answers 100%.</strong> A small AI on your phone can be wrong. Check important things in your lessons or with your teacher.
+      </div>
       <h2>On-device AI</h2>
       <div id="gpuBox" class="card"></div>
       <div id="deviceBox" class="card">
-        <h3>📱 Which device is this?</h3>
+        <h3>Which device is this?</h3>
         <p class="hint">Apple hides the exact model from apps like this one. Choose yours (Settings → General → About → Model Name) so the app only offers AI sizes that fit.</p>
         <select id="deviceSel" aria-label="Your device"></select>
         <p id="deviceNote" class="hint"></p>
@@ -183,7 +181,7 @@
       <div class="card" id="feedbackEntry">
         <h3 id="fbEntryTitle">Feedback</h3>
         <p class="hint" id="fbEntryHint">Une idée pour l'app, ou un problème à signaler ? Ça ouvre l'app Mail de ton téléphone. Rien n'est envoyé tout seul.</p>
-        <button type="button" id="openFeedback" class="ghost">✉️ Écrire un feedback</button>
+        <button type="button" id="openFeedback" class="ghost">Écrire un feedback</button>
       </div>
       <p class="credits" id="credits">Credits: Qwen models</p>
     </section>
@@ -193,8 +191,8 @@
       <h2 id="fbTitle">Feedback</h2>
       <p class="hint" id="fbIntro"></p>
       <div class="fb-types" role="radiogroup" aria-label="Type" id="fbTypes">
-        <button type="button" class="fb-type active" data-kind="idea" id="fbIdea" aria-pressed="true">💡 Idée</button>
-        <button type="button" class="fb-type" data-kind="problem" id="fbProblem" aria-pressed="false">🐞 Problème</button>
+        <button type="button" class="fb-type active" data-kind="idea" id="fbIdea" aria-pressed="true">Idée</button>
+        <button type="button" class="fb-type" data-kind="problem" id="fbProblem" aria-pressed="false">Problème</button>
       </div>
       <label class="fb-label" for="fbText" id="fbTextLabel">Ton message</label>
       <textarea id="fbText" rows="7" maxlength="1500"></textarea>
@@ -211,9 +209,9 @@
   </main>
 
   <nav class="tabbar" aria-label="Sections">
-    <button type="button" class="tab active" data-tab="ask"><span>💬</span>Ask</button>
-    <button type="button" class="tab" data-tab="quiz"><span>📝</span>Quiz</button>
-    <button type="button" class="tab" data-tab="ai"><span>🧠</span>AI</button>
+    <button type="button" class="tab active" data-tab="ask"><span><svg class="ico-svg" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></span>Ask</button>
+    <button type="button" class="tab" data-tab="quiz"><span><svg class="ico-svg" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="m9 14 2 2 4-4"/></svg></span>Quiz</button>
+    <button type="button" class="tab" data-tab="ai"><span><svg class="ico-svg" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M9 1v3M15 1v3M9 20v3M15 20v3M20 9h3M20 14h3M1 9h3M1 14h3"/></svg></span>AI</button>
   </nav>
 
   <div id="sheet" class="sheet hidden" role="dialog" aria-modal="true">

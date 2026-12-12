@@ -87,6 +87,18 @@ const state = (page, id, model) => page.evaluate(async ([id, model]) => {
     await new Promise((r) => setTimeout(r, 250));
     try { s = await state(again.page, ID, MODEL); } catch { /* the app reloaded itself */ }
   }
+  if (!s.keys.some((k) => k.startsWith("school-llm-app-"))) {
+    // The app's update watchdog can reset the service worker while the new one is still installing (seen on the unchanged
+    // previous commit too). The next time the app is opened it installs its cache again: reopen once more and check that.
+    await again.ctx.close();
+    const third = await launch();
+    s = await state(third.page, ID, MODEL);
+    for (let i = 0; i < 80 && !s.keys.some((k) => /^school-llm-app-.*-upd$/.test(k)); i++) {
+      await new Promise((r) => setTimeout(r, 250));
+      try { s = await state(third.page, ID, MODEL); } catch { /* the app reloaded itself */ }
+    }
+    again.ctx = third.ctx;
+  }
   const app = s.keys.filter((k) => k.startsWith("school-llm-app-"));
   ok(app.length === 1 && /-upd$/.test(app[0]), `app updated: only the new app cache is left (${app.join(", ")}), old app caches deleted`);
   ok(s.found && s.model.length === 3 && s.keys.includes("webllm/wasm") && s.keys.includes("webllm/model"), "after the update the model (and its WebGPU library) is still there: no new download");

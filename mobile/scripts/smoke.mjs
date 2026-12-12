@@ -195,7 +195,7 @@ const shot = (page, name) => page.screenshot({ path: join(shots, name) });
   await page.waitForTimeout(1200);
   check(/AI downloaded/.test(await page.textContent("#status")), `cached model + new session → pill says “AI downloaded”, not Ready (“${(await page.textContent("#status")).trim()}”)`);
   check(await page.evaluate(() => window.__schoolTest.hooks.loadCount) === 0, "the AI is NOT loaded at startup (no crash loop if iOS kills it)");
-  check(/^v0\.8\.0 · [0-9a-f]{6}/.test((await page.textContent("#verBadge")).trim()), `app version + build shown in the header: ${(await page.textContent("#verBadge")).trim()}`);
+  check(/^v0\.8\.0$/.test((await page.textContent("#verBadge")).trim()), `app version shown in the header, without the build hash: ${(await page.textContent("#verBadge")).trim()}`);
   // a question sent while the AI is still loading must wait for it, then be answered
   await tab(page, "lessons");
   await page.setInputFiles("#fileInput", [join(examples, "maths-linear-equations.md")]);
@@ -249,14 +249,14 @@ const shot = (page, name) => page.screenshot({ path: join(shots, name) });
   await errBubble.locator(".retry").click();
   await page.waitForFunction(() => document.querySelectorAll(".bubble.ai .answer-meta").length === 3, null, { timeout: 20000 });
   check(true, "Retry button → answered");
-  await page.waitForSelector("#stop", { state: "hidden" });
+  await page.waitForSelector('#send[data-mode="send"]');
   await page.locator(".err-details").evaluateAll((els) => els.forEach((e) => (e.open = false)));
 
   // second message while the first is still being answered: it waits, then is answered, in order
   await page.evaluate(() => window.__schoolTest.configureLlm({ failNext: 0, slowMs: 60 }));
   await page.fill("#question", "First question about Hodler");
   await page.click("#send");
-  await page.waitForSelector("#stop:not(.hidden)");
+  await page.waitForSelector('#send[data-mode="stop"]');
   await page.fill("#question", "Second question about Hodler");
   await page.click("#send");
   check(await page.locator(".bubble.note").count() === 1, "second message while the first is pending → shown as waiting");
@@ -337,7 +337,7 @@ const shot = (page, name) => page.screenshot({ path: join(shots, name) });
   const t2 = await r2.innerText();
   const first = await r1.innerText();
   check(t2.split("On-device AI")[0].trim() !== first.split("On-device AI")[0].trim(), "bigger model copied its previous answer → detected, asked again, a different answer is shown");
-  check(/🔁/.test(t2), "the retried answer is marked 🔁");
+  check(/ · retried/.test(t2), "the retried answer is marked “retried”");
   const reqs = await page.evaluate(() => window.__schoolTest.hooks.requests.slice(-2).map((r) => ({ t: r.temperature, a: r.messages.some((m) => m.role === "assistant") })));
   check(reqs[0].a && !reqs[1].a && reqs[1].t > reqs[0].t, `retry without earlier answers and with more variety: ${JSON.stringify(reqs)}`);
   await page.evaluate(() => { window.__schoolTest.configureLlm({ parrot: false }); window.__app.state.modelKey = "small"; window.__app.state.freeAi = false; });
@@ -732,7 +732,7 @@ const shot = (page, name) => page.screenshot({ path: join(shots, name) });
   await page.waitForFunction(() => { const b = [...document.querySelectorAll(".bubble.ai.card")].pop(); return b.querySelector(".ai-explain")?.dataset.error; }, null, { timeout: 20000 });
   const lost = await b9.evaluate((el) => ({ boxes: el.querySelectorAll(".ai-explain").length, err: el.querySelector(".ai-explain").dataset.error, text: el.querySelector(".ai-explain").innerText, button: !!el.querySelector("button.explain") }));
   const st = await page.evaluate(() => ({ lite: window.__schoolTest.isLite(), opts: window.__schoolTest.hooks.lastChatOpts, n: window.__schoolTest.hooks.loadCount }));
-  check(lost.boxes === 1 && (lost.text.match(/⚠️/g) || []).length === 1, `double tap + device lost twice → ONE explanation box with ONE error (${lost.boxes} box)`);
+  check(lost.boxes === 1 && lost.text.split("La puce graphique a arrêté l'IA").length - 1 === 1, `double tap + device lost twice → ONE explanation box with ONE error (${lost.boxes} box)`);
   check(lost.err === "err.devicelostSmall" && !/0[.,]5B/.test(lost.text) && /mode léger/.test(lost.text), `…the error is right for the small model (no “use the 0.5B”): “${lost.text.replace(/\s+/g, " ").slice(0, 110)}…”`);
   check(!lost.button, "…and no button to tap straight into the same crash again");
   check(st.lite && st.opts?.context_window_size === 2048 && st.opts?.prefill_chunk_size === 256 && st.n - loads0 === 1, `…after the first device lost the AI was reloaded ONCE in light mode (context ${st.opts?.context_window_size}, prefill ${st.opts?.prefill_chunk_size}); ${st.n - loads0} reload`);
@@ -887,7 +887,7 @@ const shot = (page, name) => page.screenshot({ path: join(shots, name) });
     await page.fill("#question", "Corrige mon expression écrite");
     await page.click("#send");
     const c1 = await waitAnswer();
-    await page.waitForFunction(() => { const b = [...document.querySelectorAll(".bubble.ai")].pop(); return b?.querySelector(".ai-explain h4, .ai-explain .ai-off, .ai-explain .err-details") && document.querySelector("#stop").classList.contains("hidden"); }, null, { timeout: 30000 });
+    await page.waitForFunction(() => { const b = [...document.querySelectorAll(".bubble.ai")].pop(); return b?.querySelector(".ai-explain h4, .ai-explain .ai-off, .ai-explain .err-details") && document.querySelector("#send").dataset.mode !== "stop"; }, null, { timeout: 30000 });
     const sysC = await page.evaluate(() => window.__lastMessages[0].content);
     const userC = await page.evaluate(() => window.__lastMessages.at(-1).content);
     check(await c1.getAttribute("data-correction") === "1" && /CORRECTION DU TEXTE DE L'ÉLÈVE/.test(sysC) && !/FICHE DE COURS|EXPLICATION DÉTAILLÉE/.test(sysC) && /^Corrige mon expression écrite :/.test(userC) && /plage/.test(userC) && /mes ami/.test(userC),
@@ -904,7 +904,7 @@ const shot = (page, name) => page.screenshot({ path: join(shots, name) });
     await page.waitForSelector("#attachChip:not(.hidden)");
     await page.click("#send");
     const c2 = await waitAnswer();
-    await page.waitForFunction(() => { const b = [...document.querySelectorAll(".bubble.ai")].pop(); return b?.querySelector(".ai-explain h4, .ai-explain .ai-off") && document.querySelector("#stop").classList.contains("hidden"); }, null, { timeout: 30000 });
+    await page.waitForFunction(() => { const b = [...document.querySelectorAll(".bubble.ai")].pop(); return b?.querySelector(".ai-explain h4, .ai-explain .ai-off") && document.querySelector("#send").dataset.mode !== "stop"; }, null, { timeout: 30000 });
     const reqs2 = await page.evaluate((r) => window.__schoolTest.hooks.requests.slice(r), r2);
     const c2t = await c2.locator(".ai-explain").innerText();
     check(await c2.getAttribute("data-correction") === "1", "v0.6.2: “Check my work” + a photo (nothing typed) → corrected too");
@@ -920,7 +920,7 @@ const shot = (page, name) => page.screenshot({ path: join(shots, name) });
     await page.fill("#question", "Corrige mon texte : Hier, je suis allé a la plage avec mes ami. Il faisait très beau.");
     await page.click("#send");
     const c3 = await waitAnswer();
-    await page.waitForFunction(() => { const b = [...document.querySelectorAll(".bubble.ai")].pop(); return b?.querySelector(".ai-explain h4, .ai-explain .ai-off") && document.querySelector("#stop").classList.contains("hidden"); }, null, { timeout: 30000 });
+    await page.waitForFunction(() => { const b = [...document.querySelectorAll(".bubble.ai")].pop(); return b?.querySelector(".ai-explain h4, .ai-explain .ai-off") && document.querySelector("#send").dataset.mode !== "stop"; }, null, { timeout: 30000 });
     const c3t = await c3.locator(".ai-explain").innerText();
     check(await c3.getAttribute("data-correction") === "1" && await c3.locator(".read-text").count() === 0 && /Les fautes/.test(c3t) && !/0,96/.test(c3t) && await c3.locator(".ai-explain .ai-doubt").count() === 0,
       "v0.6.2: typed “Corrige mon texte : …” → corrected; a muddled first try is replaced by the clean second one (no note)");
@@ -1004,7 +1004,7 @@ const shot = (page, name) => page.screenshot({ path: join(shots, name) });
       await page.waitForFunction(() => document.querySelector(".bubble.ai.card .ai-explain h4, .bubble.ai.card .ai-explain .ai-off"), null, { timeout: 30000 });
       const first = await b.evaluate((el) => el.firstElementChild?.className);
       const aiTxt = await b.locator(".ai-explain").innerText();
-      check(first === "ai-explain" && /🤖 IA \(peut se tromper\)/.test(aiTxt), `${tag} lesson question → the AI's answer comes first, labelled “🤖 IA (peut se tromper)”: “${aiTxt.replace(/\s+/g, " ").slice(0, 90)}…”`);
+      check(first === "ai-explain" && /(^|\s)IA \(peut se tromper\)/.test(aiTxt), `${tag} lesson question → the AI's answer comes first, labelled “🤖 IA (peut se tromper)”: “${aiTxt.replace(/\s+/g, " ").slice(0, 90)}…”`);
       const doubt = await b.locator(".ai-explain .ai-doubt").count();
       check(doubt === 0 || /À vérifier/.test(await b.locator(".ai-explain .ai-doubt").innerText()), `${tag} …amber “À vérifier” note kept when the app has doubts (doubt notes: ${doubt})`);
     } else {
@@ -1056,7 +1056,7 @@ const shot = (page, name) => page.screenshot({ path: join(shots, name) });
   const { extname } = await import("node:path");
   const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".webmanifest": "application/manifest+json", ".png": "image/png", ".wasm": "application/wasm", ".woff2": "font/woff2", ".gz": "application/gzip" };
   const appVersion = (await readFile(join(root, "js/app.js"), "utf8")).match(/APP_VERSION = "([\d.]+)"/)[1];
-  const want = new RegExp(`^v${appVersion.replace(/\./g, "\\.")} · `);
+  const want = new RegExp(`^v${appVersion.replace(/\./g, "\\.")}$`);
   const badge = (page) => page.evaluate(() => (document.querySelector("#verBadge") || document.querySelector(".app-version") || document.querySelector("#version"))?.textContent.trim() || "").catch(() => "");
   async function waitVersion(page, re, ms) {
     const t0 = Date.now();
@@ -1148,7 +1148,7 @@ if (REAL) {
   await page.waitForFunction(() => document.querySelector(".bubble.ai .answer-meta"), null, { timeout: 15 * 60 * 1000 });
   const answer = await page.innerText(".bubble.ai");
   console.log("  real answer:", answer.replace(/\s+/g, " ").slice(0, 400));
-  check(/On-device AI/.test(answer) && !/could not start|⚠️/.test(answer), `real on-device answer in ${((Date.now() - t1) / 1000).toFixed(0)}s`);
+  check(/On-device AI/.test(answer) && !/could not start/.test(answer), `real on-device answer in ${((Date.now() - t1) / 1000).toFixed(0)}s`);
   await shot(page, "10-real-model-answer.png");
   // second load must come from the cache (no download)
   await page.reload(); await ready(page);

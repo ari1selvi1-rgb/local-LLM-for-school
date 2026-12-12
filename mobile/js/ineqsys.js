@@ -56,15 +56,15 @@ const T = {
   fr: { title: "Système d'inéquations : on résout chaque inéquation, puis on garde la partie commune (intersection).", ineq: (k) => `**Inéquation ${k}**`,
     move: "On met les termes en $V$ à gauche et les nombres à droite :", divide: (c) => `On divise par $${c}$ :`, divideNeg: (c) => `On divise par $${c}$, un nombre **négatif** : **le sens change** :`,
     always: "Toujours vraie : tous les réels conviennent.", never: "Jamais vraie : aucune solution.", inter: "**Intersection** (les $V$ qui vérifient toutes les inéquations) :",
-    empty: "Les intervalles n'ont **rien en commun** : le système n'a **aucune solution**.", check: (x) => `Vérification avec $V = ${x}$ (dans la solution) :`, ok: "vrai ✓", result: "Solution du système" },
+    empty: "Les intervalles n'ont **rien en commun** : le système n'a **aucune solution**.", check: (x) => `Vérification avec $V = ${x}$ (dans la solution) :`, ok: "vrai", result: "Solution du système" },
   de: { title: "Ungleichungssystem: jede Ungleichung einzeln lösen, dann den gemeinsamen Teil (Schnittmenge) behalten.", ineq: (k) => `**Ungleichung ${k}**`,
     move: "Terme mit $V$ nach links, Zahlen nach rechts:", divide: (c) => `Durch $${c}$ teilen:`, divideNeg: (c) => `Durch $${c}$ teilen, eine **negative** Zahl: **das Zeichen dreht sich um**:`,
     always: "Immer wahr: alle reellen Zahlen.", never: "Nie wahr: keine Lösung.", inter: "**Schnittmenge** (die $V$, die alle Ungleichungen erfüllen):",
-    empty: "Die Intervalle haben **nichts gemeinsam**: das System hat **keine Lösung**.", check: (x) => `Probe mit $V = ${x}$ (in der Lösung):`, ok: "wahr ✓", result: "Lösung des Systems" },
+    empty: "Die Intervalle haben **nichts gemeinsam**: das System hat **keine Lösung**.", check: (x) => `Probe mit $V = ${x}$ (in der Lösung):`, ok: "wahr", result: "Lösung des Systems" },
   en: { title: "System of inequalities: solve each inequality, then keep the common part (intersection).", ineq: (k) => `**Inequality ${k}**`,
     move: "Unknown terms to the left, numbers to the right:", divide: (c) => `Divide by $${c}$:`, divideNeg: (c) => `Divide by $${c}$, a **negative** number: **the sign flips**:`,
     always: "Always true: every real number works.", never: "Never true: no solution.", inter: "**Intersection** (the values of $V$ that satisfy every inequality):",
-    empty: "The intervals have **nothing in common**: the system has **no solution**.", check: (x) => `Check with $V = ${x}$ (inside the solution):`, ok: "true ✓", result: "Solution of the system" },
+    empty: "The intervals have **nothing in common**: the system has **no solution**.", check: (x) => `Check with $V = ${x}$ (inside the solution):`, ok: "true", result: "Solution of the system" },
 };
 const disp = (t) => `$$${t}$$`;
 

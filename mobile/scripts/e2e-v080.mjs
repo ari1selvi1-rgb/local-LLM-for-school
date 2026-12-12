@@ -60,7 +60,7 @@ async function cardFlow(page, q, lang, labels, shotName) {
   const first = await b.evaluate((el) => el.firstElementChild.className);
   const ai = (await b.locator(".ai-explain").innerText()).replace(/\s+/g, " ");
   const btn = b.locator(".check-lesson");
-  ok(first === "ai-explain" && /🤖 (IA|AI|KI)/.test(ai) && !(await b.locator(".lesson-src").isVisible()), `[${lang}] “${q}” → AI answer first, lesson hidden: “${ai.slice(0, 80)}…”`);
+  ok(first === "ai-explain" && /(^|\s)(IA|AI|KI) \(/.test(ai) && !(await b.locator(".lesson-src").isVisible()), `[${lang}] “${q}” → AI answer first, lesson hidden: “${ai.slice(0, 80)}…”`);
   ok((await btn.innerText()).includes(labels[0]), `[${lang}] button “${await btn.innerText()}”`);
   if (shotName) { await b.scrollIntoViewIfNeeded(); await page.screenshot({ path: join(shots, `${shotName}.png`) }); }
   await btn.click();

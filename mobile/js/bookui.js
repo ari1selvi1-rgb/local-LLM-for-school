@@ -124,9 +124,9 @@ export function createBooks(ctx) {
     host.classList.add("book-panel");
     const info = document.createElement("div");
     info.className = "hint";
-    info.textContent = `${book.numPages} pages · ${book.chapters.length} ${t.chapters.toLowerCase()} (${t.method[book.method] || book.method})${book.partial ? ` · ⚠️ ${book.readPages}/${book.numPages} pages read` : ""}${book.scanned ? " · scanned (OCR)" : ""}`;
+    info.textContent = `${book.numPages} pages · ${book.chapters.length} ${t.chapters.toLowerCase()} (${t.method[book.method] || book.method})${book.partial ? ` · ${book.readPages}/${book.numPages} pages read` : ""}${book.scanned ? " · scanned (OCR)" : ""}`;
     host.append(info);
-    if (book.note) { const w = document.createElement("div"); w.className = "msg bad"; w.textContent = `⚠️ ${book.note}`; host.append(w); }
+    if (book.note) { const w = document.createElement("div"); w.className = "msg bad"; w.textContent = `${book.note}`; host.append(w); }
     if (!book.chapters.length) { const w = document.createElement("div"); w.className = "hint"; w.textContent = "No chapters were found automatically. Mark where a chapter starts below, or split the book every 10 pages."; host.append(w); }
     const ol = document.createElement("ol");
     ol.className = "chapters";
@@ -135,12 +135,12 @@ export function createBooks(ctx) {
       li.innerHTML = `<div class="ch-row"><span class="ch-t">${esc(c.title)} <small>p. ${c.page}</small></span><button type="button" class="ch-sum">Summary</button><button type="button" class="ch-del ghost" aria-label="Remove this chapter mark">✕</button></div><div class="ch-out"></div>`;
       li.querySelector(".ch-sum").onclick = async (ev) => {
         const out = li.querySelector(".ch-out");
-        ev.target.disabled = true; out.innerHTML = '<p class="loading-note">⏳ …</p>';
+        ev.target.disabled = true; out.innerHTML = '<p class="loading-note">…</p>';
         try {
           const s = await chapterSummary(book, i, state.lang === "en" ? "en" : "fr");
           out.innerHTML = markdown(s.markdown);
           ctx.addRewriteButton?.(out, s, book.chapters[i].title);
-        } catch (e) { out.textContent = `❌ ${e.message || e}`; }
+        } catch (e) { out.textContent = `${e.message || e}`; }
         ev.target.disabled = false;
       };
       li.querySelector(".ch-del").onclick = async () => { book.chapters = removeChapter(book.chapters, c.id); book.method = "manual"; await store.putBook(book); renderPanel(host, book, lessonTitle); };
@@ -149,11 +149,11 @@ export function createBooks(ctx) {
     host.append(ol);
     const tools = document.createElement("details");
     tools.className = "ch-tools";
-    tools.innerHTML = `<summary>✏️ Fix the chapters</summary>
+    tools.innerHTML = `<summary>Fix the chapters</summary>
       <div class="ch-form"><input class="field small" type="number" min="1" max="${book.numPages}" placeholder="Page" aria-label="Page of the chapter start" data-f="page">
       <input class="field" placeholder="Chapter title (optional)" aria-label="Chapter title" data-f="title">
       <input class="field" placeholder="Starts at the line containing… (optional)" aria-label="Starts at the line containing" data-f="contains">
-      <button type="button" data-a="add">➕ Mark a chapter start</button></div>
+      <button type="button" data-a="add">Mark a chapter start</button></div>
       <div class="row-btns"><button type="button" class="ghost" data-a="split">Split every 10 pages</button><button type="button" class="ghost" data-a="reset">Back to detected</button></div>`;
     tools.querySelector('[data-a="add"]').onclick = async () => {
       const page = Number(tools.querySelector('[data-f="page"]').value);
@@ -203,7 +203,7 @@ export function createBooks(ctx) {
     if (ref && (SUMMARY_WORDS.test(f) || /\b(chapitre|chapter|kapitel)\b/.test(f) && /\b(dit|says|raconte|se passe|happens|arrive|passiert|about|parle|traite)\b/.test(f))) {
       const b = pickBook();
       const i = chapterIndex(b.chapters, ref);
-      if (i < 0) return { markdown: `📖 ${lang === "en" ? `This book has ${b.chapters.length} chapters; I can't find that one.` : `Ce livre a ${b.chapters.length} chapitres ; je ne trouve pas celui-là.`}`, book: b };
+      if (i < 0) return { markdown: `${lang === "en" ? `This book has ${b.chapters.length} chapters; I can't find that one.` : `Ce livre a ${b.chapters.length} chapitres ; je ne trouve pas celui-là.`}`, book: b };
       const s = await chapterSummary(b, i, lang);
       return { ...s, book: b, chapter: i };
     }
@@ -217,7 +217,7 @@ export function createBooks(ctx) {
         const s = summarize(pl, { lang: d.lang, idf: d.idf, k: 1 });
         if (s.sentences[0]) rows.push(`${i + 1}. **${b.chapters[i].title}** — « ${s.sentences[0].text} » *(${bt(lang).page} ${s.sentences[0].page})*`);
       }
-      return { markdown: `📖 **${b.title}**\n\n${rows.join("\n")}\n\n*${bt(lang).note}*`, book: b };
+      return { markdown: `**${b.title}**\n\n${rows.join("\n")}\n\n*${bt(lang).note}*`, book: b };
     }
     const who = f.replace(/\?+$/, "").trim().match(WHO_RE);
     if (who) {

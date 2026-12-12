@@ -100,7 +100,7 @@ test("leaving the technical box unchecked omits it from the body", () => {
 
 test("FR is the default language of the page copy, with EN and DE also present", () => {
   assert.match(fbT("zz").title, /Feedback/);
-  assert.equal(fbT("zz").idea, "💡 Idée");
-  assert.equal(fbT("en").idea, "💡 Idea");
-  assert.equal(fbT("de").problem, "🐞 Problem");
+  assert.equal(fbT("zz").idea, "Idée");
+  assert.equal(fbT("en").idea, "Idea");
+  assert.equal(fbT("de").problem, "Problem");
 });

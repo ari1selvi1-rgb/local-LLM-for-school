@@ -267,12 +267,12 @@ export function progressLabel(text, progress = 0, fromDisk = false) {
   const pct = Math.round((progress || 0) * 100);
   const mb = t.match(/(\d+)MB (?:fetched|loaded)/);
   if (/Loading model from cache\[/.test(t) || (fromDisk && /fetch|cache|download/i.test(t) && !/Fetching param cache\[/.test(t))) {
-    return `📱 Loading the AI from your phone (no download)… ${pct}%`;
+    return `Loading the AI from your phone (no download)… ${pct}%`;
   }
   if (/Fetching param cache\[/.test(t)) {
-    return `${fromDisk ? "⬇️ The AI was no longer on this phone: downloading it again" : "⬇️ Downloading the AI (only once)"}… ${pct}%${mb ? ` (${mb[1]} MB)` : ""}`;
+    return `${fromDisk ? "The AI was no longer on this phone: downloading it again" : "Downloading the AI (only once)"}… ${pct}%${mb ? ` (${mb[1]} MB)` : ""}`;
   }
-  if (/Start to fetch|fetch/i.test(t)) return fromDisk ? "📱 Loading the AI from your phone (no download)…" : "⬇️ Starting the download…";
+  if (/Start to fetch|fetch/i.test(t)) return fromDisk ? "Loading the AI from your phone (no download)…" : "Starting the download…";
   if (/shader|compil/i.test(t)) return `Preparing the AI for your device… ${pct}%`;
   return `${t.slice(0, 120)}${pct ? ` (${pct}%)` : ""}`;
 }

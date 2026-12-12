@@ -24,7 +24,7 @@ if (lang === "fr") {
   $("open").textContent = "App öffnen";
 }
 $("ver").textContent = `Rescue page · build ${BUILD.slice(0, 6)}`;
-const log = (text) => { const li = document.createElement("li"); li.textContent = `✔ ${text}`; $("log").append(li); };
+const log = (text) => { const li = document.createElement("li"); li.textContent = `${text}`; $("log").append(li); };
 
 async function deleteCaches(test) {
   for (const k of await caches.keys()) if (test(k)) await caches.delete(k);

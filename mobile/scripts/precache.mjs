@@ -20,7 +20,7 @@ const skip = (r) => /(^|\/)(LICENSE|README)/i.test(r) || r.endsWith(".map")
 
 const buildPath = join(root, "js/build.js");
 if (!existsSync(buildPath)) writeFileSync(buildPath, 'export const BUILD = "x";\n');
-const files = ["index.html", "safe.html", "manifest.webmanifest", ...["css", "js", "icons", "vendor"].flatMap((d) => walk(join(root, d)).map(rel))]
+const files = ["index.html", "safe.html", "manifest.webmanifest", ...["css", "js", "icons", "fonts", "vendor"].flatMap((d) => walk(join(root, d)).map(rel))]
   .filter((r) => !skip(r)).sort();
 const precache = files.filter((r) => !isLazy(r));
 const lazy = files.filter(isLazy);

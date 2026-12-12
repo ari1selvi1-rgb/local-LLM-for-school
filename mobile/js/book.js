@@ -651,8 +651,8 @@ function pickMentions(hit, k, lang) {
 
 // ---------- texts shown to the student ----------
 const BT = {
-  fr: { key: "Phrases clés du livre (extraites telles quelles, dans l'ordre)", chars: "Personnages", places: "Lieux", terms: "Mots-clés", pages: "pages", page: "p.", note: "Résumé extrait mot à mot du livre : rien n'est inventé. Les noms sont ceux qui reviennent le plus souvent dans le texte.", checked: "📖 Extrait du livre importé, sans IA", none: "Je n'ai trouvé aucune phrase assez longue dans ce passage pour en faire un résumé.", chapters: "Chapitres détectés", method: { toc: "d'après la table des matières (récits / sections)", outline: "d'après les signets du PDF", pattern: "d'après les titres du texte", font: "d'après la taille des titres", none: "aucun détecté", manual: "marqués à la main" }, who: "Ce que dit le livre sur", times: "mentions", inCh: "Surtout dans", notFound: "Je ne trouve pas « {x} » dans ce livre." },
-  en: { key: "Key sentences from the book (quoted as they are, in order)", chars: "Characters", places: "Places", terms: "Key terms", pages: "pages", page: "p.", note: "Extractive summary, quoted from the book: nothing is invented. Names are the ones that appear most often in the text.", checked: "📖 From the imported book, no AI", none: "I found no sentence long enough in this passage to summarise.", chapters: "Chapters found", method: { toc: "from the table of contents (stories / sections)", outline: "from the PDF bookmarks", pattern: "from the headings in the text", font: "from heading sizes", none: "none found", manual: "marked by hand" }, who: "What the book says about", times: "mentions", inCh: "Mostly in", notFound: "I can't find “{x}” in this book." },
+  fr: { key: "Phrases clés du livre (extraites telles quelles, dans l'ordre)", chars: "Personnages", places: "Lieux", terms: "Mots-clés", pages: "pages", page: "p.", note: "Résumé extrait mot à mot du livre : rien n'est inventé. Les noms sont ceux qui reviennent le plus souvent dans le texte.", checked: "Extrait du livre importé, sans IA", none: "Je n'ai trouvé aucune phrase assez longue dans ce passage pour en faire un résumé.", chapters: "Chapitres détectés", method: { toc: "d'après la table des matières (récits / sections)", outline: "d'après les signets du PDF", pattern: "d'après les titres du texte", font: "d'après la taille des titres", none: "aucun détecté", manual: "marqués à la main" }, who: "Ce que dit le livre sur", times: "mentions", inCh: "Surtout dans", notFound: "Je ne trouve pas « {x} » dans ce livre." },
+  en: { key: "Key sentences from the book (quoted as they are, in order)", chars: "Characters", places: "Places", terms: "Key terms", pages: "pages", page: "p.", note: "Extractive summary, quoted from the book: nothing is invented. Names are the ones that appear most often in the text.", checked: "From the imported book, no AI", none: "I found no sentence long enough in this passage to summarise.", chapters: "Chapters found", method: { toc: "from the table of contents (stories / sections)", outline: "from the PDF bookmarks", pattern: "from the headings in the text", font: "from heading sizes", none: "none found", manual: "marked by hand" }, who: "What the book says about", times: "mentions", inCh: "Mostly in", notFound: "I can't find “{x}” in this book." },
 };
 export const bt = (lang) => (lang === "en" ? BT.en : BT.fr);
 const range = (pages) => (pages.length ? (pages[0].page === pages[pages.length - 1].page ? `${pages[0].page}` : `${pages[0].page}–${pages[pages.length - 1].page}`) : "");
@@ -660,7 +660,7 @@ const range = (pages) => (pages.length ? (pages[0].page === pages[pages.length -
 /** Markdown of a chapter summary: key sentences with pages, characters, places, key terms. */
 export function summaryMarkdown({ bookTitle, chapterTitle, pagesList, summary, entities, terms }, lang = "fr") {
   const t = bt(lang);
-  const head = `📖 **${bookTitle} › ${chapterTitle}** (${t.pages} ${range(pagesList)})`;
+  const head = `**${bookTitle} › ${chapterTitle}** (${t.pages} ${range(pagesList)})`;
   if (!summary.sentences.length) return `${head}\n\n${t.none}`;
   const lines = summary.sentences.map((s, i) => `${i + 1}. « ${s.text} » *(${t.page} ${s.page})*`);
   const parts = [head, `**${t.key} :**`, lines.join("\n")];
@@ -674,14 +674,14 @@ export function summaryMarkdown({ bookTitle, chapterTitle, pagesList, summary, e
 /** Markdown for "qui est X ?": the book's own sentences that mention X. */
 export function whoMarkdown({ bookTitle, name, found, chapterCounts }, lang = "fr") {
   const t = bt(lang);
-  if (!found.count) return `📖 ${t.notFound.replace("{x}", name)}`;
+  if (!found.count) return `${t.notFound.replace("{x}", name)}`;
   const top = [...chapterCounts].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([c, n]) => `${c} (×${n})`).join(", ");
   const lines = found.pick.map((s, i) => `${i + 1}. « ${s.text} » *(${t.page} ${s.page})*`);
-  return `📖 **${t.who} ${name}** — ${bookTitle}\n\n*${found.count} ${t.times}*${top ? ` · ${t.inCh} ${top}` : ""}\n\n${lines.join("\n")}\n\n*${t.note}*`;
+  return `**${t.who} ${name}** — ${bookTitle}\n\n*${found.count} ${t.times}*${top ? ` · ${t.inCh} ${top}` : ""}\n\n${lines.join("\n")}\n\n*${t.note}*`;
 }
 
 export function chapterListMarkdown(book, lang = "fr") {
   const t = bt(lang);
   const rows = book.chapters.map((c) => `${c.id}. ${c.title} *(${t.page} ${c.page})*`);
-  return `📖 **${book.title}** — ${t.chapters} : ${book.chapters.length} (${t.method[book.method] || book.method})\n\n${rows.join("\n")}${book.note ? `\n\n⚠️ ${book.note}` : ""}`;
+  return `**${book.title}** — ${t.chapters} : ${book.chapters.length} (${t.method[book.method] || book.method})\n\n${rows.join("\n")}${book.note ? `\n\n${book.note}` : ""}`;
 }

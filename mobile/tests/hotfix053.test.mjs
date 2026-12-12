@@ -65,8 +65,8 @@ test("ordinary words never count as other concepts (region, solving, either, whe
 
 test("never hide: the AI text is always shown with a label; only empty / garbage is not shown (with the reason)", () => {
   const app = readFileSync(new URL("../js/app.js", import.meta.url), "utf8");
-  assert.match(app, /🤖 IA \(peut se tromper\)/);
-  assert.match(app, /⚠️ À vérifier : la réponse de l'IA s'éloigne peut-être de la fiche/);
+  assert.match(app, /IA \(peut se tromper\)/);
+  assert.match(app, /À vérifier : la réponse de l'IA s'éloigne peut-être de la fiche/);
   assert.match(app, /Le résultat vérifié par l'app est/);
   // every aiUnavailable call is behind the garbage test
   const calls = (app.match(/aiUnavailable\(box, lang, [^)]*\)/g) || []).filter((c) => !/reason, text = /.test(c));

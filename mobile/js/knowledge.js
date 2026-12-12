@@ -352,8 +352,8 @@ export const cardTitle = (card, lang) => pick(card.t, lang);
 export const subjectName = (card, lang) => SUBJECTS[card.s]?.[lang] || SUBJECTS[card.s]?.en || card.s;
 
 const L = {
-  fr: { head: "Fiche de cours", more: "Plus de détails", part: "Ce que dit la fiche à ce sujet", meta: "📘 Fiche de cours de l'app (vérifiée), sans IA", review: "Je reprends la fiche autrement, point par point :", reviewTip: "Pour aller plus loin : écris un exemple précis (par ex. ton exercice) et je le fais avec toi, ou appuie sur « Explique-moi autrement ».", practice: "Exemple détaillé, vérifié par l'app", method: "Méthode pas à pas" },
-  en: { head: "Lesson card", more: "More detail", part: "What the card says about this", meta: "📘 From the app's lesson pack (checked), no AI", review: "Here is the card again, point by point:", reviewTip: "To go further: type a precise example (e.g. your exercise) and I'll work through it with you, or tap “Explain it differently”.", practice: "Worked example, checked by the app", method: "Method step by step" },
+  fr: { head: "Fiche de cours", more: "Plus de détails", part: "Ce que dit la fiche à ce sujet", meta: "Fiche de cours de l'app (vérifiée), sans IA", review: "Je reprends la fiche autrement, point par point :", reviewTip: "Pour aller plus loin : écris un exemple précis (par ex. ton exercice) et je le fais avec toi, ou appuie sur « Explique-moi autrement ».", practice: "Exemple détaillé, vérifié par l'app", method: "Méthode pas à pas" },
+  en: { head: "Lesson card", more: "More detail", part: "What the card says about this", meta: "From the app's lesson pack (checked), no AI", review: "Here is the card again, point by point:", reviewTip: "To go further: type a precise example (e.g. your exercise) and I'll work through it with you, or tap “Explain it differently”.", practice: "Worked example, checked by the app", method: "Method step by step" },
 };
 const lt = (lang) => (lang === "fr" || lang === "de" ? L.fr : L.en);
 
@@ -372,15 +372,15 @@ function pointByPoint(card, lang) {
 /** Header for a worked example from the app's engines. */
 export function practiceHead(card, lang) {
   const t = lt(lang);
-  return `📘 **${t.head} · ${subjectName(card, lang)} › ${cardTitle(card, lang)}** — *${t.practice}*`;
+  return `**${t.head} · ${subjectName(card, lang)} › ${cardTitle(card, lang)}** — *${t.practice}*`;
 }
 
 /** Markdown shown in the chat. section: -1 = main card, n = card.more[n], "done" = everything already shown. */
 export function renderCard(card, lang, section = -1, part = null) {
   const t = lt(lang);
-  if (part) return `📘 **${t.head} · ${subjectName(card, lang)} › ${cardTitle(card, lang)}** — *${t.part}*\n\n${part}`;
-  const head = `📘 **${t.head} · ${subjectName(card, lang)} › ${cardTitle(card, lang)}**`;
-  if (section === "done" || section === "review") return `${head} — *${t.review}*\n\n${pointByPoint(card, lang)}\n\n👉 ${t.reviewTip}`;
+  if (part) return `**${t.head} · ${subjectName(card, lang)} › ${cardTitle(card, lang)}** — *${t.part}*\n\n${part}`;
+  const head = `**${t.head} · ${subjectName(card, lang)} › ${cardTitle(card, lang)}**`;
+  if (section === "done" || section === "review") return `${head} — *${t.review}*\n\n${pointByPoint(card, lang)}\n\n${t.reviewTip}`;
   if (section >= 0) return `${head} — *${card.more[section].how ? t.method : t.more}*\n\n${pick(card.more[section], lang)}`;
   return `${head}\n\n${pick(card, lang)}`;
 }

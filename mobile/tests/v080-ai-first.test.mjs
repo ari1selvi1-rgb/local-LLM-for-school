@@ -33,9 +33,9 @@ test("lesson-card answers: AI box first, the card hidden behind the localized to
   const tog = app.slice(app.indexOf("function addLessonToggle("), app.indexOf("function answerCard("));
   assert.match(tog, /lesson-src hidden/, "hidden at first");
   assert.match(tog, /aria-expanded/);
-  assert.match(app, /show: "📘 Check the lesson", hide: "📘 Hide lesson"/);
-  assert.match(app, /show: "📘 Vérifier le cours", hide: "📘 Masquer le cours"/);
-  assert.match(app, /show: "📘 Lektion prüfen", hide: "📘 Lektion ausblenden"/);
+  assert.match(app, /show: "Check the lesson", hide: "Hide lesson"/);
+  assert.match(app, /show: "Vérifier le cours", hide: "Masquer le cours"/);
+  assert.match(app, /show: "Lektion prüfen", hide: "Lektion ausblenden"/);
 });
 
 test("no model: a short 'load an Asai model' note + AI tab button, the lesson still behind the toggle", () => {
@@ -43,13 +43,13 @@ test("no model: a short 'load an Asai model' note + AI tab button, the lesson st
   assert.match(fn, /if \(!aiReady\)/);
   assert.match(fn, /class="open-ai"/);
   assert.match(fn, /showTab\("ai"\)/);
-  assert.match(app, /noModel: "🧠 Pour avoir une réponse, charge un modèle Asai/);
-  assert.match(app, /noModel: "🧠 To get an answer, load an Asai model/);
+  assert.match(app, /noModel: "Pour avoir une réponse, charge un modèle Asai/);
+  assert.match(app, /noModel: "To get an answer, load an Asai model/);
 });
 
 test("AI labels and the amber 'à vérifier' note are kept", () => {
-  assert.match(app, /title: "🤖 IA \(peut se tromper\)"/);
-  assert.match(app, /doubt: "⚠️ À vérifier/);
+  assert.match(app, /title: "IA \(peut se tromper\)"/);
+  assert.match(app, /doubt: "À vérifier/);
   assert.match(app, /showAi\(box, lang, text, \{ doubt:/);
 });
 

@@ -2,18 +2,26 @@
 // release 0.2.0: maths checked by the app, no AI at startup, safe mode, rescue page (?safe=1), guarded updates.
 // The file lists below are written by `npm run precache` (scripts/precache.mjs). Do not edit them by hand.
 /* PRECACHE-START */
-const VERSION = "f91032618ebc";
+const VERSION = "afd55586da60";
 const LAZY_VERSION = "ec46770cf9de";
 const PRECACHE = [
   "./",
   "css/app.css",
+  "fonts/OFL.txt",
+  "fonts/hanken-grotesk-latin-400-normal.woff2",
+  "fonts/hanken-grotesk-latin-500-normal.woff2",
+  "fonts/hanken-grotesk-latin-600-normal.woff2",
+  "fonts/hanken-grotesk-latin-700-normal.woff2",
+  "fonts/hanken-grotesk-latin-ext-400-normal.woff2",
+  "fonts/hanken-grotesk-latin-ext-500-normal.woff2",
+  "fonts/hanken-grotesk-latin-ext-600-normal.woff2",
+  "fonts/hanken-grotesk-latin-ext-700-normal.woff2",
   "icons/apple-touch-icon.png",
-  "icons/asai-icon.svg",
-  "icons/asai-logo.svg",
   "icons/favicon-48.png",
   "icons/icon-192.png",
   "icons/icon-512.png",
   "icons/icon-maskable-512.png",
+  "icons/logo-header.png",
   "index.html",
   "js/aicheck.js",
   "js/app.js",

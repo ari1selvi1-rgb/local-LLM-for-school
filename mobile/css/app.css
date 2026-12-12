@@ -1,3 +1,46 @@
+/* Hanken Grotesk ("HK Grotesk"), SIL Open Font License 1.1 — see fonts/OFL.txt. Bundled in the app and saved by the service worker, so it works offline. */
+:root { --font-sans: "HK Grotesk", "Hanken Grotesk", -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif; }
+@font-face {
+  font-family: "HK Grotesk"; font-style: normal; font-weight: 400; font-display: swap;
+  src: url("../fonts/hanken-grotesk-latin-400-normal.woff2") format("woff2");
+  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+}
+@font-face {
+  font-family: "HK Grotesk"; font-style: normal; font-weight: 400; font-display: swap;
+  src: url("../fonts/hanken-grotesk-latin-ext-400-normal.woff2") format("woff2");
+  unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;
+}
+@font-face {
+  font-family: "HK Grotesk"; font-style: normal; font-weight: 500; font-display: swap;
+  src: url("../fonts/hanken-grotesk-latin-500-normal.woff2") format("woff2");
+  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+}
+@font-face {
+  font-family: "HK Grotesk"; font-style: normal; font-weight: 500; font-display: swap;
+  src: url("../fonts/hanken-grotesk-latin-ext-500-normal.woff2") format("woff2");
+  unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;
+}
+@font-face {
+  font-family: "HK Grotesk"; font-style: normal; font-weight: 600; font-display: swap;
+  src: url("../fonts/hanken-grotesk-latin-600-normal.woff2") format("woff2");
+  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+}
+@font-face {
+  font-family: "HK Grotesk"; font-style: normal; font-weight: 600; font-display: swap;
+  src: url("../fonts/hanken-grotesk-latin-ext-600-normal.woff2") format("woff2");
+  unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;
+}
+@font-face {
+  font-family: "HK Grotesk"; font-style: normal; font-weight: 700; font-display: swap;
+  src: url("../fonts/hanken-grotesk-latin-700-normal.woff2") format("woff2");
+  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+}
+@font-face {
+  font-family: "HK Grotesk"; font-style: normal; font-weight: 700; font-display: swap;
+  src: url("../fonts/hanken-grotesk-latin-ext-700-normal.woff2") format("woff2");
+  unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;
+}
+
 :root {
   --bg: #f6f7fb; --card: #ffffff; --ink: #1b1f2a; --muted: #636b7d; --line: #e3e6ee;
   --accent: #3157d5; --accent-ink: #fff; --soft: #eef2ff; --warn-bg: #fff6db; --warn-ink: #6b4b00;
@@ -18,7 +61,7 @@
 html, body { height: 100%; }
 body {
   margin: 0; background: var(--bg); color: var(--ink);
-  font: 16px/1.45 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+  font: 16px/1.45 var(--font-sans);
   -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent;
   display: flex; flex-direction: column; overflow: hidden; overscroll-behavior: none;
   padding-left: var(--safe-left); padding-right: var(--safe-right);
@@ -290,38 +333,39 @@ a.primary[aria-disabled="true"] { opacity: .45; pointer-events: none; }
 
 /* =====================================================================================================================
    v0.8.0 visual refresh: Asai Labs logo + golden-ratio theme (ARI, pt209u)
-   Brand colours from the logo: deep charcoal-navy #161920 (hsl 222°, 18.5%, 10.6%) and cobalt #2962FF (hsl 224°, 100%, 58%).
+   Brand colours sampled from ARI's own logo file (the app icons are Lanczos downscales of it, not redrawn):
+   background #161923 (hsl 226°, 22.8%, 11.2%) and logo blue #2563EB (hsl 221°, 83%, 53%).
 
    Golden-ratio math (φ = (1 + √5) / 2 = 1.618034):
    - Golden angle = 360° / φ² = 360° × (2 − φ) = 137.5078°. The golden-angle steps from cobalt land on 1.5° (coral) and
      86.5° (yellow-green): loud, and too close to the red/green status colours.
    - Chosen accent: the golden-ratio COMPLEMENT, half a turn = 360° / 2 = 180° (the 1 : 2 ratio behind φ's own geometry):
-       224° − 180° = 44°  →  warm amber-gold  hsl(44°, 79%, 56.5%) = #E8B938.
-     It is the calm warm counterweight to cobalt on navy (contrast 9.6:1 on #161920).
+       221° − 180° = 41°  →  warm amber-gold  hsl(41°, 79%, 56.5%) = #E8B038.
+     It is the calm warm counterweight to cobalt on navy (contrast 8.9:1 on #161923).
    - Visual weight (golden split, repeated):  navy surfaces 1/φ = 61.8 %,  cobalt primary 1/φ³ = 23.6 %,
      gold accent 1/φ² − 1/φ³ = 14.6 %  (= 1/φ⁴).
    - Elevation steps: each surface mixes the navy background with the ink #EEF1F7 by φ⁻ⁿ:
-       cards φ⁻⁶ = 5.57 % → #22252C,  raised / lines φ⁻⁵ = 9.02 % → #292C33,  borders φ⁻⁴ = 14.59 % → #36393F.
+       cards φ⁻⁶ = 5.57 % → #22252F,  raised φ⁻⁵ = 9.02 % → #292C36,  borders φ⁻⁴ = 14.59 % → #363942 (header bar: φ⁻⁸ → #1B1E28).
    - All text pairs below meet WCAG AA (≥ 4.5:1); UI outlines ≥ 3:1.
    ===================================================================================================================== */
 :root {
-  --navy: #161920; --cobalt: #2962FF; --gold: #E8B938;
+  --navy: #161923; --cobalt: #2563EB; --gold: #E8B038;
   /* light scheme: the same hues on light navy-tinted neutrals */
-  --bg: #F4F6FA; --card: #FFFFFF; --card-2: #E8EAEE; --ink: #161920; --muted: #4F5870; --line: #D4D8E1;
-  --accent: #2962FF; --accent-ink: #FFFFFF; --accent-text: #1E4FE0; --soft: #E7EDFF;
-  --gold-ink: #161920; --gold-text: #7E5E07; --gold-soft: #FBF1D6;
+  --bg: #F4F6FA; --card: #FFFFFF; --card-2: #E8EAEE; --ink: #161923; --muted: #4F5870; --line: #D4D8E1;
+  --accent: #2563EB; --accent-ink: #FFFFFF; --accent-text: #1E4FE0; --soft: #E9EFFD;
+  --gold-ink: #161923; --gold-text: #7E5E07; --gold-soft: #FBF1D6;
   --warn-bg: #FBF1D6; --warn-ink: #5E4706;
-  --ok: #1B7A45; --bad: #B83232; --user: #2962FF; --user-ink: #FFFFFF;
+  --ok: #1B7A45; --bad: #B83232; --user: #2563EB; --user-ink: #FFFFFF;
   --header: #FFFFFF;
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #161920; --card: #22252C; --card-2: #292C33; --ink: #EEF1F7; --muted: #A3ACC0; --line: #36393F;
-    --accent: #2962FF; --accent-ink: #FFFFFF; --accent-text: #7096FF; --soft: #1C2744;
-    --gold-ink: #161920; --gold-text: #E8B938; --gold-soft: #2E2A1C;
+    --bg: #161923; --card: #22252F; --card-2: #292C36; --ink: #EEF1F7; --muted: #A3ACC0; --line: #363942;
+    --accent: #2563EB; --accent-ink: #FFFFFF; --accent-text: #7096FF; --soft: #192647;
+    --gold-ink: #161923; --gold-text: #E8B038; --gold-soft: #2D2A25;
     --warn-bg: #2B2718; --warn-ink: #F1CE7A;
-    --ok: #4FD08A; --bad: #FF8585; --user: #2962FF; --user-ink: #FFFFFF;
-    --header: #1B1E25;
+    --ok: #4FD08A; --bad: #FF8585; --user: #2563EB; --user-ink: #FFFFFF;
+    --header: #1B1E28;
   }
 }
 
@@ -349,7 +393,7 @@ h1 .brand-by { color: var(--muted); font-weight: 500; font-size: 13px; margin-le
 .bubble .check-lesson[aria-expanded="true"] { background: var(--gold); color: var(--gold-ink); border-color: var(--gold); }
 .bubble .open-ai { background: var(--accent); color: var(--accent-ink); }
 .cite { background: var(--soft); color: var(--accent-text); }
-mark { background: var(--gold); color: #161920; }
+mark { background: var(--gold); color: #161923; }
 .meta.warn, .meta.answer-meta.warn { color: var(--gold-text); }
 button.ghost { background: var(--soft) !important; color: var(--accent-text) !important; }
 
@@ -373,3 +417,45 @@ progress { accent-color: var(--gold); }
 /* beat the generic button rule (many :not()) for the lesson toggle */
 button.check-lesson, .bubble button.check-lesson { background: transparent !important; color: var(--gold-text) !important; border: 1.5px solid var(--gold-text) !important; }
 button.check-lesson[aria-expanded="true"], .bubble button.check-lesson[aria-expanded="true"] { background: var(--gold) !important; color: var(--gold-ink) !important; border-color: var(--gold) !important; }
+
+/* ---------- v0.8.0: minimal monochrome line icons (1.5px, Lucide/Feather style) instead of emoji ---------- */
+.ico-svg { display: inline-block; vertical-align: middle; flex: none; }
+.tab span { display: flex; align-items: center; justify-content: center; font-size: 0; filter: none; opacity: .8; }
+.tab span .ico-svg { width: 22px; height: 22px; }
+.tab.active span { opacity: 1; }
+#attach, .attach-btn { display: inline-flex; align-items: center; justify-content: center; color: var(--muted); }
+#attach .ico-svg { width: 20px; height: 20px; }
+.send .ico-svg { width: 20px; height: 20px; display: block; margin: auto; }
+.big-btn .ico { display: inline-flex; align-items: center; color: var(--accent-text); }
+.big-btn .ico .ico-lg { width: 24px; height: 24px; }
+.check-lesson { display: inline-flex !important; align-items: center; gap: 6px; }
+.check-lesson .ico-svg { width: 16px; height: 16px; }
+.lesson-del .ico-svg { width: 17px; height: 17px; display: block; }
+.lesson-del { display: inline-flex; align-items: center; justify-content: center; color: var(--muted); }
+/* header: ARI's own logo lockup, cropped only to its empty background margin (no restyle), shown wide enough to read */
+.top .logo { width: auto; height: 30px; border-radius: 6px; }
+.top h1 { font-size: 15px; }
+.top .brand { gap: 7px; }
+.top .pill { padding-left: 9px; padding-right: 9px; }
+
+/* ---------- v0.8.0 (ARI t212u) ---------- */
+/* warning note: only inside the AI tab */
+#tab-ai .warning { border: 1px solid var(--line); border-radius: 12px; margin: 0 0 12px; padding: 9px 12px; }
+
+/* chat: modern text bubbles */
+.chat { gap: 8px; }
+.bubble { max-width: 82%; padding: 9px 14px; border-radius: 20px; border-color: transparent; line-height: 1.42; }
+.bubble.ai, .bubble.card { border-bottom-left-radius: 6px; border: 1px solid var(--line); }
+.bubble.user { border-bottom-right-radius: 6px; padding: 9px 15px; }
+.bubble.note { border-radius: 16px; border-color: transparent; }
+.bubble.ai.card { border-left-width: 3px; }
+.bubble p:first-child { margin-top: 0; }
+.bubble p:last-child { margin-bottom: 0; }
+
+/* one composer button: Send, morphing into Stop while the AI writes */
+.send .ic { display: inline-flex; align-items: center; justify-content: center; }
+.send .ic[hidden] { display: none; }
+.send .ico-svg { transition: transform .18s ease, opacity .18s ease; }
+.send.stop { background: #E5484D; color: #fff; }
+.send.stop .stop-sq { fill: #fff; }
+@media (prefers-reduced-motion: reduce) { .send .ico-svg { transition: none; } }

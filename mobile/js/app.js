@@ -68,11 +68,11 @@ function updateStatus() {
   pill.className = "pill";
   const kind = llm.statusKind({ loading: state.loading, loaded: !!state.engine, gpuOk: state.gpu ? state.gpu.ok : undefined, downloaded: cached() });
   // "Ready" only when the model is really in memory in this session, never just because it is on disk.
-  if (kind === "loading") pill.textContent = "⏳ Loading AI…"; // the app chrome is English; chat messages follow the question's language
-  else if (kind === "ready") { pill.textContent = "🟢 AI ready"; pill.classList.add("ok"); }
-  else if (kind === "nogpu") { pill.textContent = "🔎 Search only"; pill.classList.add("bad"); }
+  if (kind === "loading") pill.textContent = "Loading AI…"; // the app chrome is English; chat messages follow the question's language
+  else if (kind === "ready") { pill.textContent = "AI ready"; pill.classList.add("ok"); }
+  else if (kind === "nogpu") { pill.textContent = "Search only"; pill.classList.add("bad"); }
   else if (kind === "downloaded") pill.textContent = "AI downloaded";
-  else pill.textContent = "⬇️ Get the AI";
+  else pill.textContent = "Get the AI";
   pill.dataset.kind = kind;
   $("ob-install")?.classList.toggle("done", isStandalone() || !isIOS());
   $("ob-ai")?.classList.toggle("done", !!state.engine || cached());
@@ -93,12 +93,12 @@ function gpuMessage() {
   const g = state.gpu;
   if (!g) return "Checking your device…";
   if (g.ok) {
-    return `<h3>✅ This device can run the AI</h3><p class="hint">It runs on your ${isIOS() ? "iPhone/iPad" : "device"}'s graphics chip (WebGPU)${g.mock ? " — test mode" : ""}.${g.f16 ? "" : " Using the compatible (f32) model build."}</p>`;
+    return `<h3>This device can run the AI</h3><p class="hint">It runs on your ${isIOS() ? "iPhone/iPad" : "device"}'s graphics chip (WebGPU)${g.mock ? " — test mode" : ""}.${g.f16 ? "" : " Using the compatible (f32) model build."}</p>`;
   }
   const how = isIOS()
     ? "Update your iPhone/iPad to <b>iOS 26 or newer</b> (Settings → General → Software Update), then open this app again."
     : "Use a recent Chrome or Edge on a computer or Android phone, or Safari 26 on Apple devices.";
-  return `<h3>⚠️ The AI can't run in this browser</h3>
+  return `<h3>The AI can't run in this browser</h3>
     <p class="hint">This browser has no WebGPU, which the AI needs. ${how}</p>
     <p class="hint">You can still use the app: questions show the matching parts of your lessons (search only), and you can make flashcards without AI.</p>`;
 }
@@ -137,7 +137,7 @@ function renderAi() {
     const div = document.createElement("div");
     div.className = "model unavailable";
     div.dataset.key = key;
-    div.innerHTML = `<div class="head"><h3>${esc(m.label)}</h3><span class="size">${esc(m.params)}</span></div><p class="hidden-why">🚫 ${esc(why)}</p>`;
+    div.innerHTML = `<div class="head"><h3>${esc(m.label)}</h3><span class="size">${esc(m.params)}</span></div><p class="hidden-why">${esc(why)}</p>`;
     list.append(div);
   }
   renderStorage();
@@ -210,7 +210,7 @@ function showFriendlyError(el, e, { retry } = {}) {
   el.className = "msg bad";
   el.textContent = "";
   const p = document.createElement("div");
-  p.textContent = `❌ ${tr(key, state.lang)}`;
+  p.textContent = `${tr(key, state.lang)}`;
   const d = document.createElement("details");
   d.className = "err-details";
   d.innerHTML = `<summary>${esc(tr("err.details", state.lang))}</summary><pre></pre>`;
@@ -244,7 +244,7 @@ async function startModel(key, { forceReload = false } = {}) {
       state.downloaded[state.engineId] = true; state.downloaded[id] = true;
       llm.rememberDownload(state.engineId || id);
       state.autoReloads = 0;
-      $("loadText").textContent = "✅ The AI is ready. It now works without internet.";
+      $("loadText").textContent = "The AI is ready. It now works without internet.";
       $("loadBar").value = 1;
       // While we are on Wi-Fi anyway, also save the photo-reading files for offline use.
       navigator.serviceWorker?.controller?.postMessage("warm-lazy");
@@ -363,7 +363,7 @@ function packCardEl(c, lang, withSubject = false) {
   cd.dataset.card = c.id;
   cd.innerHTML = `<summary>${esc(cardTitle(c, lang))}${withSubject ? ` <small class="pack-sub">${esc(SUBJECTS[c.s]?.[lang] || c.s)}</small>` : ""}</summary>`;
   cd.addEventListener("toggle", () => {
-    if (cd.open && !cd.querySelector(".pack-body")) cd.insertAdjacentHTML("beforeend", `<div class="pack-body">${markdown(renderCard(c, lang).replace(/^📘[^\n]*\n\n/, ""))}</div>`);
+    if (cd.open && !cd.querySelector(".pack-body")) cd.insertAdjacentHTML("beforeend", `<div class="pack-body">${markdown(renderCard(c, lang).replace(/^[^\n]*\n\n/, ""))}</div>`);
   });
   return cd;
 }
@@ -441,8 +441,8 @@ async function refreshLessons() {
     const li = document.createElement("li");
     li.innerHTML = `<label class="switch" title="Ask only about selected lessons"><input type="checkbox" ${state.selected.has(l.id) ? "checked" : ""}><span></span></label>
       <div class="info"><div class="t">${esc(l.title)}</div><div class="s">${esc([l.subject, l.source, `${l.pages} page${l.pages === 1 ? "" : "s"}`, `${l.chunkCount} passages`].filter(Boolean).join(" · "))}</div></div>
-      ${bookOf.has(l.id) ? '<button type="button" class="lesson-chapters ghost">📖 Chapters</button>' : ""}
-      <button type="button" class="lesson-del" aria-label="Delete ${esc(l.title)}">🗑️</button>`;
+      ${bookOf.has(l.id) ? '<button type="button" class="lesson-chapters ghost">Chapters</button>' : ""}
+      <button type="button" class="lesson-del" aria-label="Delete ${esc(l.title)}"><svg class="ico-svg ico-sm" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg></button>`;
     li.querySelector("input").onchange = (e) => { e.target.checked ? state.selected.add(l.id) : state.selected.delete(l.id); };
     li.querySelector(".lesson-del").onclick = async () => {
       if (!confirm(`Delete “${l.title}”?`)) return;
@@ -599,8 +599,8 @@ async function importBooks(files) {
         getPdfjs, ocrWorker: bookOcrWorker,
         confirmOcr: async (pages) => confirm(`This PDF is a scan (no text). Reading it needs OCR, about 10 seconds per page: ${pages} pages ≈ ${Math.ceil(pages * 10 / 60)} min. Keep the app open and the phone plugged in. Continue? (You can stop at any time; the pages read so far are kept.)`),
       });
-      setMsg(msg, `✅ Book added: ${book.title} — ${book.readPages} pages, ${book.chapters.length} chapters${book.note ? `\n⚠️ ${book.note}` : ""}${book.scanned ? "\n(scanned book, read with OCR)" : ""}`, "ok");
-    } catch (e) { console.error(e); setMsg(msg, `❌ ${e instanceof UserError ? e.message : `${file.name}: ${e.message || e}`}`, "bad"); }
+      setMsg(msg, `Book added: ${book.title} — ${book.readPages} pages, ${book.chapters.length} chapters${book.note ? `\n${book.note}` : ""}${book.scanned ? "\n(scanned book, read with OCR)" : ""}`, "ok");
+    } catch (e) { console.error(e); setMsg(msg, `${e instanceof UserError ? e.message : `${file.name}: ${e.message || e}`}`, "bad"); }
   }
   await refreshLessons();
 }
@@ -620,8 +620,8 @@ async function importFiles(files) {
     catch (e) { console.error(e); failed.push(e instanceof UserError ? e.message : `${file.name}: ${e.message || e}`); }
   }
   const lines = [];
-  if (done.length) lines.push(`✅ Added: ${done.join(", ")}`);
-  if (failed.length) lines.push(...failed.map((f) => `❌ ${f}`));
+  if (done.length) lines.push(`Added: ${done.join(", ")}`);
+  if (failed.length) lines.push(...failed.map((f) => `${f}`));
   setMsg(msg, lines.join("\n"), failed.length ? "bad" : "ok");
   await refreshLessons();
 }
@@ -634,10 +634,10 @@ $("pasteAdd").onclick = async () => {
   const title = $("pasteTitle").value.trim() || `Notes ${new Date().toLocaleDateString()}`;
   try {
     const l = await saveLesson(title, "notes", [{ page: null, text }]);
-    setMsg($("importMsg"), `✅ Added: ${l.title} (${l.chunkCount} passages)`, "ok");
+    setMsg($("importMsg"), `Added: ${l.title} (${l.chunkCount} passages)`, "ok");
     $("pasteText").value = ""; $("pasteTitle").value = ""; $("pasteBox").classList.add("hidden");
     refreshLessons();
-  } catch (e) { setMsg($("importMsg"), `❌ ${e.message}`, "bad"); }
+  } catch (e) { setMsg($("importMsg"), `${e.message}`, "bad"); }
 };
 
 // ---------- ask ----------
@@ -658,7 +658,7 @@ function whereOf(p) {
 function sourcesHtml(passages, terms) {
   if (!passages.length) return "";
   const items = passages.map((p, i) => `<div class="src" id="src-${i + 1}"><b>[${i + 1}] ${esc(whereOf(p))}</b>${terms ? highlight(p.text, terms, fold) : `<div class="src-md">${markdown(p.text)}</div>`}</div>`).join("");
-  return `<details class="sources"><summary>📖 From your lessons (${passages.length})</summary>${items}</details>`;
+  return `<details class="sources"><summary>From your lessons (${passages.length})</summary>${items}</details>`;
 }
 
 async function relevantPassages(question) {
@@ -676,7 +676,7 @@ function searchOnlyHtml(passages, question, intro) {
     html = `<p>${intro} what your lessons say:</p>`
       + passages.map((p, i) => `<div class="src"><b>[${i + 1}] ${esc(whereOf(p))}</b>${highlight(p.text, terms, fold)}</div>`).join("");
   } else {
-    html = state.lessons.length ? "<p>I found nothing in your lessons that matches. Try other words.</p>" : "<p>You have no lessons of your own yet. Send your course (PDF or photo) with 📎 below.</p>";
+    html = state.lessons.length ? "<p>I found nothing in your lessons that matches. Try other words.</p>" : "<p>You have no lessons of your own yet. Send your course (PDF or photo) with the attach button below.</p>";
   }
   return html;
 }
@@ -709,7 +709,7 @@ const AI_LOG = "school-ai-rejects";
 function aiUnavailable(box, lang, reason, text = "", sub = "") {
   const t = AI_OFF[lang] || AI_OFF.en;
   const why = aiL(lang).garbage[reason] || reason;
-  box.innerHTML = `<p class="meta ai-off">🤖 ${esc(t.line)} ${esc(why)} ${esc(sub || t.sub)}</p>`;
+  box.innerHTML = `<p class="meta ai-off">${esc(t.line)} ${esc(why)} ${esc(sub || t.sub)}</p>`;
   box.dataset.hidden = reason;
   try {
     const log = JSON.parse(localStorage.getItem(AI_LOG) || "[]").slice(-19);
@@ -724,14 +724,14 @@ function aiUnavailable(box, lang, reason, text = "", sub = "") {
 // Only truly empty / garbage output (blank, a lone word like "POURQUOI ?", the same words over and over) is not shown,
 // and the reason is said.
 const AI_LABEL = {
-  fr: { title: "🤖 IA (peut se tromper)", doubtFree: "⚠️ À vérifier : l'app a un doute sur cette réponse de l'IA (peut-être incomplète ou à côté de la question). Vérifie dans ton cours.", doubt: "⚠️ À vérifier : la réponse de l'IA s'éloigne peut-être de la fiche.", doubtBook: "⚠️ À vérifier : l'IA a peut-être ajouté des noms ou des faits qui ne sont pas dans le livre.", wrong: (r) => `⚠️ À vérifier : l'IA donne un autre résultat. Le résultat vérifié par l'app est $${r}$ : c'est celui-là qui est juste.`,
-    cut: "✂️ J'ai coupé la suite : l'IA s'est mise à répéter les mêmes phrases en boucle.",
+  fr: { title: "IA (peut se tromper)", doubtFree: "À vérifier : l'app a un doute sur cette réponse de l'IA (peut-être incomplète ou à côté de la question). Vérifie dans ton cours.", doubt: "À vérifier : la réponse de l'IA s'éloigne peut-être de la fiche.", doubtBook: "À vérifier : l'IA a peut-être ajouté des noms ou des faits qui ne sont pas dans le livre.", wrong: (r) => `À vérifier : l'IA donne un autre résultat. Le résultat vérifié par l'app est $${r}$ : c'est celui-là qui est juste.`,
+    cut: "J'ai coupé la suite : l'IA s'est mise à répéter les mêmes phrases en boucle.",
     garbage: { empty: "L'IA n'a rien répondu.", short: "L'IA n'a donné qu'un mot ou deux, rien d'utile.", question: "L'IA a seulement posé une question au lieu de répondre.", looping: "L'IA a répété les mêmes phrases en boucle, deux fois." } },
-  de: { title: "🤖 KI (kann sich irren)", doubtFree: "⚠️ Bitte prüfen: Die App zweifelt an dieser Antwort der KI (vielleicht unvollständig oder an der Frage vorbei). Schau in deinen Unterlagen nach.", doubt: "⚠️ Bitte prüfen: Die Antwort der KI weicht vielleicht von der Lernkarte ab.", doubtBook: "⚠️ Bitte prüfen: Die KI hat vielleicht Namen oder Fakten hinzugefügt, die nicht im Buch stehen.", wrong: (r) => `⚠️ Bitte prüfen: Die KI nennt ein anderes Ergebnis. Das von der App geprüfte Ergebnis ist $${r}$: das ist das richtige.`,
-    cut: "✂️ Den Rest habe ich abgeschnitten: die KI hat dieselben Sätze immer wiederholt.",
+  de: { title: "KI (kann sich irren)", doubtFree: "Bitte prüfen: Die App zweifelt an dieser Antwort der KI (vielleicht unvollständig oder an der Frage vorbei). Schau in deinen Unterlagen nach.", doubt: "Bitte prüfen: Die Antwort der KI weicht vielleicht von der Lernkarte ab.", doubtBook: "Bitte prüfen: Die KI hat vielleicht Namen oder Fakten hinzugefügt, die nicht im Buch stehen.", wrong: (r) => `Bitte prüfen: Die KI nennt ein anderes Ergebnis. Das von der App geprüfte Ergebnis ist $${r}$: das ist das richtige.`,
+    cut: "Den Rest habe ich abgeschnitten: die KI hat dieselben Sätze immer wiederholt.",
     garbage: { empty: "Die KI hat nichts geantwortet.", short: "Die KI hat nur ein, zwei Wörter gegeben.", question: "Die KI hat nur eine Frage gestellt statt zu antworten.", looping: "Die KI hat dieselben Sätze immer wiederholt, zweimal." } },
-  en: { title: "🤖 AI (may be wrong)", doubtFree: "⚠️ Check this: the app has doubts about this AI answer (maybe incomplete or beside the question). Check your course.", doubt: "⚠️ Check this: the AI's answer may drift away from the card.", doubtBook: "⚠️ Check this: the AI may have added names or facts that are not in the book.", wrong: (r) => `⚠️ Check this: the AI gives a different result. The result checked by the app is $${r}$: that one is right.`,
-    cut: "✂️ I cut the rest: the AI started repeating the same sentences over and over.",
+  en: { title: "AI (may be wrong)", doubtFree: "Check this: the app has doubts about this AI answer (maybe incomplete or beside the question). Check your course.", doubt: "Check this: the AI's answer may drift away from the card.", doubtBook: "Check this: the AI may have added names or facts that are not in the book.", wrong: (r) => `Check this: the AI gives a different result. The result checked by the app is $${r}$: that one is right.`,
+    cut: "I cut the rest: the AI started repeating the same sentences over and over.",
     garbage: { empty: "The AI gave no answer.", short: "The AI only gave a word or two, nothing useful.", question: "The AI only asked a question instead of answering.", looping: "The AI repeated the same sentences over and over, twice." } },
 };
 const aiL = (lang) => AI_LABEL[lang] || AI_LABEL.en;
@@ -768,7 +768,7 @@ function logAi(reason, text, kind) {
 
 function errorBubbleHtml(e, lang, retryId) {
   const key = errorKey(e, { modelKey: state.modelKey });
-  return `<p>⚠️ ${esc(tr(key, lang))}</p><details class="err-details"><summary>${esc(tr("err.details", lang))}</summary><pre>${esc(errorDetail(e))}</pre></details>`
+  return `<p>${esc(tr(key, lang))}</p><details class="err-details"><summary>${esc(tr("err.details", lang))}</summary><pre>${esc(errorDetail(e))}</pre></details>`
     + `<button type="button" class="retry" data-retry="${retryId}">${esc(tr("err.retry", lang))}</button>`;
 }
 
@@ -780,7 +780,7 @@ const retryTexts = new Map();
 
 function submitQuestion(question) {
   const item = { question, userBubble: addBubble("user", esc(question)), note: null };
-  if (running || queue.length) item.note = addBubble("note", `⏳ ${tr("ui.queued", detectLanguage(question))}`);
+  if (running || queue.length) item.note = addBubble("note", `${tr("ui.queued", detectLanguage(question))}`);
   queue.push(item);
   updateComposer();
   pump();
@@ -794,16 +794,28 @@ async function pump() {
   state.busy = true; updateComposer();
   item.note?.remove();
   try { await (item.run ? item.run() : answer(item.question)); }
-  catch (e) { console.error(e); addBubble("ai", `<p>⚠️ ${esc(String(e?.message || e))}</p>`); }
+  catch (e) { console.error(e); addBubble("ai", `<p>${esc(String(e?.message || e))}</p>`); }
   running = null; state.busy = false; updateComposer();
   if (state.reloadWhenIdle && !queue.length) { state.reloadWhenIdle = false; reloadForUpdate(); }
   pump();
 }
 
 function updateComposer() {
-  $("stop").classList.toggle("hidden", !(running && !running.quiz && !running.instant));
-  $("send").setAttribute("aria-label", queue.length ? `Send (${queue.length} waiting)` : "Send");
+  // v0.8.0: ONE button. It is "Send" when idle, and while the AI writes an answer with nothing new typed it becomes "Stop".
+  // If the student types a new question (or attaches a file) while the AI writes, it is "Send" again, so the question can wait in the queue.
+  const busy = !!(running && !running.quiz && !running.instant);
+  const stopMode = busy && !$("question").value.trim() && !pending.file;
+  const b = $("send");
+  b.dataset.mode = stopMode ? "stop" : "send";
+  b.classList.toggle("stop", stopMode);
+  b.type = stopMode ? "button" : "submit";
+  b.querySelector(".ic-send").hidden = stopMode;
+  b.querySelector(".ic-stop").hidden = !stopMode;
+  b.setAttribute("aria-label", stopMode ? "Stop" : queue.length ? `Send (${queue.length} waiting)` : "Send");
 }
+$("send").addEventListener("click", (e) => {
+  if ($("send").dataset.mode === "stop") { e.preventDefault(); llm.stopGenerating(); }
+});
 
 /** Language of the conversation: from the question, or (for "2x+3=11") from the previous question or the phone. */
 function chatLang(question) {
@@ -819,9 +831,9 @@ function mathHistoryText(math, lang) {
 }
 
 const EXPLAIN = {
-  fr: { btn: "💬 Explique-moi la méthode (IA)", title: "Explication de l'IA", hidden: "L'IA s'est trompée dans son explication (elle contredisait le calcul vérifié), je l'ai cachée. Le calcul ci-dessus est juste.", meta: "Le calcul est vérifié par l'app ; l'explication vient de l'IA." },
-  de: { btn: "💬 Erklär mir den Weg (KI)", title: "Erklärung der KI", hidden: "Die KI hat sich in der Erklärung geirrt (sie widersprach der geprüften Rechnung), ich habe sie ausgeblendet. Die Rechnung oben stimmt.", meta: "Die Rechnung prüft die App; die Erklärung kommt von der KI." },
-  en: { btn: "💬 Explain the method (AI)", title: "AI explanation", hidden: "The AI got its explanation wrong (it contradicted the checked calculation), so I hid it. The calculation above is right.", meta: "The calculation is checked by the app; the explanation comes from the AI." },
+  fr: { btn: "Explique-moi la méthode (IA)", title: "Explication de l'IA", hidden: "L'IA s'est trompée dans son explication (elle contredisait le calcul vérifié), je l'ai cachée. Le calcul ci-dessus est juste.", meta: "Le calcul est vérifié par l'app ; l'explication vient de l'IA." },
+  de: { btn: "Erklär mir den Weg (KI)", title: "Erklärung der KI", hidden: "Die KI hat sich in der Erklärung geirrt (sie widersprach der geprüften Rechnung), ich habe sie ausgeblendet. Die Rechnung oben stimmt.", meta: "Die Rechnung prüft die App; die Erklärung kommt von der KI." },
+  en: { btn: "Explain the method (AI)", title: "AI explanation", hidden: "The AI got its explanation wrong (it contradicted the checked calculation), so I hid it. The calculation above is right.", meta: "The calculation is checked by the app; the explanation comes from the AI." },
 };
 
 let prevQuestionText = "";
@@ -839,7 +851,7 @@ function addExplainButton(bubble, label, run, lang, { auto = true } = {}) {
     if (!box) { box = document.createElement("div"); box.className = "ai-explain"; bubble.insertBefore(box, bubble.querySelector(".answer-meta")); }
     box.innerHTML = ""; delete box.dataset.hidden; delete box.dataset.error;
     const item = { question: "", userBubble: null, note: null, run: () => run(box, b) };
-    if (running || queue.length) box.innerHTML = `<p class="loading-note">⏳ ${esc(tr("ui.queued", lang))}</p>`;
+    if (running || queue.length) box.innerHTML = `<p class="loading-note">${esc(tr("ui.queued", lang))}</p>`;
     queue.push(item); updateComposer(); pump();
   };
   bubble.insertBefore(b, bubble.querySelector(".answer-meta"));
@@ -852,7 +864,7 @@ function answerMath(question, math, lang, { problem = "" } = {}) {
   if (math.value) state.lastMath = { inputTex: math.inputTex, value: math.value };
   state.history.push({ role: "user", content: question }, { role: "assistant", content: mathHistoryText(math, lang) });
   const t = EXPLAIN[lang] || EXPLAIN.en;
-  bubble.insertAdjacentHTML("beforeend", `<div class="meta answer-meta">✅ ${esc(lang === "fr" ? "Calculé par l'app, sans IA" : lang === "de" ? "Von der App gerechnet, ohne KI" : "Worked out by the app, no AI")}</div>`);
+  bubble.insertAdjacentHTML("beforeend", `<div class="meta answer-meta">${esc(lang === "fr" ? "Calculé par l'app, sans IA" : lang === "de" ? "Von der App gerechnet, ohne KI" : "Worked out by the app, no AI")}</div>`);
   if (state.gpu?.ok && cached() && math.kind !== "error") addExplainButton(bubble, t.btn, (box, b) => explainMath(question, math, lang, box, b, problem), lang);
   return bubble;
 }
@@ -880,7 +892,7 @@ const LOOP_MIN_WORDS = 25;
  * hidden (hiddenText(v)). A one-liner is asked again once with the plan repeated.
  */
 async function runExplain({ box, button, messages, lang, title, meta, validate, hiddenText, verified = "", book = false, shallowRetry = true, offSub = "" }) {
-  box.innerHTML = `<p class="loading-note">⏳ ${esc(tr("ui.loadingAi", lang))}</p>`;
+  box.innerHTML = `<p class="loading-note">${esc(tr("ui.loadingAi", lang))}</p>`;
   let text = "";
   let frame = 0;
   const onTok = (full) => {
@@ -892,8 +904,8 @@ async function runExplain({ box, button, messages, lang, title, meta, validate, 
     const id = await llm.resolveModelId(state.modelKey, state.f16);
     const opts = {
       id, gen: genFor(GEN_EXPLAIN, ansSize(), "explain"),
-      onProgress: (r) => { if (!text) box.innerHTML = `<p class="loading-note">⏳ ${esc(tr("ui.loadingAi", lang))} ${Math.round((r.progress || 0) * 100)}%</p>`; },
-      onRetry: () => { if (!text) box.innerHTML = `<p class="loading-note">⏳ ${esc(tr("ui.reloading", lang))}</p>`; },
+      onProgress: (r) => { if (!text) box.innerHTML = `<p class="loading-note">${esc(tr("ui.loadingAi", lang))} ${Math.round((r.progress || 0) * 100)}%</p>`; },
+      onRetry: () => { if (!text) box.innerHTML = `<p class="loading-note">${esc(tr("ui.reloading", lang))}</p>`; },
       stopWhen: isLooping, // v0.6.1: stop as soon as the AI goes round in circles
     };
     text = await llm.streamChat(messages, onTok, opts);
@@ -903,7 +915,7 @@ async function runExplain({ box, button, messages, lang, title, meta, validate, 
     let cut = false;
     const firstLoop = trimLoop(text);
     if (firstLoop.looped) {
-      box.innerHTML = `<p class="loading-note">⏳ ${esc(tr("ui.loopRetry", lang))}</p>`;
+      box.innerHTML = `<p class="loading-note">${esc(tr("ui.loopRetry", lang))}</p>`;
       text = await llm.streamChat(messages, onTok, { ...opts, gen: genFor(GEN_EXPLAIN_LOOP, ansSize(), "explain") });
       cancelAnimationFrame(frame); frame = 0;
       const second = trimLoop(text);
@@ -918,7 +930,7 @@ async function runExplain({ box, button, messages, lang, title, meta, validate, 
     // (never hidden), with the amber "check this" note above it.
     let degenerate = false;
     if (!cut && isDegenerate(text)) {
-      box.innerHTML = `<p class="loading-note">⏳ ${esc(tr("ui.messyRetry", lang))}</p>`;
+      box.innerHTML = `<p class="loading-note">${esc(tr("ui.messyRetry", lang))}</p>`;
       const first = text;
       text = await llm.streamChat(messages, onTok, { ...opts, gen: genFor(GEN_EXPLAIN_LOOP, ansSize(), "explain") });
       cancelAnimationFrame(frame); frame = 0;
@@ -931,7 +943,7 @@ async function runExplain({ box, button, messages, lang, title, meta, validate, 
     let v = text.trim() ? validate(text) : { ok: false, reason: "empty" };
     let shallow = shallowRetry && !degenerate && v.ok && !explainOk(text).ok;
     if (shallow) {
-      box.innerHTML = `<p class="loading-note">⏳ ${esc(tr("ui.rethink", lang))}</p>`;
+      box.innerHTML = `<p class="loading-note">${esc(tr("ui.rethink", lang))}</p>`;
       const last = messages[messages.length - 1];
       const again = [...messages.slice(0, -1), { role: "user", content: `${last.content}\n${EXPLAIN_MORE[lang] || EXPLAIN_MORE.en}` }];
       const first = text;
@@ -987,8 +999,8 @@ function explainPhysics(question, res, lang, box, button, problem = "") {
 }
 
 const CARD_EXPLAIN = {
-  fr: { btn: "💬 Explique-moi autrement (IA, peut se tromper)", title: "Explication de l'IA (d'après la fiche)", hidden: "L'IA s'est éloignée de la fiche (règle fausse ou exemple inventé), je l'ai cachée. La fiche ci-dessus est juste.", hiddenSmall: "Le petit modèle d'IA n'a pas réussi à expliquer ça de façon fiable (réponse trop courte, hors fiche ou fausse), je ne montre pas sa réponse. Relis la fiche juste au-dessus : c'est elle qui est vérifiée.", meta: "La fiche est vérifiée ; l'explication vient de l'IA (petit modèle : à vérifier avec la fiche)." },
-  en: { btn: "💬 Explain it differently (AI, may be wrong)", title: "AI explanation (based on the card)", hidden: "The AI drifted away from the card (a wrong rule or a made-up example), so I hid it. The card above is right.", hiddenSmall: "The small AI couldn't explain this reliably (too short, off the card or wrong), so I'm not showing its answer. Read the card just above: that is the checked part.", meta: "The card is checked; the explanation comes from the AI (small model: check it against the card)." },
+  fr: { btn: "Explique-moi autrement (IA, peut se tromper)", title: "Explication de l'IA (d'après la fiche)", hidden: "L'IA s'est éloignée de la fiche (règle fausse ou exemple inventé), je l'ai cachée. La fiche ci-dessus est juste.", hiddenSmall: "Le petit modèle d'IA n'a pas réussi à expliquer ça de façon fiable (réponse trop courte, hors fiche ou fausse), je ne montre pas sa réponse. Relis la fiche juste au-dessus : c'est elle qui est vérifiée.", meta: "La fiche est vérifiée ; l'explication vient de l'IA (petit modèle : à vérifier avec la fiche)." },
+  en: { btn: "Explain it differently (AI, may be wrong)", title: "AI explanation (based on the card)", hidden: "The AI drifted away from the card (a wrong rule or a made-up example), so I hid it. The card above is right.", hiddenSmall: "The small AI couldn't explain this reliably (too short, off the card or wrong), so I'm not showing its answer. Read the card just above: that is the checked part.", meta: "The card is checked; the explanation comes from the AI (small model: check it against the card)." },
 };
 const cardLang = (lang) => (lang === "fr" || lang === "de" ? "fr" : "en");
 
@@ -1004,7 +1016,7 @@ function practiceExample(card, lang, st) {
     if (!body) { try { const p = solvePhysics(q, { lang }); if (p) body = renderPhysics(p); } catch { /* next */ } }
     if (body) {
       const tip = lang === "en" ? "Try it yourself: type a similar exercise and the app solves it with every step." : "À toi : écris un exercice du même genre et l'app le résout avec toutes les étapes.";
-      return `${practiceHead(card, lang)}\n\n${lang === "en" ? "Example" : "Exemple"} : *${q}*\n\n${body}\n\n👉 ${tip}`;
+      return `${practiceHead(card, lang)}\n\n${lang === "en" ? "Example" : "Exemple"} : *${q}*\n\n${body}\n\n${tip}`;
     }
   }
   return "";
@@ -1012,22 +1024,24 @@ function practiceExample(card, lang, st) {
 
 // v0.8.0 (ARI): the AI answers first, grounded in the (hidden) lesson card; the raw card is behind "Check the lesson".
 const LESSON_UI = {
-  fr: { show: "📘 Vérifier le cours", hide: "📘 Masquer le cours", noModel: "🧠 Pour avoir une réponse, charge un modèle Asai dans l'onglet AI (une seule fois, en Wi-Fi). En attendant, tu peux vérifier le cours ci-dessous.", noGpu: "🧠 L'IA Asai ne peut pas fonctionner sur cet appareil. Tu peux quand même vérifier le cours ci-dessous.", open: "🧠 Ouvrir l'onglet AI", meta: "Réponse de l'IA Asai d'après le cours de l'app · vérifie avec « Vérifier le cours »", metaNo: "Aucun modèle Asai chargé · le cours de l'app est vérifié", offSub: "Touche « Vérifier le cours » ci-dessous : lui est vérifié." },
-  de: { show: "📘 Lektion prüfen", hide: "📘 Lektion ausblenden", noModel: "🧠 Für eine Antwort lade ein Asai-Modell im Tab AI (einmal, im WLAN). Bis dahin kannst du unten die Lektion prüfen.", noGpu: "🧠 Die Asai-KI läuft auf diesem Gerät nicht. Du kannst unten trotzdem die Lektion prüfen.", open: "🧠 Tab AI öffnen", meta: "Antwort der Asai-KI nach der Lektion der App · prüfe sie mit « Lektion prüfen »", metaNo: "Kein Asai-Modell geladen · die Lektion der App ist geprüft", offSub: "Tippe unten auf « Lektion prüfen »: sie ist geprüft." },
-  en: { show: "📘 Check the lesson", hide: "📘 Hide lesson", noModel: "🧠 To get an answer, load an Asai model in the AI tab (once, on Wi-Fi). Meanwhile, you can check the lesson below.", noGpu: "🧠 The Asai AI can't run on this device. You can still check the lesson below.", open: "🧠 Open the AI tab", meta: "Asai AI answer based on the app's lesson · check it with “Check the lesson”", metaNo: "No Asai model loaded · the app's lesson is checked", offSub: "Tap “Check the lesson” below: that part is checked." },
+  fr: { show: "Vérifier le cours", hide: "Masquer le cours", noModel: "Pour avoir une réponse, charge un modèle Asai dans l'onglet AI (une seule fois, en Wi-Fi). En attendant, tu peux vérifier le cours ci-dessous.", noGpu: "L'IA Asai ne peut pas fonctionner sur cet appareil. Tu peux quand même vérifier le cours ci-dessous.", open: "Ouvrir l'onglet AI", meta: "Réponse de l'IA Asai d'après le cours de l'app · vérifie avec « Vérifier le cours »", metaNo: "Aucun modèle Asai chargé · le cours de l'app est vérifié", offSub: "Touche « Vérifier le cours » ci-dessous : lui est vérifié." },
+  de: { show: "Lektion prüfen", hide: "Lektion ausblenden", noModel: "Für eine Antwort lade ein Asai-Modell im Tab AI (einmal, im WLAN). Bis dahin kannst du unten die Lektion prüfen.", noGpu: "Die Asai-KI läuft auf diesem Gerät nicht. Du kannst unten trotzdem die Lektion prüfen.", open: "Tab AI öffnen", meta: "Antwort der Asai-KI nach der Lektion der App · prüfe sie mit « Lektion prüfen »", metaNo: "Kein Asai-Modell geladen · die Lektion der App ist geprüft", offSub: "Tippe unten auf « Lektion prüfen »: sie ist geprüft." },
+  en: { show: "Check the lesson", hide: "Hide lesson", noModel: "To get an answer, load an Asai model in the AI tab (once, on Wi-Fi). Meanwhile, you can check the lesson below.", noGpu: "The Asai AI can't run on this device. You can still check the lesson below.", open: "Open the AI tab", meta: "Asai AI answer based on the app's lesson · check it with “Check the lesson”", metaNo: "No Asai model loaded · the app's lesson is checked", offSub: "Tap “Check the lesson” below: that part is checked." },
 };
 const lessonL = (lang) => LESSON_UI[lang] || LESSON_UI.en;
+
+const LESSON_ICON = '<svg class="ico-svg ico-sm" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/></svg>';
 
 /** The "Check the lesson" toggle: the matched card stays hidden until it is tapped; tapping again hides it. */
 function addLessonToggle(bubble, html, lang) {
   const t = lessonL(lang);
   const b = document.createElement("button");
-  b.type = "button"; b.className = "check-lesson"; b.textContent = t.show; b.setAttribute("aria-expanded", "false");
+  b.type = "button"; b.className = "check-lesson"; b.innerHTML = LESSON_ICON + `<span>${esc(t.show)}</span>`; b.setAttribute("aria-expanded", "false");
   const box = document.createElement("div");
   box.className = "lesson-src hidden"; box.innerHTML = html;
   b.onclick = () => {
     const open = box.classList.toggle("hidden") === false;
-    b.textContent = open ? t.hide : t.show;
+    b.querySelector("span").textContent = open ? t.hide : t.show;
     b.setAttribute("aria-expanded", String(open));
     if (open) box.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
   };
@@ -1100,7 +1114,7 @@ function answerCard(question, hit, lang, passages = [], { queued = false } = {})
     if (open) open.onclick = () => showTab("ai");
     return queued ? Promise.resolve(bubble) : bubble;
   }
-  box.innerHTML = `<p class="loading-note">⏳ ${esc(tr("ui.loadingAi", lang))}</p>`;
+  box.innerHTML = `<p class="loading-note">${esc(tr("ui.loadingAi", lang))}</p>`;
   const shown = new Set(state.lastCard.shown);
   const run = () => explainCard(question, card, lang, shown, box, null);
   if (queued) return run().then(() => bubble);
@@ -1131,8 +1145,8 @@ function explainCard(question, card, lang, shown, box, button) {
 
 // ---------- v0.7.0: book mode with the AI (chunked map-reduce summary, questions on retrieved excerpts) ----------
 const BK = {
-  fr: { part: (i, n) => `Résumé en cours : partie ${i}/${n}…`, merge: "Je rassemble les parties…", final: "J'écris le résumé final…", head: "📖 Résumé", pages: "pages", noAi: "Pour un vrai résumé de ce récit, il faut l'IA : télécharge-la dans l'onglet AI. En attendant, voici les phrases clés extraites du livre :", noGpu: "L'IA ne peut pas fonctionner sur cet appareil. Voici les phrases clés extraites du livre :", meta: "Les étapes viennent des phrases clés du livre (choisies par l'app), réécrites par l'IA : vérifie avec le livre.", cached: "(résumé déjà fait, gardé sur ton téléphone)", parts: "Phrases clés du livre, étape par étape", q: "Je cherche dans le livre…", qMeta: "Réponse de l'IA à partir des extraits du livre ci-dessus.", ex: "Extraits du livre utilisés", stopped: "Résumé arrêté." },
-  en: { part: (i, n) => `Summarising: part ${i}/${n}…`, merge: "Putting the parts together…", final: "Writing the final summary…", head: "📖 Summary", pages: "pages", noAi: "A real summary of this story needs the AI: download it in the AI tab. Meanwhile, here are the key sentences from the book:", noGpu: "The AI can't run on this device. Here are the key sentences from the book:", meta: "The steps come from the book's key sentences (picked by the app), rewritten by the AI: check them against the book.", cached: "(already summarised, kept on your phone)", parts: "Key sentences from the book, step by step", q: "Searching the book…", qMeta: "AI answer based on the book excerpts above.", ex: "Book excerpts used", stopped: "Summary stopped." },
+  fr: { part: (i, n) => `Résumé en cours : partie ${i}/${n}…`, merge: "Je rassemble les parties…", final: "J'écris le résumé final…", head: "Résumé", pages: "pages", noAi: "Pour un vrai résumé de ce récit, il faut l'IA : télécharge-la dans l'onglet AI. En attendant, voici les phrases clés extraites du livre :", noGpu: "L'IA ne peut pas fonctionner sur cet appareil. Voici les phrases clés extraites du livre :", meta: "Les étapes viennent des phrases clés du livre (choisies par l'app), réécrites par l'IA : vérifie avec le livre.", cached: "(résumé déjà fait, gardé sur ton téléphone)", parts: "Phrases clés du livre, étape par étape", q: "Je cherche dans le livre…", qMeta: "Réponse de l'IA à partir des extraits du livre ci-dessus.", ex: "Extraits du livre utilisés", stopped: "Résumé arrêté." },
+  en: { part: (i, n) => `Summarising: part ${i}/${n}…`, merge: "Putting the parts together…", final: "Writing the final summary…", head: "Summary", pages: "pages", noAi: "A real summary of this story needs the AI: download it in the AI tab. Meanwhile, here are the key sentences from the book:", noGpu: "The AI can't run on this device. Here are the key sentences from the book:", meta: "The steps come from the book's key sentences (picked by the app), rewritten by the AI: check them against the book.", cached: "(already summarised, kept on your phone)", parts: "Key sentences from the book, step by step", q: "Searching the book…", qMeta: "AI answer based on the book excerpts above.", ex: "Book excerpts used", stopped: "Summary stopped." },
 };
 const bkT = (lang) => (lang === "en" ? BK.en : BK.fr);
 async function bookGen(messages, gen, onTok) {
@@ -1152,7 +1166,7 @@ async function answerBookAi(question, b, lang) {
     state.history.push({ role: "user", content: question });
     if (!state.gpu?.ok || !cached()) {
       const s = await books.chapterSummary(book, b.section, L === "en" ? "en" : "fr");
-      bubble.insertAdjacentHTML("beforeend", `<p>${esc(state.gpu?.ok ? t.noAi : t.noGpu)}</p>${markdown(s.markdown)}<div class="meta answer-meta">${esc(lang === "en" ? "📖 From your imported book, no AI" : "📖 Extrait de ton livre importé, sans IA")}</div>`);
+      bubble.insertAdjacentHTML("beforeend", `<p>${esc(state.gpu?.ok ? t.noAi : t.noGpu)}</p>${markdown(s.markdown)}<div class="meta answer-meta">${esc(lang === "en" ? "From your imported book, no AI" : "Extrait de ton livre importé, sans IA")}</div>`);
       return;
     }
     const key = `beats3:${b.section}:${st.from}-${st.to}:${state.modelKey}`; // "beats3": older summaries (with places listed as characters) are not reused
@@ -1165,7 +1179,7 @@ async function answerBookAi(question, b, lang) {
       const res = await summarizeBeats({
         text: st.text, title: st.title, lang: L, promptBudget: llm.promptBudget(id),
         gen: async (msgs, gen) => trimLoop(await bookGen(msgs, gen)).text,
-        onProgress: ({ step, i, n }) => { prog.textContent = `⏳ ${step === "part" ? t.part(i, n) : t.final}`; },
+        onProgress: ({ step, i, n }) => { prog.textContent = `${step === "part" ? t.part(i, n) : t.final}`; },
         cache: book.sums[key]?.outs || [],
         brief: book.sums[key]?.brief,
         onPartial: (outs) => { book.sums[key] = { outs }; books.saveBook(book).catch(() => {}); }, // a stopped summary goes on where it stopped
@@ -1183,7 +1197,7 @@ async function answerBookAi(question, b, lang) {
     } catch (e) {
       explainFailed(e, box, null, lang);
     } finally {
-      bubble.insertAdjacentHTML("beforeend", `<div class="meta answer-meta">📖 ${esc(t.meta)}</div>`);
+      bubble.insertAdjacentHTML("beforeend", `<div class="meta answer-meta">${esc(t.meta)}</div>`);
       state.engine = llm.isLoaded() ? llm.getSession().engine : null; state.engineId = llm.currentEngineId();
       state.loading = llm.isLoading(); updateStatus(); renderAi();
     }
@@ -1191,22 +1205,22 @@ async function answerBookAi(question, b, lang) {
   }
   // a question about the book / a story: retrieved excerpts, then the AI answers from them
   const ex = await books.excerpts(book, question, b.section, 3);
-  const exHtml = `<details class="read-text"><summary>📖 ${esc(t.ex)} (${ex.map((e) => `p. ${e.page}`).join(", ")})</summary>${ex.map((e) => `<p class="meta">p. ${e.page}</p><blockquote>${esc(e.text)}</blockquote>`).join("")}</details>`;
-  const bubble = addBubble("ai book book-ai", `<p><b>📖 ${esc(book.title)}${b.section >= 0 ? ` › ${esc(book.chapters[b.section].title)}` : ""}</b></p>${exHtml}`);
+  const exHtml = `<details class="read-text"><summary>${esc(t.ex)} (${ex.map((e) => `p. ${e.page}`).join(", ")})</summary>${ex.map((e) => `<p class="meta">p. ${e.page}</p><blockquote>${esc(e.text)}</blockquote>`).join("")}</details>`;
+  const bubble = addBubble("ai book book-ai", `<p><b>${esc(book.title)}${b.section >= 0 ? ` › ${esc(book.chapters[b.section].title)}` : ""}</b></p>${exHtml}`);
   bubble.dataset.book = book.id;
   state.history.push({ role: "user", content: question });
-  if (!state.gpu?.ok || !cached()) { bubble.insertAdjacentHTML("beforeend", `<p class="hint">${esc(state.gpu?.ok ? t.noAi.split(".")[0] + "." : t.noGpu.split(".")[0] + ".")}</p><div class="meta answer-meta">${esc(lang === "en" ? "📖 From your imported book, no AI" : "📖 Extrait de ton livre importé, sans IA")}</div>`); return; }
+  if (!state.gpu?.ok || !cached()) { bubble.insertAdjacentHTML("beforeend", `<p class="hint">${esc(state.gpu?.ok ? t.noAi.split(".")[0] + "." : t.noGpu.split(".")[0] + ".")}</p><div class="meta answer-meta">${esc(lang === "en" ? "From your imported book, no AI" : "Extrait de ton livre importé, sans IA")}</div>`); return; }
   const box = document.createElement("div"); box.className = "ai-explain"; bubble.append(box);
   await runExplain({ box, button: null, messages: questionMessages({ question, excerpts: ex, title: book.title, lang: L }), lang, title: t.head, meta: t.qMeta, validate: (text) => { const odd = unknownNames(text, ex.map((e) => e.text).join(" ") + " " + question); return odd.length > 1 ? { ok: false, reason: "names not in the excerpts", detail: odd.slice(0, 3).join(", ") } : { ok: true }; }, hiddenText: () => "", book: true, shallowRetry: false });
-  bubble.insertAdjacentHTML("beforeend", `<div class="meta answer-meta">📖 ${esc(t.qMeta)}</div>`);
+  bubble.insertAdjacentHTML("beforeend", `<div class="meta answer-meta">${esc(t.qMeta)}</div>`);
 }
 
 /** v0.7.0: the book bar after a book is read in the chat: what was found + one chip per story/chapter. */
 function bookLoadedBubble(book, lang) {
   const fr = lang !== "en";
   const kind = book.method === "toc" ? (fr ? "récits / sections" : "stories / sections") : (fr ? "chapitres" : "chapters");
-  const chips = book.chapters.map((c, i) => `<button type="button" class="near-card book-chip" data-i="${i}">📖 ${esc(c.title)} <small>p. ${c.page}</small></button>`).join("");
-  const b = addBubble("ai book book-loaded", `<p><b>📚 ${fr ? "Livre chargé" : "Book loaded"} : ${esc(book.title)}</b></p><p class="meta">${book.numPages} pages · ${book.chapters.length} ${kind} ${fr ? "détectés" : "found"}${book.partial ? ` · ⚠️ ${book.readPages}/${book.numPages}` : ""}</p>${book.chapters.length ? `<p class="hint">${fr ? "Touche un titre pour le résumer, ou pose ta question sur le livre." : "Tap a title to summarise it, or ask about the book."}</p><div class="near">${chips}</div>` : `<p class="hint">${fr ? "Je n'ai pas trouvé de chapitres : pose quand même ta question, je cherche dans tout le livre." : "No chapters found: ask anyway, I search the whole book."}</p>`}<p class="meta">${fr ? "Gardé sur ton téléphone : pas besoin de le renvoyer pour la prochaine question." : "Kept on your phone: no need to send it again."}</p>`);
+  const chips = book.chapters.map((c, i) => `<button type="button" class="near-card book-chip" data-i="${i}">${esc(c.title)} <small>p. ${c.page}</small></button>`).join("");
+  const b = addBubble("ai book book-loaded", `<p><b>${fr ? "Livre chargé" : "Book loaded"} : ${esc(book.title)}</b></p><p class="meta">${book.numPages} pages · ${book.chapters.length} ${kind} ${fr ? "détectés" : "found"}${book.partial ? ` ·  ${book.readPages}/${book.numPages}` : ""}</p>${book.chapters.length ? `<p class="hint">${fr ? "Touche un titre pour le résumer, ou pose ta question sur le livre." : "Tap a title to summarise it, or ask about the book."}</p><div class="near">${chips}</div>` : `<p class="hint">${fr ? "Je n'ai pas trouvé de chapitres : pose quand même ta question, je cherche dans tout le livre." : "No chapters found: ask anyway, I search the whole book."}</p>`}<p class="meta">${fr ? "Gardé sur ton téléphone : pas besoin de le renvoyer pour la prochaine question." : "Kept on your phone: no need to send it again."}</p>`);
   b.dataset.bookLoaded = book.id;
   b.querySelectorAll(".book-chip").forEach((el) => (el.onclick = () => submitQuestion(`${fr ? "Résume" : "Summarise"} « ${book.chapters[Number(el.dataset.i)].title} »`)));
   return b;
@@ -1223,7 +1237,7 @@ async function answerBookAttachment(typed, file, lang, bubble) {
   const { book } = await books.importBook(file, null, {
     getPdfjs, ocrWorker: bookOcrWorker,
     confirmOcr: async (pages) => confirm(fr ? `Ce PDF est un scan (sans texte). Le lire demande la reconnaissance de texte, environ 10 secondes par page : ${pages} pages ≈ ${Math.ceil(pages * 10 / 60)} min. Continuer ?` : `This PDF is a scan. Reading it needs OCR, about 10 s per page: ${pages} pages ≈ ${Math.ceil(pages * 10 / 60)} min. Continue?`),
-    onProgress: (i, n, scanned) => { if (note) note.textContent = `📚 ${fr ? "Lecture du livre" : "Reading the book"} : page ${i} / ${n}…${scanned ? " (OCR)" : ""}`; },
+    onProgress: (i, n, scanned) => { if (note) note.textContent = `${fr ? "Lecture du livre" : "Reading the book"} : page ${i} / ${n}…${scanned ? " (OCR)" : ""}`; },
   });
   bubble.remove();
   await refreshLessons();
@@ -1239,14 +1253,14 @@ function answerBook(question, b, lang) {
   const bubble = addBubble("ai card book", markdown(b.markdown));
   bubble.dataset.book = b.book?.id || "";
   if (b.sentences?.length) addRewriteButton(bubble, b, b.book?.title || "");
-  bubble.insertAdjacentHTML("beforeend", `<div class="meta answer-meta">${esc(lang === "en" ? "📖 From your imported book, no AI" : "📖 Extrait de ton livre importé, sans IA")}</div>`);
+  bubble.insertAdjacentHTML("beforeend", `<div class="meta answer-meta">${esc(lang === "en" ? "From your imported book, no AI" : "Extrait de ton livre importé, sans IA")}</div>`);
   state.lastCard = null; state.lastMath = null; state.lastPhys = null;
   state.history.push({ role: "user", content: question }, { role: "assistant", content: `[${b.book?.title || "livre"}] ${(b.sentences || []).slice(0, 2).map((s) => s.text).join(" ").slice(0, 400)}` });
 }
 
 const BOOK_AI = {
-  fr: { btn: "💬 Reformuler avec l'IA (facultatif, peut se tromper)", title: "Reformulation par l'IA (à partir des phrases ci-dessus seulement)", hidden: "Le petit modèle d'IA n'a pas réussi à reformuler de façon fiable (trop court, ou il ajoutait des noms/chiffres absents du texte), je ne montre pas sa réponse. Les phrases extraites ci-dessus sont la bonne référence.", meta: "Reformulation de l'IA : à vérifier avec les phrases du livre ci-dessus." },
-  en: { btn: "💬 Reword with the AI (optional, may be wrong)", title: "AI rewording (from the sentences above only)", hidden: "The small AI couldn't reword this reliably (too short, or it added names/numbers that aren't in the text), so I'm not showing its answer. The extracted sentences above are the reliable part.", meta: "AI rewording: check it against the book sentences above." },
+  fr: { btn: "Reformuler avec l'IA (facultatif, peut se tromper)", title: "Reformulation par l'IA (à partir des phrases ci-dessus seulement)", hidden: "Le petit modèle d'IA n'a pas réussi à reformuler de façon fiable (trop court, ou il ajoutait des noms/chiffres absents du texte), je ne montre pas sa réponse. Les phrases extraites ci-dessus sont la bonne référence.", meta: "Reformulation de l'IA : à vérifier avec les phrases du livre ci-dessus." },
+  en: { btn: "Reword with the AI (optional, may be wrong)", title: "AI rewording (from the sentences above only)", hidden: "The small AI couldn't reword this reliably (too short, or it added names/numbers that aren't in the text), so I'm not showing its answer. The extracted sentences above are the reliable part.", meta: "AI rewording: check it against the book sentences above." },
 };
 function addRewriteButton(host, s, title) {
   if (!(state.gpu?.ok && cached()) || !s.sentences?.length) return;
@@ -1265,7 +1279,7 @@ function addRewriteButton(host, s, title) {
 }
 async function rewriteBook(s, title, lang, box, button) {
   const t = BOOK_AI[lang];
-  box.innerHTML = `<p class="loading-note">⏳ ${esc(tr("ui.loadingAi", lang))}</p>`;
+  box.innerHTML = `<p class="loading-note">${esc(tr("ui.loadingAi", lang))}</p>`;
   const source = s.sentences.map((x, i) => `${i + 1}. ${x.text}`).join("\n");
   const sys = lang === "en"
     ? "SOURCE SENTENCES from a book. Write a short summary (3 to 5 sentences) using ONLY the numbered sentences below. Do not add any name, place, date, number or fact that is not in them. Answer in the same language as the sentences."
@@ -1294,9 +1308,9 @@ async function rewriteBook(s, title, lang, box, button) {
 /** A physics calculation done by the app (weight, gravitation, mass of a planet, speed…): exact, with steps, no AI. */
 function answerPhysics(question, res, lang, { problem = "" } = {}) {
   const card = res.card ? CARDS.find((c) => c.id === res.card) : null;
-  const near = card ? `<p class="near-h">${esc(lang === "en" ? "Related lesson card:" : "Fiche liée :")}</p><div class="near"><button type="button" class="near-card" data-card="${esc(card.id)}">📘 ${esc(cardTitle(card, lang))}</button></div>` : "";
+  const near = card ? `<p class="near-h">${esc(lang === "en" ? "Related lesson card:" : "Fiche liée :")}</p><div class="near"><button type="button" class="near-card" data-card="${esc(card.id)}">${esc(cardTitle(card, lang))}</button></div>` : "";
   const bubble = addBubble("ai math physics", markdown(renderPhysics(res)) + near
-    + `<div class="meta answer-meta">✅ ${esc(lang === "fr" ? "Calculé par l'app, sans IA" : lang === "de" ? "Von der App gerechnet, ohne KI" : "Worked out by the app, no AI")}</div>`);
+    + `<div class="meta answer-meta">${esc(lang === "fr" ? "Calculé par l'app, sans IA" : lang === "de" ? "Von der App gerechnet, ohne KI" : "Worked out by the app, no AI")}</div>`);
   bubble.dataset.physics = res.intent || res.sub;
   wireNearCards(bubble, lang);
   state.lastCard = null; state.lastMath = null;
@@ -1308,15 +1322,15 @@ function answerPhysics(question, res, lang, { problem = "" } = {}) {
 }
 
 const NF = {
-  fr: { head: "🔎 Je ne trouve pas ça dans mes fiches de cours.", why: "Je préfère ne rien inventer : sans fiche, le petit modèle d'IA se trompe trop souvent.", near: "Fiches qui s'en approchent :", ask: "🤖 Demander quand même à l'IA (risque d'erreurs)", tip: "Essaie avec d'autres mots, ou envoie ton cours (PDF ou photo) avec 📎.", meta: "Pas dans les fiches · aucune réponse inventée", lessons: "Voici ce que disent" },
-  en: { head: "🔎 I can't find this in my lesson cards.", why: "I'd rather not make something up: without a card, the small AI model gets things wrong too often.", near: "Cards that come close:", ask: "🤖 Ask the AI anyway (may be wrong)", tip: "Try other words, or send your course (PDF or photo) with 📎.", meta: "Not in the lesson cards · nothing made up", lessons: "Here is" },
+  fr: { head: "Je ne trouve pas ça dans mes fiches de cours.", why: "Je préfère ne rien inventer : sans fiche, le petit modèle d'IA se trompe trop souvent.", near: "Fiches qui s'en approchent :", ask: "Demander quand même à l'IA (risque d'erreurs)", tip: "Essaie avec d'autres mots, ou envoie ton cours (PDF ou photo) avec .", meta: "Pas dans les fiches · aucune réponse inventée", lessons: "Voici ce que disent" },
+  en: { head: "I can't find this in my lesson cards.", why: "I'd rather not make something up: without a card, the small AI model gets things wrong too often.", near: "Cards that come close:", ask: "Ask the AI anyway (may be wrong)", tip: "Try other words, or send your course (PDF or photo) with .", meta: "Not in the lesson cards · nothing made up", lessons: "Here is" },
 };
 
 function nearCardsHtml(question, lang) {
   const near = nearestCards(question);
   if (!near.length) return "";
   const t = NF[cardLang(lang)];
-  return `<p class="near-h">${esc(t.near)}</p><div class="near">${near.map((c) => `<button type="button" class="near-card" data-card="${esc(c.id)}">📘 ${esc(cardTitle(c, lang))}</button>`).join("")}</div>`;
+  return `<p class="near-h">${esc(t.near)}</p><div class="near">${near.map((c) => `<button type="button" class="near-card" data-card="${esc(c.id)}">${esc(cardTitle(c, lang))}</button>`).join("")}</div>`;
 }
 function wireNearCards(bubble, lang) {
   bubble.querySelectorAll(".near-card").forEach((b) => (b.onclick = () => {
@@ -1396,7 +1410,7 @@ async function answer(question, { forceAi = false, problem = "" } = {}) {
   // unless the student explicitly asks it anyway. The bigger model may answer, told to admit doubt.
   if (!forceAi && !isFree() && !isNative() && !state.freeAi) { answerNotFound(question, lang, passages); return; }
 
-  const bubble = addBubble("ai typing", llm.isLoaded() ? "" : `<p class="loading-note">⏳ ${esc(tr("ui.loadingAi", lang))}</p>`);
+  const bubble = addBubble("ai typing", llm.isLoaded() ? "" : `<p class="loading-note">${esc(tr("ui.loadingAi", lang))}</p>`);
   state.loading = llm.isLoading() || !llm.isLoaded(); updateStatus();
   // The small model copies its previous answer when it sees it: it only gets the earlier questions.
   const small = !isFree();
@@ -1429,8 +1443,8 @@ async function answer(question, { forceAi = false, problem = "" } = {}) {
     const id = await llm.resolveModelId(state.modelKey, state.f16);
     const opts = {
       id, gen: explain ? genFor(GEN_EXPLAIN, ansSize(), "explain") : genFor(GEN, ansSize(), "chat"),
-      onProgress: (r) => { if (!text) bubble.innerHTML = `<p class="loading-note">⏳ ${esc(tr("ui.loadingAi", lang))} ${Math.round((r.progress || 0) * 100)}%</p>`; },
-      onRetry: () => { if (!text) bubble.innerHTML = `<p class="loading-note">⏳ ${esc(tr("ui.reloading", lang))}</p>`; },
+      onProgress: (r) => { if (!text) bubble.innerHTML = `<p class="loading-note">${esc(tr("ui.loadingAi", lang))} ${Math.round((r.progress || 0) * 100)}%</p>`; },
+      onRetry: () => { if (!text) bubble.innerHTML = `<p class="loading-note">${esc(tr("ui.reloading", lang))}</p>`; },
       stopWhen: isLooping, // v0.6.1: stop as soon as the AI goes round in circles
     };
     text = await llm.streamChat(messages, onToken, opts);
@@ -1444,7 +1458,7 @@ async function answer(question, { forceAi = false, problem = "" } = {}) {
       const firstBad = !!text && !isStale(text) && !sane(text);
       const first = text;
       text = "";
-      bubble.innerHTML = `<p class="loading-note">⏳ ${esc(tr(firstMessy ? "ui.messyRetry" : "ui.rethink", lang))}</p>`;
+      bubble.innerHTML = `<p class="loading-note">${esc(tr(firstMessy ? "ui.messyRetry" : "ui.rethink", lang))}</p>`;
       let retry;
       if (explain) {
         retry = explainMessages({ kind: "free", question, lang, problem, passages, history: [], size: ansSize() });
@@ -1498,7 +1512,7 @@ async function answer(question, { forceAi = false, problem = "" } = {}) {
   if (gaveUp || !text.trim()) {
     const t = NF[cardLang(lang)];
     bubble.classList.add("notfound");
-    bubble.innerHTML = `<p><b>${esc(lang === "en" ? "🤷 I couldn't answer this one." : "🤷 Je n'ai pas réussi à répondre à ça.")}</b></p><p>${esc(lang === "en" ? "The small AI only gave a non-answer (too short, or just a question), twice. I'd rather show nothing than something wrong. Try asking it with other words, or look at these cards:" : "Le petit modèle d'IA n'a donné qu'une non-réponse (trop courte, ou juste une question), deux fois. Je préfère ne rien afficher plutôt qu'une erreur. Essaie avec d'autres mots, ou regarde ces fiches :")}</p>`
+    bubble.innerHTML = `<p><b>${esc(lang === "en" ? "I couldn't answer this one." : "Je n'ai pas réussi à répondre à ça.")}</b></p><p>${esc(lang === "en" ? "The small AI only gave a non-answer (too short, or just a question), twice. I'd rather show nothing than something wrong. Try asking it with other words, or look at these cards:" : "Le petit modèle d'IA n'a donné qu'une non-réponse (trop courte, ou juste une question), deux fois. Je préfère ne rien afficher plutôt qu'une erreur. Essaie avec d'autres mots, ou regarde ces fiches :")}</p>`
       + nearCardsHtml(question, lang) + `<p class="hint">${esc(t.tip)}</p><div class="meta answer-meta warn">${esc(lang === "en" ? "AI couldn't answer · nothing shown" : "L'IA n'a pas su répondre · rien d'affiché")}</div>`;
     wireNearCards(bubble, lang);
     bubble.dataset.gaveUp = "1";
@@ -1510,14 +1524,13 @@ async function answer(question, { forceAi = false, problem = "" } = {}) {
   if (doubt) { bubble.dataset.doubt = doubt; logAi(doubt, text, "doubt"); }
   if (cut) bubble.dataset.cut = "1";
   bubble.innerHTML = (doubt ? `<p class="meta ai-doubt">${esc(L.doubtFree)}</p><h4>${esc(L.title)}</h4>` : "") + markdown(text || "(no answer)") + (cut ? `<p class="meta ai-cut">${esc(L.cut)}</p>` : "") + sourcesHtml(passages)
-    + `<div class="meta answer-meta${noCard ? " warn" : ""}">On-device AI${explain ? " · 🧠" : ""} · ${secs}s${repeated ? " · 🔁" : ""} · ${noCard ? (lang === "fr" || lang === "de" ? "pas dans les fiches de l'app : vérifie dans ton cours" : "not in the app's lesson cards: check your course") : "check important answers"}</div>`;
+    + `<div class="meta answer-meta${noCard ? " warn" : ""}">On-device AI${explain ? " · explained" : ""} · ${secs}s${repeated ? " · retried" : ""} · ${noCard ? (lang === "fr" || lang === "de" ? "pas dans les fiches de l'app : vérifie dans ton cours" : "not in the app's lesson cards: check your course") : "check important answers"}</div>`;
   bubble.querySelectorAll(".cite").forEach((b) => (b.onclick = () => {
     const d = bubble.querySelector("details"); if (d) { d.open = true; bubble.querySelector(`#src-${b.dataset.cite}`)?.scrollIntoView({ block: "center", behavior: "smooth" }); }
   }));
   state.history.push({ role: "user", content: question }, { role: "assistant", content: text });
 }
 
-$("stop").onclick = () => llm.stopGenerating();
 
 $("ask").onsubmit = (e) => {
   e.preventDefault();
@@ -1529,7 +1542,7 @@ $("ask").onsubmit = (e) => {
 };
 $("explainMode").onchange = () => { state.explainMode = $("explainMode").checked; store.setSetting("explainMode", state.explainMode).catch(() => {}); };
 function autosize() { const t = $("question"); t.style.height = "auto"; t.style.height = `${Math.min(t.scrollHeight, 140)}px`; }
-$("question").addEventListener("input", autosize);
+$("question").addEventListener("input", () => { autosize(); updateComposer(); });
 $("question").addEventListener("keydown", (e) => {
   // On a computer: Enter sends, Shift+Enter makes a new line. On phones the keyboard's Send/return key adds a line.
   if (e.key === "Enter" && !e.shiftKey && !isIOS() && matchMedia("(pointer: fine)").matches) { e.preventDefault(); $("ask").requestSubmit(); }
@@ -1540,9 +1553,9 @@ $("question").addEventListener("keydown", (e) => {
 // (checked results with steps) → a lesson card → the AI explains (Explain mode plan).
 const pending = { file: null, thumb: null };
 const ATT = {
-  fr: { reading: "Je lis la photo…", readingPdf: "Je lis le PDF…", ocrPdf: "PDF scanné : je lis les pages avec la reconnaissance de texte…", read: "Ce que j'ai lu (vérifie)", paused: "⏸️ J'ai mis l'IA en pause pour avoir assez de mémoire pour lire la photo. Elle redémarre toute seule à la prochaine question.", nothing: "📷 Je n'arrive pas à lire de texte sur ce fichier.", tips: "Prends la photo de plus près, bien à plat, avec beaucoup de lumière, sans ombre. L'écriture à la main est difficile à lire : tape la question si tu peux.", failed: "Je n'ai pas pu lire ce fichier.", noAi: "Je n'ai pas trouvé de calcul que l'app sait vérifier, ni de fiche qui correspond. Télécharge l'IA (onglet AI) pour qu'elle t'explique ce problème.", noGpu: "Je n'ai pas trouvé de calcul que l'app sait vérifier, ni de fiche qui correspond. L'IA ne peut pas fonctionner sur cet appareil.", notSaved: "Rien n'est enregistré dans tes leçons." },
-  de: { reading: "Ich lese das Foto…", readingPdf: "Ich lese das PDF…", ocrPdf: "Gescanntes PDF: ich lese die Seiten mit Texterkennung…", read: "Was ich gelesen habe (bitte prüfen)", paused: "⏸️ Ich habe die KI pausiert, damit genug Speicher für das Foto da ist. Sie startet bei der nächsten Frage von selbst.", nothing: "📷 Ich kann auf dieser Datei keinen Text lesen.", tips: "Fotografiere näher, flach, mit viel Licht und ohne Schatten. Handschrift ist schwer zu lesen: tippe die Frage, wenn du kannst.", failed: "Ich konnte diese Datei nicht lesen.", noAi: "Ich habe keine Rechnung gefunden, die die App prüfen kann, und keine passende Karte. Lade die KI herunter (Tab AI), damit sie die Aufgabe erklärt.", noGpu: "Ich habe keine Rechnung gefunden, die die App prüfen kann, und keine passende Karte. Die KI läuft auf diesem Gerät nicht.", notSaved: "Nichts wird in deinen Lektionen gespeichert." },
-  en: { reading: "Reading the photo…", readingPdf: "Reading the PDF…", ocrPdf: "Scanned PDF: reading the pages with text recognition…", read: "What I read (check it)", paused: "⏸️ I paused the AI to have enough memory to read the photo. It starts again by itself with the next question.", nothing: "📷 I can't read any text in this file.", tips: "Take the photo closer, flat, with plenty of light and no shadow. Handwriting is hard to read: type the question if you can.", failed: "I couldn't read this file.", noAi: "I found no calculation the app can check and no matching lesson card. Download the AI (AI tab) so it can explain this problem.", noGpu: "I found no calculation the app can check and no matching lesson card. The AI can't run on this device.", notSaved: "Nothing is saved to your lessons." },
+  fr: { reading: "Je lis la photo…", readingPdf: "Je lis le PDF…", ocrPdf: "PDF scanné : je lis les pages avec la reconnaissance de texte…", read: "Ce que j'ai lu (vérifie)", paused: "J'ai mis l'IA en pause pour avoir assez de mémoire pour lire la photo. Elle redémarre toute seule à la prochaine question.", nothing: "Je n'arrive pas à lire de texte sur ce fichier.", tips: "Prends la photo de plus près, bien à plat, avec beaucoup de lumière, sans ombre. L'écriture à la main est difficile à lire : tape la question si tu peux.", failed: "Je n'ai pas pu lire ce fichier.", noAi: "Je n'ai pas trouvé de calcul que l'app sait vérifier, ni de fiche qui correspond. Télécharge l'IA (onglet AI) pour qu'elle t'explique ce problème.", noGpu: "Je n'ai pas trouvé de calcul que l'app sait vérifier, ni de fiche qui correspond. L'IA ne peut pas fonctionner sur cet appareil.", notSaved: "Rien n'est enregistré dans tes leçons." },
+  de: { reading: "Ich lese das Foto…", readingPdf: "Ich lese das PDF…", ocrPdf: "Gescanntes PDF: ich lese die Seiten mit Texterkennung…", read: "Was ich gelesen habe (bitte prüfen)", paused: "Ich habe die KI pausiert, damit genug Speicher für das Foto da ist. Sie startet bei der nächsten Frage von selbst.", nothing: "Ich kann auf dieser Datei keinen Text lesen.", tips: "Fotografiere näher, flach, mit viel Licht und ohne Schatten. Handschrift ist schwer zu lesen: tippe die Frage, wenn du kannst.", failed: "Ich konnte diese Datei nicht lesen.", noAi: "Ich habe keine Rechnung gefunden, die die App prüfen kann, und keine passende Karte. Lade die KI herunter (Tab AI), damit sie die Aufgabe erklärt.", noGpu: "Ich habe keine Rechnung gefunden, die die App prüfen kann, und keine passende Karte. Die KI läuft auf diesem Gerät nicht.", notSaved: "Nichts wird in deinen Lektionen gespeichert." },
+  en: { reading: "Reading the photo…", readingPdf: "Reading the PDF…", ocrPdf: "Scanned PDF: reading the pages with text recognition…", read: "What I read (check it)", paused: "I paused the AI to have enough memory to read the photo. It starts again by itself with the next question.", nothing: "I can't read any text in this file.", tips: "Take the photo closer, flat, with plenty of light and no shadow. Handwriting is hard to read: type the question if you can.", failed: "I couldn't read this file.", noAi: "I found no calculation the app can check and no matching lesson card. Download the AI (AI tab) so it can explain this problem.", noGpu: "I found no calculation the app can check and no matching lesson card. The AI can't run on this device.", notSaved: "Nothing is saved to your lessons." },
 };
 const attT = (lang) => ATT[lang] || ATT.en;
 
@@ -1566,6 +1579,7 @@ function clearAttachment() {
   $("attachThumb").classList.add("hidden");
   $("attachThumb").removeAttribute("src");
   $("attachName").textContent = "";
+  updateComposer();
 }
 $("attach").onclick = () => $("chatFile").click();
 $("attachRemove").onclick = clearAttachment;
@@ -1577,17 +1591,18 @@ $("chatFile").onchange = async () => {
   if (err) { alert(err); return; }
   pending.file = f;
   pending.thumb = attachKind(f.name, f.type) === "image" ? await thumbnail(f) : null;
-  $("attachName").textContent = `${attachKind(f.name, f.type) === "pdf" ? "📄" : "🖼️"} ${f.name}`;
+  $("attachName").textContent = f.name;
   if (pending.thumb) { $("attachThumb").src = pending.thumb; $("attachThumb").classList.remove("hidden"); }
   $("attachChip").classList.remove("hidden");
+  updateComposer();
   $("question").focus();
 };
 
 function submitAttachment(typed, file, thumb) {
   const kind = attachKind(file.name, file.type);
-  const head = thumb ? `<img class="att-thumb" src="${thumb}" alt="">` : `<span class="att-file">${kind === "pdf" ? "📄" : "🖼️"} ${esc(file.name)}</span>`;
+  const head = thumb ? `<img class="att-thumb" src="${thumb}" alt="">` : `<span class="att-file">${esc(file.name)}</span>`;
   const item = { question: typed || file.name, userBubble: addBubble("user attached", head + esc(typed)), note: null, run: () => answerAttachment(typed, file) };
-  if (running || queue.length) item.note = addBubble("note", `⏳ ${tr("ui.queued", detectLanguage(typed || "") || state.lang)}`);
+  if (running || queue.length) item.note = addBubble("note", `${tr("ui.queued", detectLanguage(typed || "") || state.lang)}`);
   queue.push(item);
   updateComposer();
   pump();
@@ -1643,9 +1658,9 @@ async function readPdfAttachment(file, lang, bubble, setNote) {
 
 // ---------- v0.6.2: correcting the student's own text (typed, or read from a photo / PDF) ----------
 const CORR = {
-  fr: { head: "✍️ Correction de ton texte", mine: "Ton texte", unreadable: "📷 Je n'arrive pas à lire ton texte sur cette photo : l'écriture est trop floue pour moi, alors je ne vais pas inventer une correction.", unreadableAny: "📷 Je n'arrive pas à lire le texte sur cette photo : ce que j'ai lu n'a pas de sens, alors je préfère ne rien inventer.", tip: "Prends une photo plus près, bien à plat et bien éclairée (sans ombre), ou tape ton texte ici : je le corrige tout de suite.", askText: "✍️ Envoie-moi ton texte : tape-le ici ou prends-le en photo (📎), et je le corrige.", noAi: "Pour corriger ton texte, il faut l'IA : télécharge-la dans l'onglet AI.", noGpu: "Pour corriger ton texte, il faut l'IA, et elle ne peut pas fonctionner sur cet appareil.", meta: "Correction par l'IA : elle peut se tromper, vérifie avec ton prof." },
-  de: { head: "✍️ Korrektur deines Textes", mine: "Dein Text", unreadable: "📷 Ich kann deinen Text auf diesem Foto nicht lesen: die Schrift ist für mich zu unscharf, also erfinde ich keine Korrektur.", unreadableAny: "📷 Ich kann den Text auf diesem Foto nicht lesen: was ich gelesen habe, ergibt keinen Sinn, also erfinde ich nichts.", tip: "Mach ein Foto von näher, flach und gut beleuchtet (ohne Schatten), oder tippe deinen Text hier ein: dann korrigiere ich ihn sofort.", askText: "✍️ Schick mir deinen Text: tippe ihn hier ein oder mach ein Foto (📎), dann korrigiere ich ihn.", noAi: "Zum Korrigieren braucht es die KI: lade sie im Tab AI herunter.", noGpu: "Zum Korrigieren braucht es die KI, und sie läuft auf diesem Gerät nicht.", meta: "Korrektur durch die KI: sie kann sich irren, frag im Zweifel die Lehrperson." },
-  en: { head: "✍️ Correcting your text", mine: "Your text", unreadable: "📷 I can't read your text in this photo: the writing is too blurry for me, so I won't make up a correction.", unreadableAny: "📷 I can't read the text in this photo: what I read makes no sense, so I won't make anything up.", tip: "Take a closer, flat, well-lit photo (no shadow), or type your text here and I'll correct it right away.", askText: "✍️ Send me your text: type it here or take a photo (📎), and I'll correct it.", noAi: "Correcting your text needs the AI: download it in the AI tab.", noGpu: "Correcting your text needs the AI, and it can't run on this device.", meta: "Correction by the AI: it may be wrong, check with your teacher." },
+  fr: { head: "Correction de ton texte", mine: "Ton texte", unreadable: "Je n'arrive pas à lire ton texte sur cette photo : l'écriture est trop floue pour moi, alors je ne vais pas inventer une correction.", unreadableAny: "Je n'arrive pas à lire le texte sur cette photo : ce que j'ai lu n'a pas de sens, alors je préfère ne rien inventer.", tip: "Prends une photo plus près, bien à plat et bien éclairée (sans ombre), ou tape ton texte ici : je le corrige tout de suite.", askText: "Envoie-moi ton texte : tape-le ici ou prends-le en photo (), et je le corrige.", noAi: "Pour corriger ton texte, il faut l'IA : télécharge-la dans l'onglet AI.", noGpu: "Pour corriger ton texte, il faut l'IA, et elle ne peut pas fonctionner sur cet appareil.", meta: "Correction par l'IA : elle peut se tromper, vérifie avec ton prof." },
+  de: { head: "Korrektur deines Textes", mine: "Dein Text", unreadable: "Ich kann deinen Text auf diesem Foto nicht lesen: die Schrift ist für mich zu unscharf, also erfinde ich keine Korrektur.", unreadableAny: "Ich kann den Text auf diesem Foto nicht lesen: was ich gelesen habe, ergibt keinen Sinn, also erfinde ich nichts.", tip: "Mach ein Foto von näher, flach und gut beleuchtet (ohne Schatten), oder tippe deinen Text hier ein: dann korrigiere ich ihn sofort.", askText: "Schick mir deinen Text: tippe ihn hier ein oder mach ein Foto (), dann korrigiere ich ihn.", noAi: "Zum Korrigieren braucht es die KI: lade sie im Tab AI herunter.", noGpu: "Zum Korrigieren braucht es die KI, und sie läuft auf diesem Gerät nicht.", meta: "Korrektur durch die KI: sie kann sich irren, frag im Zweifel die Lehrperson." },
+  en: { head: "Correcting your text", mine: "Your text", unreadable: "I can't read your text in this photo: the writing is too blurry for me, so I won't make up a correction.", unreadableAny: "I can't read the text in this photo: what I read makes no sense, so I won't make anything up.", tip: "Take a closer, flat, well-lit photo (no shadow), or type your text here and I'll correct it right away.", askText: "Send me your text: type it here or take a photo (), and I'll correct it.", noAi: "Correcting your text needs the AI: download it in the AI tab.", noGpu: "Correcting your text needs the AI, and it can't run on this device.", meta: "Correction by the AI: it may be wrong, check with your teacher." },
 };
 const corrT = (lang) => CORR[lang] || CORR.en;
 const proseWords = (t) => (String(t || "").match(/\p{L}{2,}/gu) || []).length;
@@ -1701,14 +1716,14 @@ async function answerAttachment(typed, file) {
   let lang = typedLang || state.convLang || langFrom(navigator.language || "fr");
   const t0 = attT(lang);
   const kind = attachKind(file.name, file.type);
-  const bubble = addBubble("ai typing reading", `<p class="loading-note">${kind === "pdf" ? "📄" : "📷"} ${esc(kind === "pdf" ? t0.readingPdf : t0.reading)}</p>`);
+  const bubble = addBubble("ai typing reading", `<p class="loading-note">${esc(kind === "pdf" ? t0.readingPdf : t0.reading)}</p>`);
   const setNote = (txt) => { const n = bubble.querySelector(".loading-note"); if (n) n.textContent = txt; };
   let read = "";
   ocrConfidences = [];
   try {
     if (kind === "image") {
       await freeMemoryForReading(lang, bubble);
-      read = await ocrImage(file, (p) => setNote(`📷 ${t0.reading} ${Math.round(p * 100)}%`), ocrLangsFor(typedLang, $("ocrLangSel").value));
+      read = await ocrImage(file, (p) => setNote(`${t0.reading} ${Math.round(p * 100)}%`), ocrLangsFor(typedLang, $("ocrLangSel").value));
     } else {
       // v0.7.0 (ARI, t174u): a whole book sent in the chat was cut to its first 10 pages / 4000 characters (cover, title
       // page, table of contents), so "résume La classe de maître Moda" could never work. A PDF longer than that is now
@@ -1719,7 +1734,7 @@ async function answerAttachment(typed, file) {
   } catch (e) {
     console.error(e);
     bubble.classList.remove("typing");
-    bubble.innerHTML = `<p>⚠️ ${esc(t0.failed)}</p><p class="hint">${esc(t0.tips)}</p><details class="err-details"><summary>${esc(tr("err.details", lang))}</summary><pre>${esc(errorDetail(e))}</pre></details>`;
+    bubble.innerHTML = `<p>${esc(t0.failed)}</p><p class="hint">${esc(t0.tips)}</p><details class="err-details"><summary>${esc(tr("err.details", lang))}</summary><pre>${esc(errorDetail(e))}</pre></details>`;
     return;
   }
   read = cleanOcr(read);
@@ -1729,7 +1744,7 @@ async function answerAttachment(typed, file) {
   const t = attT(lang);
   const paused = bubble.querySelector(".paused")?.outerHTML || "";
   bubble.remove();
-  const readHtml = `<details class="read-text"><summary>${kind === "pdf" ? "📄" : "📷"} ${esc(t.read)}</summary><pre>${esc(read)}</pre><p class="meta">${esc(t.notSaved)}</p></details>${paused}`;
+  const readHtml = `<details class="read-text"><summary>${esc(t.read)}</summary><pre>${esc(read)}</pre><p class="meta">${esc(t.notSaved)}</p></details>${paused}`;
   const addRead = (b) => { if (!b) return; const meta = b.querySelector(".answer-meta"); if (meta) meta.insertAdjacentHTML("beforebegin", readHtml); else b.insertAdjacentHTML("beforeend", readHtml); b.dataset.attachment = kind; };
   if (!read) {
     const b = addBubble("ai notfound", `<p><b>${esc(t.nothing)}</b></p><p class="hint">${esc(t.tips)}</p>${paused}`);
@@ -1823,7 +1838,7 @@ function renderQuiz(quiz) {
 
 async function currentQuizLesson() {
   const id = $("quizLesson").value;
-  if (!id) { setMsg($("quizMsg"), "No lesson yet: send your course or book (PDF) with 📎 in the Ask tab first.", "bad"); return null; }
+  if (!id) { setMsg($("quizMsg"), "No lesson yet: send your course or book (PDF) with the attach button in the Ask tab first.", "bad"); return null; }
   return store.getLesson(id);
 }
 
@@ -1841,13 +1856,13 @@ $("quizAi").onclick = async () => {
   const l = await currentQuizLesson(); if (!l) return;
   const n = Number($("quizCount").value);
   running = { quiz: true }; state.busy = true; $("quizAi").disabled = true;
-  setMsg($("quizMsg"), llm.isLoaded() ? "✨ The AI is writing your quiz… (can take a minute on a phone)" : `⏳ ${tr("ui.loadingAi", state.lang)}`);
+  setMsg($("quizMsg"), llm.isLoaded() ? "The AI is writing your quiz… (can take a minute on a phone)" : `${tr("ui.loadingAi", state.lang)}`);
   try {
     const id = await llm.resolveModelId(state.modelKey, state.f16);
     const raw = await llm.jsonChat(quizMessages(l.title, l.text, n), {
       id,
-      onProgress: (r) => setMsg($("quizMsg"), `⏳ ${tr("ui.loadingAi", state.lang)} ${Math.round((r.progress || 0) * 100)}%`),
-      onRetry: () => setMsg($("quizMsg"), `⏳ ${tr("ui.reloading", state.lang)}`),
+      onProgress: (r) => setMsg($("quizMsg"), `${tr("ui.loadingAi", state.lang)} ${Math.round((r.progress || 0) * 100)}%`),
+      onRetry: () => setMsg($("quizMsg"), `${tr("ui.reloading", state.lang)}`),
     });
     const quiz = cleanQuiz(parseJsonLoose(raw), n);
     if (!quiz.questions.length && !quiz.flashcards.length) throw new Error("the AI did not give a usable quiz");
@@ -1947,7 +1962,9 @@ async function registerSW() {
 // ---------- version (visible, so a screenshot shows which copy is running) ----------
 function showVersion() {
   const sw = state.swBuild && state.swBuild !== BUILD ? ` · sw ${state.swBuild.slice(0, 6)}` : "";
-  document.querySelectorAll(".app-version").forEach((el) => (el.textContent = `v${APP_VERSION} · ${BUILD.slice(0, 6)}${sw}`));
+  // v0.8.0 (ARI t212u): the header shows only the clean version; the build hash stays in build.js / sw.js for cache-busting.
+  void sw;
+  document.querySelectorAll(".app-version").forEach((el) => { el.textContent = `v${APP_VERSION}`; el.dataset.build = BUILD; });
 }
 
 // ---------- start ----------
@@ -2023,7 +2040,7 @@ function currentFeedback() {
 }
 function renderFeedbackEntry() {
   const t = fbT(fbUiLang());
-  if ($("fbEntryTitle")) $("fbEntryTitle").textContent = `✉️ ${t.entryTitle}`;
+  if ($("fbEntryTitle")) $("fbEntryTitle").textContent = `${t.entryTitle}`;
   if ($("fbEntryHint")) $("fbEntryHint").textContent = t.entryHint;
   if ($("openFeedback")) $("openFeedback").textContent = t.entryBtn;
 }

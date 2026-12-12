@@ -132,11 +132,11 @@ const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 // ---------- texts ----------
 const T = {
   fr: {
-    verified: "✅ Calcul vérifié par l'app (pas par l'IA)",
+    verified: "Calcul vérifié par l'app (pas par l'IA)",
     data: "Données", formula: "Formule", calc: "Calcul", result: "Résultat",
   },
   en: {
-    verified: "✅ Checked by the app's calculator (not by the AI)",
+    verified: "Checked by the app's calculator (not by the AI)",
     data: "Data", formula: "Formula", calc: "Calculation", result: "Result",
   },
 };
@@ -171,7 +171,7 @@ function planetMass(P, lang) {
   lines.push(`$$M = \\frac{g\\,R^2}{G} = \\frac{${gf.tex}\\cdot(${Rf.tex})^2}{${Gf.tex}} \\approx ${Mf.tex}\\ \\text{kg}$$`);
   const final = `M_{${key ? `\\text{${name.replace(/^(la|le) /, "")}}` : ""}} \\approx ${Mf.tex}\\ \\text{kg}`.replace("M_{}", "M");
   if (b && !P.g && !P.R) {
-    lines.push(S(lang, `Valeur de référence (tables) : M ≈ ${k$(fmt(b.M, lang).tex + "\\ \\text{kg}")} ✔ (l'écart vient des arrondis de g et R).`, `Reference value (tables): M ≈ ${k$(fmt(b.M, lang).tex + "\\ \\text{kg}")} ✔ (the small gap comes from rounding g and R).`));
+    lines.push(S(lang, `Valeur de référence (tables) : M ≈ ${k$(fmt(b.M, lang).tex + "\\ \\text{kg}")} (l'écart vient des arrondis de g et R).`, `Reference value (tables): M ≈ ${k$(fmt(b.M, lang).tex + "\\ \\text{kg}")} (the small gap comes from rounding g and R).`));
   }
   if (key === "earth" && !P.g && !P.R) {
     const sun = BODIES.sun, e = BODIES.earth;
