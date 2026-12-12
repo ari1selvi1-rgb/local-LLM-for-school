@@ -10,7 +10,7 @@ const sampleTech = (over = {}) => techInfo({
   version: "0.6.0",
   build: "abc123",
   modelKey: "better",
-  modelLabel: "Smarter (big) · Qwen2.5-1.5B-Instruct",
+  modelLabel: "Smarter (big) · Asai 1.5B",
   modelId: "Qwen2.5-1.5B-Instruct-q4f16_1-MLC",
   deviceId: "iphone16",
   deviceName: "iPhone 16",
@@ -74,7 +74,7 @@ test("technical info has version, model, device, UA and last error — never les
   const t = sampleTech();
   assert.match(t, /School Helper v0\.6\.0 · abc123/);
   assert.match(t, /better/);
-  assert.match(t, /Qwen2\.5-1\.5B-Instruct-q4f16_1-MLC/);
+  assert.match(t, /Asai 1\.5B \(q4f16_1\)/);
   assert.match(t, /iphone16/);
   assert.match(t, /iPhone OS 18_1/);
   assert.match(t, /err\.devicelost/);

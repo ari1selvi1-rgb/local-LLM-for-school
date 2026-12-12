@@ -101,6 +101,14 @@ export function feedbackSubject({ kind = "idea", version = "0.7.0", text = "", l
   return preview ? `${head} : ${preview}` : head;
 }
 
+/** The model build as shown to people: "Qwen2.5-1.5B-Instruct-q4f16_1-MLC" → "Asai 1.5B (q4f16_1)". The real download id itself is never changed. */
+export const asaiBuild = (id) => {
+  const s = String(id);
+  const q = s.match(/-(q\w+)-MLC$/)?.[1];
+  const name = /^Qwen2\.5-0\.5B/.test(s) ? "Asai 0.5B" : /^Qwen2\.5-1\.5B/.test(s) ? "Asai 1.5B" : /^Qwen3\.5-0\.8B/.test(s) ? "Asai 3.5 0.8B" : /^Qwen3\.5-4B/.test(s) ? "Asai 3.5 4B" : /^Qwen3-4B/.test(s) ? "Asai 3 4B" : s.replace(/^Qwen/, "Asai ");
+  return q ? `${name} (${q})` : name;
+};
+
 /** Technical block only: version, model, device, UA, last AI error. Nothing from lessons or the chat. */
 export function techInfo(info = {}, lang = "fr") {
   const t = fbT(lang);
@@ -112,7 +120,7 @@ export function techInfo(info = {}, lang = "fr") {
   return [
     t.techHead,
     `App: School Helper v${info.version || "?"} · ${info.build || "?"}`,
-    `Model: ${info.modelKey || "?"}${info.modelLabel ? ` (${info.modelLabel})` : ""}${info.modelId ? ` · ${info.modelId}` : ""}`,
+    `Model: ${info.modelKey || "?"}${info.modelLabel ? ` (${info.modelLabel})` : ""}${info.modelId ? ` · ${asaiBuild(info.modelId)}` : ""}`,
     `Device: ${info.deviceId || "?"}${info.deviceName ? ` (${info.deviceName})` : ""}`,
     `GPU: f16=${info.f16 === false ? "no" : "yes"}${info.lite ? " · lite mode" : ""}`,
     `User agent: ${ua || "?"}`,

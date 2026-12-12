@@ -1945,7 +1945,7 @@ function collectTech() {
     version: APP_VERSION,
     build: String(BUILD || "").slice(0, 6),
     modelKey: state.modelKey || "",
-    modelLabel: m ? `${m.label} · ${m.base}` : "",
+    modelLabel: m ? `${m.label} · ${m.asai || m.label}` : "",
     modelId,
     deviceId: state.deviceId || "",
     deviceName: d?.name || "",

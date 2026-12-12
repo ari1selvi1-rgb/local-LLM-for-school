@@ -765,7 +765,7 @@ const shot = (page, name) => page.screenshot({ path: join(shots, name) });
   await page.selectOption("#deviceSel", "iphone16");
   check(await avail() === 3, "iPhone 16 (8 GB) → small, 1.5B and experimental Qwen3.5-0.8B");
   await page.selectOption("#deviceSel", "ipadm");
-  check(await avail() === 5 && /Qwen 3\.5 4B/.test(await page.locator(".model:not(.unavailable)").nth(3).innerText()) && /Qwen 3 4B/.test(await page.locator(".model:not(.unavailable)").nth(4).innerText()), "iPad (M1+) → also Qwen3.5-4B and Qwen3-4B");
+  check(await avail() === 5 && /Asai 3\.5 4B/.test(await page.locator(".model:not(.unavailable)").nth(3).innerText()) && /Asai 3 4B/.test(await page.locator(".model:not(.unavailable)").nth(4).innerText()), "iPad (M1+) → also Asai 3.5 4B and Asai 3 4B");
   await shot(page, "60-device-ipad.png");
   // Qwen3.5-4B on the iPad: memory warning, then every request switches thinking off (enable_thinking: false)
   const warn = [];

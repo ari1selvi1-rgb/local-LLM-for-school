@@ -17,7 +17,7 @@ export const TIERS = {
   iphone8: { key: "iphone8", label: "iPhone with 8–12 GB", capMB: 2048, budgetMB: 1650, models: ["small", "better", "exp"],
     note: "iOS lets a web app use about 2 GB, whatever the phone's RAM. The 1.5B AI uses about 1.65 GB: it fits, but it is at the limit." },
   ipad: { key: "ipad", label: "iPad (M1 chip or newer)", capMB: 5120, budgetMB: 4000, models: ["small", "better", "exp", "ipad35", "ipad4b"],
-    note: "An iPad lets a web app use up to about 5 GB, so the 4B AIs fit there (the Qwen 3.5 4B with only ~1.2 GB to spare: close other apps)." },
+    note: "An iPad lets a web app use up to about 5 GB, so the 4B AIs fit there (the Asai 3.5 4B with only ~1.2 GB to spare: close other apps)." },
   unknown: { key: "unknown", label: "Not chosen yet", capMB: 2048, budgetMB: 1650, models: ["small", "better", "exp"],
     note: "Choose your device so the app can offer the right AI sizes." },
   computer: { key: "computer", label: "Computer / Android", capMB: null, budgetMB: 4000, models: ["small", "better", "exp", "ipad35", "ipad4b"],
