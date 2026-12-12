@@ -82,3 +82,27 @@ test("v0.8.0 everywhere", () => {
   assert.equal(JSON.parse(read("package.json")).version, "0.8.0");
   assert.equal((read("js/feedback.js").match(/version = "0\.8\.0"/g) || []).length, 2);
 });
+
+test("all five fine-tuned Asai models are wired (off by default), matching WebLLM's prebuilt base entries", async () => {
+  const llm = await import("../js/llm.js");
+  const { prebuiltAppConfig } = await import("../vendor/web-llm/index.js");
+  assert.deepEqual(Object.keys(llm.ASAI_FINETUNES), ["small", "better", "exp", "ipad35", "ipad4b"], "p1, p2 first");
+  assert.deepEqual(Object.values(llm.ASAI_FINETUNES).map((f) => f.hfBase), ["Qwen/Qwen2.5-0.5B-Instruct", "Qwen/Qwen2.5-1.5B-Instruct", "Qwen/Qwen3.5-0.8B", "Qwen/Qwen3.5-4B", "Qwen/Qwen3-4B"]);
+  assert.deepEqual(llm.FINETUNE, { hfUser: "", ready: [] });
+  assert.deepEqual(llm.asaiFinetuneEntries(), []);
+  const all = llm.asaiFinetuneEntries("someone", Object.keys(llm.ASAI_FINETUNES));
+  assert.equal(all.length, 10);
+  for (const e of all) {
+    const baseId = e.model_id.replace("-AsaiSchool", "");
+    const pre = prebuiltAppConfig.model_list.find((m) => m.model_id === baseId);
+    assert.ok(pre, baseId);
+    assert.equal(e.model_lib, pre.model_lib, `${e.model_id}: same prebuilt WebGPU library as the base`);
+    assert.equal(e.vram_required_MB, pre.vram_required_MB);
+    assert.equal(e.low_resource_required, pre.low_resource_required);
+    assert.deepEqual(e.overrides, pre.overrides);
+    assert.equal(llm.keyFromId(e.model_id), llm.keyFromId(baseId), "same model key as the base");
+    assert.match(e.model, /^https:\/\/huggingface\.co\/someone\/Asai-(p1|p2|p3|Luna|Helios)-school-q4f(16|32)_1-MLC$/);
+  }
+  assert.equal(llm.thinks(llm.finetuneId("ipad4b")), true, "Qwen3 rules (thinking off) still apply to Asai Helios");
+  assert.equal(llm.isQwen35(llm.finetuneId("exp")), true);
+});

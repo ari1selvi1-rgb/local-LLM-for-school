@@ -50,6 +50,43 @@ export const MODELS = {
  * WebLLM's own prebuilt list, exactly as before.
  */
 export const CUSTOM_MODEL_LIST = [];
+
+/**
+ * v0.8.0 (ARI t200u): the five fine-tuned Asai models, in training order (p1 and p2 first: the most used).
+ * `repo` = Hugging Face repo name (per quantization), `hfBase` = the exact base model fine-tuned (see
+ * /workspace/v080-finetune), `lib` = WebLLM's prebuilt WebGPU library of the SAME architecture (reused as is),
+ * `vram` / `overrides` = copied from WebLLM's prebuilt entry of the base model. The model ids keep the base prefix
+ * ("Qwen2.5-0.5B-Instruct-AsaiSchool-q4f16_1-MLC") so every engine rule keyed on it still applies.
+ * OFF until the weights are trained and hosted: set FINETUNE.hfUser + FINETUNE.ready (keys whose repos are public).
+ */
+export const FINETUNE = { hfUser: "", ready: [] }; // e.g. { hfUser: "<hf-account>", ready: ["small", "better"] }
+const QWEN35_OVERRIDES = { context_window_size: 4096, max_history_size: 1, conv_config: { stop_token_ids: [248046, 248044] } };
+export const ASAI_FINETUNES = {
+  small: { repo: "Asai-p1-school", hfBase: "Qwen/Qwen2.5-0.5B-Instruct", lib: "Qwen2-0.5B-Instruct", vram: { q4f16_1: 944.62, q4f32_1: 1060.2 }, low: true, overrides: { context_window_size: 4096 } },
+  better: { repo: "Asai-p2-school", hfBase: "Qwen/Qwen2.5-1.5B-Instruct", lib: "Qwen2-1.5B-Instruct", vram: { q4f16_1: 1629.75, q4f32_1: 1888.97 }, low: true, overrides: { context_window_size: 4096 } },
+  exp: { repo: "Asai-p3-school", hfBase: "Qwen/Qwen3.5-0.8B", lib: "Qwen3.5-0.8B", vram: { q4f16_1: 1629.49, q4f32_1: 1894.19 }, low: true, overrides: QWEN35_OVERRIDES },
+  ipad35: { repo: "Asai-Luna-school", hfBase: "Qwen/Qwen3.5-4B", lib: "Qwen3.5-4B", vram: { q4f16_1: 3867.82, q4f32_1: 4680.36 }, low: false, overrides: QWEN35_OVERRIDES },
+  ipad4b: { repo: "Asai-Helios-school", hfBase: "Qwen/Qwen3-4B", lib: "Qwen3-4B", vram: { q4f16_1: 3431.59, q4f32_1: 4327.71 }, low: true, overrides: { context_window_size: 4096 } },
+};
+export const finetuneId = (key, q = "q4f16_1") => `${MODELS[key].base}-AsaiSchool-${q}-MLC`;
+/** The WebLLM model_list records of the fine-tuned models (both quantizations per model). */
+export function asaiFinetuneEntries(hfUser = FINETUNE.hfUser, keys = FINETUNE.ready) {
+  if (!hfUser) return [];
+  return keys.filter((k) => ASAI_FINETUNES[k]).flatMap((k) => ["q4f16_1", "q4f32_1"].map((q) => {
+    const f = ASAI_FINETUNES[k];
+    return {
+      model: `https://huggingface.co/${hfUser}/${f.repo}-${q}-MLC`, model_id: finetuneId(k, q),
+      model_lib: `https://raw.githubusercontent.com/mlc-ai/binary-mlc-llm-libs/main/web-llm-models/v0_2_87/base/${f.lib}-${q}_cs1k-webgpu.wasm`,
+      vram_required_MB: f.vram[q], low_resource_required: f.low, overrides: structuredClone(f.overrides),
+    };
+  }));
+}
+/** Turn the fine-tuned weights on for `keys`: their records go to CUSTOM_MODEL_LIST, the models switch to native mode. */
+export function enableFinetunes(hfUser = FINETUNE.hfUser, keys = FINETUNE.ready) {
+  for (const e of asaiFinetuneEntries(hfUser, keys)) if (!CUSTOM_MODEL_LIST.some((x) => x.model_id === e.model_id)) CUSTOM_MODEL_LIST.push(e);
+  for (const k of keys) if (MODELS[k] && hfUser) { MODELS[k].ids = { f16: finetuneId(k, "q4f16_1"), f32: finetuneId(k, "q4f32_1") }; MODELS[k].native = true; }
+}
+enableFinetunes();
 export const appConfigOf = (w) => (CUSTOM_MODEL_LIST.length
   ? { ...w.prebuiltAppConfig, model_list: [...CUSTOM_MODEL_LIST, ...w.prebuiltAppConfig.model_list] }
   : w.prebuiltAppConfig);

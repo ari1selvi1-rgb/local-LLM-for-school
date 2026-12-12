@@ -73,17 +73,24 @@ const state = (page, id, model) => page.evaluate(async ([id, model]) => {
   await page.evaluate(async () => {
     const reg = await navigator.serviceWorker.getRegistration();
     await reg.update();
-    const w = reg.installing || reg.waiting;
-    if (w && w.state !== "installed" && w.state !== "activated") await new Promise((r) => w.addEventListener("statechange", () => { if (w.state === "installed" || w.state === "activated") r(); }));
-    (reg.waiting || w)?.postMessage("skip-waiting");
+    // wait until the new worker is installed (waiting), then let it take over
+    for (let i = 0; i < 300 && !reg.waiting && !(reg.active && !reg.installing && (await caches.keys()).some((k) => /-upd$/.test(k)) && !(await caches.keys()).includes("school-llm-app-OLDVERSION")); i++) await new Promise((r) => setTimeout(r, 100));
+    reg.waiting?.postMessage("skip-waiting");
   });
-  await page.waitForFunction(async () => (await caches.keys()).some((k) => /^school-llm-app-.*-upd$/.test(k)) && !(await caches.keys()).includes("school-llm-app-OLDVERSION"), null, { timeout: 60000 }).catch(() => {});
-  await page.reload(); await page.waitForSelector("html[data-ready='1']", { timeout: 60000 });
-  const s = await state(page, ID, MODEL);
+  // Poll from here (the app reloads itself when the new worker takes over, which destroys in-page loops).
+  const cleaned = async () => { try { const k = await page.evaluate(() => caches.keys()); return k.some((x) => /^school-llm-app-.*-upd$/.test(x)) && k.filter((x) => x.startsWith("school-llm-app-")).length === 1; } catch { return false; } };
+  for (let i = 0; i < 120 && !(await cleaned()); i++) await new Promise((r) => setTimeout(r, 250));
+  await ctx.close(); // close the updated app and open it again
+  const again = await launch();
+  let s = await state(again.page, ID, MODEL);
+  for (let i = 0; i < 60 && !(s.keys.filter((k) => k.startsWith("school-llm-app-")).length === 1 && s.keys.some((k) => /-upd$/.test(k))); i++) {
+    await new Promise((r) => setTimeout(r, 250));
+    try { s = await state(again.page, ID, MODEL); } catch { /* the app reloaded itself */ }
+  }
   const app = s.keys.filter((k) => k.startsWith("school-llm-app-"));
   ok(app.length === 1 && /-upd$/.test(app[0]), `app updated: only the new app cache is left (${app.join(", ")}), old app caches deleted`);
   ok(s.found && s.model.length === 3 && s.keys.includes("webllm/wasm") && s.keys.includes("webllm/model"), "after the update the model (and its WebGPU library) is still there: no new download");
-  await ctx.close();
+  await again.ctx.close();
 }
 console.log(out.join("\n"));
 console.log(`${out.filter((l) => l.startsWith("PASS")).length}/${out.length} PASS`);
