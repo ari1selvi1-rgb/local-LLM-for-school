@@ -20,7 +20,7 @@ import * as llm from "./llm.js";
 import { tr, langFrom, errorKey, errorDetail } from "./errors.js";
 import { detectLanguage } from "./lang.js";
 
-export const APP_VERSION = "0.7.1";
+export const APP_VERSION = "0.7.2";
 const $ = (id) => document.getElementById(id);
 const base = new URL("..", import.meta.url); // the app folder, works under any path (GitHub Pages)
 const asset = (p) => new URL(p, base).href;

@@ -16,28 +16,28 @@ import { fitPrompt, promptTokens, MAX_PROMPT_TOKENS } from "./budget.js";
 
 export const MODELS = {
   small: {
-    key: "small", base: "Qwen2.5-0.5B-Instruct", asai: "Asai 0.5B", label: "Small & safe", params: "0.49B",
-    detail: "Asai 0.5B. Works on every recent iPhone. Quick, but makes more mistakes (maths is checked by the app's calculator anyway).",
+    key: "small", base: "Qwen2.5-0.5B-Instruct", asai: "Asai p1", label: "Asai p1 — Small & safe", params: "0.49B",
+    detail: "Asai p1. Works on every recent iPhone. Quick, but makes more mistakes (maths is checked by the app's calculator anyway).",
     downloadMB: 280, memoryMB: 950, risky: false, free: false,
   },
   better: {
-    key: "better", base: "Qwen2.5-1.5B-Instruct", asai: "Asai 1.5B", label: "Smarter (big)", params: "1.54B",
-    detail: "Asai 1.5B. Much better French and explanations, slower. Needs an iPhone with 8 GB or more (15 Pro, 16, 17, Air, 18 Pro) or an iPad. It is at the edge of what iOS allows a web app, so the app may be closed.",
+    key: "better", base: "Qwen2.5-1.5B-Instruct", asai: "Asai p2", label: "Asai p2 — Smarter (big)", params: "1.54B",
+    detail: "Asai p2. Much better French and explanations, slower. Needs an iPhone with 8 GB or more (15 Pro, 16, 17, Air, 18 Pro) or an iPad. It is at the edge of what iOS allows a web app, so the app may be closed.",
     downloadMB: 870, memoryMB: 1650, risky: true, free: true,
   },
   exp: {
-    key: "exp", base: "Qwen3.5-0.8B", asai: "Asai 3.5 0.8B", label: "Asai 3.5 light (0.8B, new)", params: "0.8B", experimental: true,
-    detail: "Asai 3.5 0.8B, the newest model family: half the download of the 1.5B, but its own scores are a bit lower than the 1.5B (and much lower in maths). Uses about as much memory as the 1.5B. Not tested on a real iPhone yet: try it and compare.",
+    key: "exp", base: "Qwen3.5-0.8B", asai: "Asai p3", label: "Asai p3 (experimental)", params: "0.8B", experimental: true,
+    detail: "Asai p3, the newest model family: half the download of Asai p2, but its own scores are a bit lower than Asai p2 (and much lower in maths). Uses about as much memory as Asai p2. Not tested on a real iPhone yet: try it and compare.",
     downloadMB: 450, memoryMB: 1650, risky: true, free: false,
   },
   ipad35: {
-    key: "ipad35", base: "Qwen3.5-4B", asai: "Asai 3.5 4B", label: "Smartest (Asai 3.5 4B, iPad only)", params: "4B",
-    detail: "Asai 3.5 4B, the newest and strongest model here. Only on iPad (M1 or newer) or a computer. Needs about 3.9 GB of the ~5 GB iPadOS gives a web app: close other apps first. Big download (2.4 GB), use Wi-Fi.",
+    key: "ipad35", base: "Qwen3.5-4B", asai: "Asai Luna", label: "Asai Luna (iPad only)", params: "4B",
+    detail: "Asai Luna, the newest and strongest model here. Only on iPad (M1 or newer) or a computer. Needs about 3.9 GB of the ~5 GB iPadOS gives a web app: close other apps first. Big download (2.4 GB), use Wi-Fi.",
     downloadMB: 2390, memoryMB: 3900, memoryMB32: 4700, risky: true, free: true,
   },
   ipad4b: {
-    key: "ipad4b", base: "Qwen3-4B", asai: "Asai 3 4B", label: "Strong (Asai 3 4B, iPad only)", params: "4.0B",
-    detail: "Asai 3 4B. Very good reasoning, and about 0.45 GB less memory than the Asai 3.5 4B: choose it if the iPad closes the app with the 3.5. Only on iPad (M1 or newer) or a computer. Big download, use Wi-Fi.",
+    key: "ipad4b", base: "Qwen3-4B", asai: "Asai Helios", label: "Asai Helios (iPad only)", params: "4.0B",
+    detail: "Asai Helios. Very good reasoning, and about 0.45 GB less memory than Asai Luna: choose it if the iPad closes the app with Asai Luna. Only on iPad (M1 or newer) or a computer. Big download, use Wi-Fi.",
     downloadMB: 2270, memoryMB: 3450, memoryMB32: 4350, risky: true, free: true,
   },
 };

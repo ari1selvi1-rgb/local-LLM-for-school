@@ -210,7 +210,7 @@ test("friendly errors exist in French, English and German, with details apart; 0
     assert.equal(new Set(texts).size, 3, `${key} must be translated`);
     for (const t of texts) assert.ok(t && !/ModelNotLoaded/.test(t));
   }
-  for (const l of LANGS) assert.match(tr("err.memoryLarge", l), /0\.5B/);
+  for (const l of LANGS) assert.match(tr("err.memoryLarge", l), /Asai p1/);
   const f = friendly(err("ModelNotLoadedError", "Model not loaded before trying to complete ChatCompletionRequest"), { lang: "fr" });
   assert.match(f.text, /L'IA s'est arrêtée/);
   assert.ok(!f.text.includes("ModelNotLoaded"), "raw error never in the main message");

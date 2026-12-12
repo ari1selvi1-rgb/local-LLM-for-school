@@ -103,7 +103,7 @@ test("device lost twice → ONE error (no endless retry), and the message does n
   const key = errorKey(err, { modelKey: "small" });
   assert.equal(key, "err.devicelostSmall");
   for (const l of ["fr", "en", "de"]) assert.doesNotMatch(tr(key, l), /0[.,]5B/);
-  assert.match(tr("err.devicelost", "fr"), /0\.5B/, "the other models still suggest the small one");
+  assert.match(tr("err.devicelost", "fr"), /Asai p1/, "the other models still suggest the small one");
   configureLlm({ disposedNext: 0 });
   setLite(false);
   assert.ok(getSession);

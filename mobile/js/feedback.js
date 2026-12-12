@@ -95,17 +95,17 @@ export const fbT = (lang) => FEEDBACK[fbLang(lang)];
 const kindLabel = (kind, lang) => (kind === "problem" ? fbT(lang).kindProblem : fbT(lang).kindIdea);
 
 /** Subject like "[School Helper v0.6.0] Problème : …" */
-export function feedbackSubject({ kind = "idea", version = "0.7.1", text = "", lang = "fr" } = {}) {
+export function feedbackSubject({ kind = "idea", version = "0.7.2", text = "", lang = "fr" } = {}) {
   const preview = String(text).replace(/\s+/g, " ").trim().slice(0, 60);
   const head = `[School Helper v${version}] ${kindLabel(kind, lang)}`;
   return preview ? `${head} : ${preview}` : head;
 }
 
-/** The model build as shown to people: "Qwen2.5-1.5B-Instruct-q4f16_1-MLC" → "Asai 1.5B (q4f16_1)". The real download id itself is never changed. */
+/** The model build as shown to people: "Qwen2.5-1.5B-Instruct-q4f16_1-MLC" → "Asai p2 (q4f16_1)". The real download id itself is never changed. */
 export const asaiBuild = (id) => {
   const s = String(id);
   const q = s.match(/-(q\w+)-MLC$/)?.[1];
-  const name = /^Qwen2\.5-0\.5B/.test(s) ? "Asai 0.5B" : /^Qwen2\.5-1\.5B/.test(s) ? "Asai 1.5B" : /^Qwen3\.5-0\.8B/.test(s) ? "Asai 3.5 0.8B" : /^Qwen3\.5-4B/.test(s) ? "Asai 3.5 4B" : /^Qwen3-4B/.test(s) ? "Asai 3 4B" : s.replace(/^Qwen/, "Asai ");
+  const name = /^Qwen2\.5-0\.5B/.test(s) ? "Asai p1" : /^Qwen2\.5-1\.5B/.test(s) ? "Asai p2" : /^Qwen3\.5-0\.8B/.test(s) ? "Asai p3" : /^Qwen3\.5-4B/.test(s) ? "Asai Luna" : /^Qwen3-4B/.test(s) ? "Asai Helios" : s.replace(/^Qwen/, "Asai ");
   return q ? `${name} (${q})` : name;
 };
 
@@ -151,7 +151,7 @@ function mailtoUrl(to, subject, body) {
 export function buildMailto({
   to = FEEDBACK_EMAIL,
   kind = "idea",
-  version = "0.7.1",
+  version = "0.7.2",
   text = "",
   includeTech = false,
   tech = "",

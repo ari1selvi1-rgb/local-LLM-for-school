@@ -184,7 +184,7 @@ const shot = (page, name) => page.screenshot({ path: join(shots, name) });
   await page.waitForTimeout(1200);
   check(/AI downloaded/.test(await page.textContent("#status")), `cached model + new session → pill says “AI downloaded”, not Ready (“${(await page.textContent("#status")).trim()}”)`);
   check(await page.evaluate(() => window.__schoolTest.hooks.loadCount) === 0, "the AI is NOT loaded at startup (no crash loop if iOS kills it)");
-  check(/^v0\.7\.1 · [0-9a-f]{6}/.test((await page.textContent("#verBadge")).trim()), `app version + build shown in the header: ${(await page.textContent("#verBadge")).trim()}`);
+  check(/^v0\.7\.2 · [0-9a-f]{6}/.test((await page.textContent("#verBadge")).trim()), `app version + build shown in the header: ${(await page.textContent("#verBadge")).trim()}`);
   // a question sent while the AI is still loading must wait for it, then be answered
   await tab(page, "lessons");
   await page.setInputFiles("#fileInput", [join(examples, "maths-linear-equations.md")]);
@@ -765,7 +765,7 @@ const shot = (page, name) => page.screenshot({ path: join(shots, name) });
   await page.selectOption("#deviceSel", "iphone16");
   check(await avail() === 3, "iPhone 16 (8 GB) → small, 1.5B and experimental Qwen3.5-0.8B");
   await page.selectOption("#deviceSel", "ipadm");
-  check(await avail() === 5 && /Asai 3\.5 4B/.test(await page.locator(".model:not(.unavailable)").nth(3).innerText()) && /Asai 3 4B/.test(await page.locator(".model:not(.unavailable)").nth(4).innerText()), "iPad (M1+) → also Asai 3.5 4B and Asai 3 4B");
+  check(await avail() === 5 && /Asai Luna/.test(await page.locator(".model:not(.unavailable)").nth(3).innerText()) && /Asai Helios/.test(await page.locator(".model:not(.unavailable)").nth(4).innerText()), "iPad (M1+) → also Asai Luna and Asai Helios");
   await shot(page, "60-device-ipad.png");
   // Qwen3.5-4B on the iPad: memory warning, then every request switches thinking off (enable_thinking: false)
   const warn = [];
@@ -959,8 +959,8 @@ const shot = (page, name) => page.screenshot({ path: join(shots, name) });
   const mail = new URL(href);
   const sub = mail.searchParams.get("subject");
   const body = mail.searchParams.get("body");
-  check(/\[School Helper v0\.7\.1\] Problème : L'IA s'arrête/.test(sub), `prefilled subject: “${sub}”`);
-  check(/L'IA s'arrête après deux questions & ça pose problème/.test(body) && /iphone16/i.test(body) && /v0\.7\.1/.test(body) && !/photosynthèse|Résous 3x/.test(body), "the body has the message and technical info (version, device, model), no lesson content");
+  check(/\[School Helper v0\.7\.2\] Problème : L'IA s'arrête/.test(sub), `prefilled subject: “${sub}”`);
+  check(/L'IA s'arrête après deux questions & ça pose problème/.test(body) && /iphone16/i.test(body) && /v0\.7\.2/.test(body) && !/photosynthèse|Résous 3x/.test(body), "the body has the message and technical info (version, device, model), no lesson content");
   check(href.length <= 2000, `the mailto URL stays under the iOS cap (${href.length} characters)`);
   check(await page.locator("#fbCopy").count() === 1, "a “Copier le message” fallback is there for when Mail is not set up");
   await shot(page, "65-feedback-page.png");
