@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-RerCdDyb4QF0G48LmvOv1SXKmU8gyyuAEDzLnNie1sE=' 'wasm-unsafe-eval' blob:; worker-src 'self' blob:; connect-src 'self' blob: data: https://huggingface.co https://*.huggingface.co https://*.hf.co https://raw.githubusercontent.com; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <title>Local LLM for school</title>
+  <meta name="description" content="Your lessons and a small AI that runs on your phone. Offline and private.">
+  <meta name="theme-color" content="#f6f7fb" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#111318" media="(prefers-color-scheme: dark)">
+  <meta name="color-scheme" content="light dark">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="School LLM">
+  <meta name="format-detection" content="telephone=no">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.png" type="image/png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="vendor/katex/katex.min.css">
+  <!-- IMPORTMAP-START -->
+  <script type="importmap">{"imports":{"./js/aicheck.js":"./js/aicheck.js?v=e6a8f204ccf7","./js/app.js":"./js/app.js?v=e6a8f204ccf7","./js/attach.js":"./js/attach.js?v=e6a8f204ccf7","./js/book.js":"./js/book.js?v=e6a8f204ccf7","./js/bookmode.js":"./js/bookmode.js?v=e6a8f204ccf7","./js/bookui.js":"./js/bookui.js?v=e6a8f204ccf7","./js/boot.js":"./js/boot.js?v=e6a8f204ccf7","./js/budget.js":"./js/budget.js?v=e6a8f204ccf7","./js/build.js":"./js/build.js?v=e6a8f204ccf7","./js/chunking.js":"./js/chunking.js?v=e6a8f204ccf7","./js/devices.js":"./js/devices.js?v=e6a8f204ccf7","./js/errors.js":"./js/errors.js?v=e6a8f204ccf7","./js/feedback.js":"./js/feedback.js?v=e6a8f204ccf7","./js/importers.js":"./js/importers.js?v=e6a8f204ccf7","./js/ineqsys.js":"./js/ineqsys.js?v=e6a8f204ccf7","./js/knowledge.js":"./js/knowledge.js?v=e6a8f204ccf7","./js/lang.js":"./js/lang.js?v=e6a8f204ccf7","./js/llm-worker.js":"./js/llm-worker.js?v=e6a8f204ccf7","./js/llm.js":"./js/llm.js?v=e6a8f204ccf7","./js/markdown.js":"./js/markdown.js?v=e6a8f204ccf7","./js/mathengine.js":"./js/mathengine.js?v=e6a8f204ccf7","./js/pack/an.js":"./js/pack/an.js?v=e6a8f204ccf7","./js/pack/bi.js":"./js/pack/bi.js?v=e6a8f204ccf7","./js/pack/ch2.js":"./js/pack/ch2.js?v=e6a8f204ccf7","./js/pack/chem.js":"./js/pack/chem.js?v=e6a8f204ccf7","./js/pack/de-m1.js":"./js/pack/de-m1.js?v=e6a8f204ccf7","./js/pack/de.js":"./js/pack/de.js?v=e6a8f204ccf7","./js/pack/ec.js":"./js/pack/ec.js?v=e6a8f204ccf7","./js/pack/fr-m1.js":"./js/pack/fr-m1.js?v=e6a8f204ccf7","./js/pack/fr.js":"./js/pack/fr.js?v=e6a8f204ccf7","./js/pack/ge.js":"./js/pack/ge.js?v=e6a8f204ccf7","./js/pack/hi.js":"./js/pack/hi.js?v=e6a8f204ccf7","./js/pack/in.js":"./js/pack/in.js?v=e6a8f204ccf7","./js/pack/it.js":"./js/pack/it.js?v=e6a8f204ccf7","./js/pack/k.js":"./js/pack/k.js?v=e6a8f204ccf7","./js/pack/la.js":"./js/pack/la.js?v=e6a8f204ccf7","./js/pack/maths-m1a.js":"./js/pack/maths-m1a.js?v=e6a8f204ccf7","./js/pack/maths-m1b.js":"./js/pack/maths-m1b.js?v=e6a8f204ccf7","./js/pack/maths-m1c.js":"./js/pack/maths-m1c.js?v=e6a8f204ccf7","./js/pack/maths-m1d.js":"./js/pack/maths-m1d.js?v=e6a8f204ccf7","./js/pack/maths.js":"./js/pack/maths.js?v=e6a8f204ccf7","./js/pack/methods.js":"./js/pack/methods.js?v=e6a8f204ccf7","./js/pack/ph.js":"./js/pack/ph.js?v=e6a8f204ccf7","./js/pack/pl.js":"./js/pack/pl.js?v=e6a8f204ccf7","./js/physics.js":"./js/physics.js?v=e6a8f204ccf7","./js/prompts.js":"./js/prompts.js?v=e6a8f204ccf7","./js/quiz.js":"./js/quiz.js?v=e6a8f204ccf7","./js/retrieval.js":"./js/retrieval.js?v=e6a8f204ccf7","./js/safe.js":"./js/safe.js?v=e6a8f204ccf7","./js/store.js":"./js/store.js?v=e6a8f204ccf7"}}</script>
+  <!-- IMPORTMAP-END -->
+  <link rel="stylesheet" href="css/app.css?v=e6a8f204ccf7">
+  <script src="vendor/katex/katex.min.js" defer></script>
+  <script src="js/boot.js?v=e6a8f204ccf7"></script>
+  <script type="module" src="js/app.js?v=e6a8f204ccf7"></script>
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <img src="icons/icon-192.png" alt="" class="logo" width="32" height="32">
+      <div class="titles"><h1>Local LLM for school</h1><span class="ver app-version" id="verBadge" aria-label="App version"></span></div>
+    </div>
+    <button id="status" class="pill" type="button">Starting…</button>
+  </header>
+
+  <div class="warning" role="note">
+    ⚠️ <strong>Don't trust the answers 100%.</strong> A small AI on your phone can be wrong. Check important things in your lessons or with your teacher.
+  </div>
+
+  <div id="installTip" class="install-tip hidden">
+    <span>📲 Install: tap <b>Share</b> <span class="share-icon" aria-hidden="true">⬆︎</span> then <b>Add to Home Screen</b>. Then open it from your home screen.</span>
+    <button type="button" class="x" id="installTipClose" aria-label="Hide">✕</button>
+  </div>
+
+  <main>
+    <!-- ASK -->
+    <section id="tab-ask" class="panel" aria-label="Ask">
+      <div id="safeBox" class="safe-box hidden" role="alert">
+        <strong id="safeTitle"></strong>
+        <p id="safeText"></p>
+        <div class="safe-actions">
+          <button type="button" id="safeRetry" class="primary"></button>
+          <button type="button" id="safeDelete" class="ghost"></button>
+          <a id="safeRescue" href="safe.html"></a>
+        </div>
+        <p id="safeMsg" class="msg"></p>
+      </div>
+      <div id="chat" class="chat">
+        <div class="empty" id="emptyChat">
+          <h2>Ask anything about your lessons</h2>
+          <p>“Explique la photosynthèse simplement”, “Solve 2x + 3 = 11 step by step”, “Was ist der Dativ?”</p>
+          <ol class="steps" id="onboarding">
+            <li id="ob-install">Add this app to your Home Screen.</li>
+            <li id="ob-ai">Download the AI once, on Wi-Fi (tab <b>AI</b>).</li>
+            <li id="ob-lessons">Add your lessons (tab <b>Lessons</b>).</li>
+          </ol>
+        </div>
+      </div>
+      <form id="ask" class="composer">
+        <div class="modes" role="radiogroup" aria-label="How should it answer?">
+          <label><input type="radio" name="mode" value="explain" checked><span>Explain</span></label>
+          <label><input type="radio" name="mode" value="steps"><span>Step by step</span></label>
+          <label><input type="radio" name="mode" value="simple"><span>Simply</span></label>
+          <label><input type="radio" name="mode" value="check"><span>Check my work</span></label>
+        </div>
+        <div class="tools">
+          <label class="explain-toggle" title="The AI explains every answer step by step (needs the AI)"><input type="checkbox" id="explainMode"><span>🧠 Explain mode</span></label>
+        </div>
+        <div id="attachChip" class="attach-chip hidden" aria-live="polite">
+          <img id="attachThumb" alt="" class="hidden">
+          <span id="attachName"></span>
+          <span class="attach-note">not saved</span>
+          <button type="button" id="attachRemove" class="att-x" aria-label="Remove the attachment">✕</button>
+        </div>
+        <div class="row">
+          <button id="attach" type="button" class="attach" aria-label="Attach a photo or a PDF" title="Photo or PDF of a problem (not saved)">📎</button>
+          <input id="chatFile" type="file" accept="image/*,.heic,.heif,application/pdf,.pdf" class="hidden">
+          <textarea id="question" rows="1" placeholder="Ask a question…" enterkeyhint="send" autocomplete="off"></textarea>
+          <button id="stop" type="button" class="send stop hidden" aria-label="Stop">■</button>
+          <button id="send" type="submit" class="send" aria-label="Send">➤</button>
+        </div>
+      </form>
+    </section>
+
+    <!-- LESSONS -->
+    <section id="tab-lessons" class="panel hidden" aria-label="Lessons">
+      <h2>My lessons</h2>
+      <p class="hint">Stored only on this device. Nothing is uploaded.</p>
+      <div class="import-grid">
+        <label class="big-btn">
+          <input id="fileInput" type="file" multiple accept=".pdf,.docx,.txt,.md,.markdown,.tex,.csv,application/pdf,text/plain,application/vnd.openxmlformats-officedocument.wordprocessingml.document">
+          <span class="ico">📄</span><span>Files<small>PDF, Word, text</small></span>
+        </label>
+        <label class="big-btn">
+          <input id="photoInput" type="file" accept="image/*" multiple>
+          <span class="ico">📷</span><span>Photo of notes<small>reads the text</small></span>
+        </label>
+        <label class="big-btn">
+          <input id="bookInput" type="file" accept=".pdf,application/pdf">
+          <span class="ico">📖</span><span>Book (PDF)<small>chapters &amp; summaries</small></span>
+        </label>
+        <button type="button" class="big-btn" id="pasteOpen"><span class="ico">✍️</span><span>Paste text<small>from anywhere</small></span></button>
+      </div>
+      <input id="subject" class="field" placeholder="Subject (optional), e.g. Maths" autocomplete="off">
+      <div id="pasteBox" class="paste hidden">
+        <input id="pasteTitle" class="field" placeholder="Title">
+        <textarea id="pasteText" class="field" rows="6" placeholder="Paste your notes here"></textarea>
+        <div class="row-btns"><button type="button" id="pasteCancel" class="ghost">Cancel</button><button type="button" id="pasteAdd">Add notes</button></div>
+      </div>
+      <div id="ocrLang" class="hint">Photo language:
+        <select id="ocrLangSel"><option value="fra+eng">French + English</option><option value="deu+eng">German + English</option><option value="eng">English</option><option value="fra+deu+eng">All three (slower)</option></select>
+      </div>
+      <div id="importMsg" class="msg" role="status" aria-live="polite"></div>
+      <div id="bookProgress" class="book-progress hidden"><progress value="0" max="100"></progress><span></span><button type="button" id="bookStop" class="ghost">⏹ Stop</button></div>
+      <p class="hint">Turn lessons on to ask only about them (none on = all lessons).</p>
+      <ul id="lessons" class="lessons"></ul>
+      <h2 class="pack-h">📘 Built-in lesson cards</h2>
+      <p class="hint">Checked lesson cards for every M1 (maturité) subject — maths niveau avancé, French, German, English, Italian, Latin, physics, chemistry, biology, history, geography, computer science, economics &amp; law, philosophy. Questions that match a card are answered from it at once, without the AI.</p>
+      <input id="packSearch" class="pack-search" type="search" placeholder="Search the cards… (e.g. mitose, Calvin, passive)" aria-label="Search the lesson cards" autocomplete="off" />
+      <div id="packChips" class="chips pack-chips" role="group" aria-label="Subjects"></div>
+      <div id="pack" class="pack"></div>
+    </section>
+
+    <!-- QUIZ -->
+    <section id="tab-quiz" class="panel hidden" aria-label="Quiz">
+      <h2>Quiz &amp; flashcards</h2>
+      <div class="quizbar">
+        <select id="quizLesson" class="field" aria-label="Lesson"></select>
+        <select id="quizCount" class="field small" aria-label="How many"><option>3</option><option selected>5</option><option>8</option></select>
+      </div>
+      <div class="row-btns">
+        <button type="button" id="quizAi">✨ AI quiz</button>
+        <button type="button" id="quizOffline" class="ghost">Flashcards (no AI)</button>
+      </div>
+      <div id="quizMsg" class="msg" role="status" aria-live="polite"></div>
+      <div id="quizOut"></div>
+    </section>
+
+    <!-- AI / SETTINGS -->
+    <section id="tab-ai" class="panel hidden" aria-label="AI settings">
+      <h2>On-device AI</h2>
+      <div id="gpuBox" class="card"></div>
+      <div id="deviceBox" class="card">
+        <h3>📱 Which device is this?</h3>
+        <p class="hint">Apple hides the exact model from apps like this one. Choose yours (Settings → General → About → Model Name) so the app only offers AI sizes that fit.</p>
+        <select id="deviceSel" aria-label="Your device"></select>
+        <p id="deviceNote" class="hint"></p>
+      </div>
+      <div id="modelList" class="models"></div>
+      <div id="aiMsg" class="msg" role="status" aria-live="polite"></div>
+      <div id="loadBox" class="card hidden">
+        <div id="loadText" class="load-text">…</div>
+        <progress id="loadBar" max="1" value="0"></progress>
+        <p class="hint">Keep the app open on Wi-Fi. If it stops, tap the button again: it continues where it stopped.</p>
+      </div>
+      <div class="card">
+        <h3>Storage</h3>
+        <p id="storageInfo" class="hint">…</p>
+        <div class="row-btns">
+          <button type="button" id="deleteModel" class="ghost">Delete downloaded AI</button>
+          <button type="button" id="wipeAll" class="danger">Delete all my data</button>
+        </div>
+      </div>
+      <div class="card">
+        <h3>Privacy</h3>
+        <p class="hint">Your lessons, questions and answers never leave this device. No account, no tracking, no ads. The only download is the AI model itself (from Hugging Face, the first time).</p>
+        <p class="hint">Version <b class="app-version"></b> · updates install by themselves when the app is opened with internet.</p>
+      </div>
+      <div class="card" id="feedbackEntry">
+        <h3 id="fbEntryTitle">Feedback</h3>
+        <p class="hint" id="fbEntryHint">Une idée pour l'app, ou un problème à signaler ? Ça ouvre l'app Mail de ton téléphone. Rien n'est envoyé tout seul.</p>
+        <button type="button" id="openFeedback" class="ghost">✉️ Écrire un feedback</button>
+      </div>
+    </section>
+
+    <section id="tab-feedback" class="panel hidden" aria-label="Feedback">
+      <button type="button" id="fbBack" class="ghost">← Retour</button>
+      <h2 id="fbTitle">Feedback</h2>
+      <p class="hint" id="fbIntro"></p>
+      <div class="fb-types" role="radiogroup" aria-label="Type" id="fbTypes">
+        <button type="button" class="fb-type active" data-kind="idea" id="fbIdea" aria-pressed="true">💡 Idée</button>
+        <button type="button" class="fb-type" data-kind="problem" id="fbProblem" aria-pressed="false">🐞 Problème</button>
+      </div>
+      <label class="fb-label" for="fbText" id="fbTextLabel">Ton message</label>
+      <textarea id="fbText" rows="7" maxlength="1500"></textarea>
+      <label class="fb-tech"><input type="checkbox" id="fbTech"> <span id="fbTechLabel">Joindre les infos techniques</span></label>
+      <p class="hint" id="fbTechHint"></p>
+      <pre id="fbTechPreview" class="fb-preview hidden"></pre>
+      <p class="hint" id="fbPrivacy"></p>
+      <div class="row-btns fb-actions">
+        <a id="fbSend" class="primary" href="#">Envoyer par e-mail</a>
+        <button type="button" id="fbCopy" class="ghost">Copier le message</button>
+      </div>
+      <p id="fbStatus" class="msg hidden" role="status"></p>
+    </section>
+  </main>
+
+  <nav class="tabbar" aria-label="Sections">
+    <button type="button" class="tab active" data-tab="ask"><span>💬</span>Ask</button>
+    <button type="button" class="tab" data-tab="lessons"><span>📚</span>Lessons</button>
+    <button type="button" class="tab" data-tab="quiz"><span>📝</span>Quiz</button>
+    <button type="button" class="tab" data-tab="ai"><span>🧠</span>AI</button>
+  </nav>
+
+  <div id="sheet" class="sheet hidden" role="dialog" aria-modal="true">
+    <div class="sheet-body"><div id="sheetContent"></div><button type="button" id="sheetClose">Close</button></div>
+  </div>
+</body>
+</html>

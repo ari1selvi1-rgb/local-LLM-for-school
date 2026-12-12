@@ -21,6 +21,13 @@ Import your lessons on your offline local AI model to get a like a teacher at ho
 - 🌍 Answers in the language of your question: English, French, German…
 - 🔒 **100% on your computer**: no account, no cloud, no API key, no tracking. Works without internet once installed.
 
+## 📱 iPhone / phone version
+
+There is also a phone version in [`mobile/`](mobile/README.md): a web app you add to your iPhone's home screen from Safari
+(no Mac or App Store needed). The AI runs **on the phone itself** (WebGPU, iOS 26+), so after a one-time download
+(280 MB or 870 MB, on Wi-Fi) it works offline. Lessons can be PDFs, Word files, text, or photos of your notes.
+It is smaller and makes more mistakes than this computer version. Details, install steps and limits: [mobile/README.md](mobile/README.md).
+
 ## Install (once)
 
 You need two free things:

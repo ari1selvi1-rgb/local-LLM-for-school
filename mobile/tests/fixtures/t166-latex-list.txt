@@ -1,0 +1,9 @@
+Pour résoudre ce système d'inéquations, on suit ces étapes :
+
+\begin{enumerate}
+\item \textbf{Étape 1 :} On commence par résoudre la première inéquation.
+\item \textbf{Étape 2 :} On résout la deuxième inéquation de la même façon.
+\item \textbf{Étape 3 :} On prend la solution la plus large qui couvre l'intervalle entier.
+\end{enumerate}
+
+\textbf{Réponse :} $x > 2$
